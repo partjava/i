@@ -24,9 +24,32 @@ function extractText(children: ReactNode): string {
     return children.map(extractText).join('');
   }
   if (React.isValidElement(children)) {
-    return extractText((children.props as any)?.children);
+    return extractText((children.props as { children?: ReactNode })?.children);
   }
   return '';
+}
+
+function sanitizeHref(href?: string): string | undefined {
+  if (!href) return undefined;
+  const trimmed = href.trim();
+  if (!trimmed) return undefined;
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('./') ||
+    trimmed.startsWith('../')
+  ) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+      return trimmed;
+    }
+  } catch {
+    // Reject malformed or dangerous pseudo-protocol URLs
+  }
+  return undefined;
 }
 
 export default function MarkdownBookPage({ markdown }: { markdown: string }) {
@@ -69,25 +92,33 @@ export default function MarkdownBookPage({ markdown }: { markdown: string }) {
           li: ({ children }) => (
             <li className="leading-[1.7] marker:text-amber/60">{children}</li>
           ),
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              className="text-azure underline underline-offset-2 hover-accent"
-            >
-              {children}
-            </a>
-          ),
+          a: ({ href, children }) => {
+            const safeHref = sanitizeHref(href);
+            if (!safeHref) {
+              return <span className="text-ink-light underline decoration-dotted">{children}</span>;
+            }
+            const isInternal = safeHref.startsWith('/') || safeHref.startsWith('#');
+            return (
+              <a
+                href={safeHref}
+                target={isInternal ? undefined : '_blank'}
+                rel={isInternal ? undefined : 'noopener noreferrer'}
+                className="text-azure underline underline-offset-2 hover-accent"
+              >
+                {children}
+              </a>
+            );
+          },
           strong: ({ children }) => (
             <strong className="font-semibold text-ink">{children}</strong>
           ),
           pre: ({ children }) => {
             const child = React.Children.toArray(children)[0];
             if (React.isValidElement(child)) {
-              const cls = String((child.props as any)?.className || '');
+              const childProps = child.props as { className?: string; children?: ReactNode };
+              const cls = String(childProps?.className || '');
               const langMatch = cls.match(/language-([\w-]+)/);
-              const rawCode = extractText((child.props as any)?.children).replace(/\n$/, '');
+              const rawCode = extractText(childProps?.children).replace(/\n$/, '');
               return (
                 <BookCode
                   language={langMatch ? langMatch[1] : undefined}

@@ -4,6 +4,11 @@ export interface SseStreamCallbacks {
   onError?: (message: string) => void;
 }
 
+export interface SseStreamResult {
+  receivedDone: boolean;
+  receivedError: boolean;
+}
+
 /**
  * Stream SSE events (`token`, `done`, `error`) from a POST endpoint using ReadableStream.
  */
@@ -13,7 +18,7 @@ export async function streamSsePost(
   headers: Record<string, string>,
   signal: AbortSignal | undefined,
   callbacks: SseStreamCallbacks
-): Promise<void> {
+): Promise<SseStreamResult> {
   const response = await fetch(url, {
     method: 'POST',
     signal,
@@ -32,6 +37,8 @@ export async function streamSsePost(
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let receivedDone = false;
+  let receivedError = false;
 
   const dispatchEvent = (rawBlock: string) => {
     const lines = rawBlock.split(/\r?\n/);
@@ -42,27 +49,39 @@ export async function streamSsePost(
       if (line.startsWith('event:')) {
         eventName = line.slice(6).trim();
       } else if (line.startsWith('data:')) {
-        dataLines.push(line.slice(5).trim());
+        // SSE spec: strip at most one leading space after "data:" without trimming payload spaces
+        dataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5));
       }
     }
 
     if (dataLines.length === 0) return;
     const rawData = dataLines.join('\n');
 
-    let parsed: any = rawData;
+    let parsed: unknown = rawData;
     try {
-      parsed = JSON.parse(rawData);
+      parsed = JSON.parse(rawData.trim());
     } catch {
       // Keep plain text payload if non-JSON
     }
 
+    const obj = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+
     if (eventName === 'token') {
-      const chunk = typeof parsed === 'object' && parsed !== null ? String(parsed.text ?? '') : String(parsed);
+      const chunk = obj ? String(obj.text ?? '') : String(parsed);
       if (chunk) callbacks.onToken?.(chunk);
     } else if (eventName === 'done') {
-      callbacks.onDone?.(typeof parsed === 'object' && parsed !== null ? parsed : { reply: String(parsed) });
+      receivedDone = true;
+      callbacks.onDone?.(
+        obj
+          ? {
+              reply: typeof obj.reply === 'string' ? obj.reply : undefined,
+              conversationId: typeof obj.conversationId === 'number' ? obj.conversationId : undefined,
+            }
+          : { reply: String(parsed) }
+      );
     } else if (eventName === 'error') {
-      const msg = typeof parsed === 'object' && parsed !== null ? String(parsed.message ?? 'AI 服务暂不可用') : String(parsed);
+      receivedError = true;
+      const msg = obj ? String(obj.message ?? 'AI 服务暂不可用') : String(parsed);
       callbacks.onError?.(msg);
     }
   };
@@ -90,4 +109,6 @@ export async function streamSsePost(
       break;
     }
   }
+
+  return { receivedDone, receivedError };
 }

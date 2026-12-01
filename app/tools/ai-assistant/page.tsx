@@ -138,9 +138,11 @@ export default function AIAssistantPage() {
       if (!res.ok) throw new Error('读取历史对话失败');
       const json = await res.json();
       const loaded: ChatMsg[] = Array.isArray(json?.messages)
-        ? json.messages
-            .filter((m: any) => m?.role === 'user' || m?.role === 'assistant')
-            .map((m: any, idx: number) => ({
+        ? (json.messages as Array<{ id?: unknown; role?: unknown; content?: unknown; createdAt?: string }>)
+            .filter((m): m is { id?: unknown; role: 'user' | 'assistant'; content?: unknown; createdAt?: string } =>
+              m?.role === 'user' || m?.role === 'assistant'
+            )
+            .map((m, idx) => ({
               id: String(m.id ?? `${convId}-${idx}`),
               role: m.role,
               content: String(m.content ?? ''),
@@ -149,8 +151,8 @@ export default function AIAssistantPage() {
         : [];
       setConversationId(convId);
       setMessages(loaded.length > 0 ? loaded : [createWelcomeMessage()]);
-    } catch (err: any) {
-      setError(err?.message || '加载历史对话失败');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '加载历史对话失败');
     } finally {
       setLoading(false);
     }
@@ -238,9 +240,11 @@ export default function AIAssistantPage() {
     const controller = new AbortController();
     streamAbortRef.current = controller;
     let streamedText = '';
+    let receivedDone = false;
+    let receivedError = false;
 
     try {
-      await streamSsePost(
+      const result = await streamSsePost(
         '/api/ai/assistant/stream',
         {
           question: questionText,
@@ -251,12 +255,15 @@ export default function AIAssistantPage() {
         controller.signal,
         {
           onToken: (chunk) => {
+            if (controller.signal.aborted) return;
             streamedText += chunk;
             setMessages((prev) =>
               prev.map((m) => (m.id === aiMsgId ? { ...m, content: streamedText } : m))
             );
           },
           onDone: (payload) => {
+            if (controller.signal.aborted) return;
+            receivedDone = true;
             const finalContent = payload.reply || streamedText || '暂未收到有效回复，请稍后重试。';
             setMessages((prev) =>
               prev.map((m) => (m.id === aiMsgId ? { ...m, content: finalContent } : m))
@@ -272,21 +279,38 @@ export default function AIAssistantPage() {
             }
           },
           onError: (msg) => {
+            if (controller.signal.aborted) return;
+            receivedError = true;
             setError(msg);
+            if (!streamedText) {
+              setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
+            }
           },
         }
       );
-    } catch (err: any) {
+
+      if (!controller.signal.aborted && !result.receivedDone && !result.receivedError && !receivedDone && !receivedError) {
+        if (!streamedText) {
+          setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
+          setError('流式连接意外中断，请重试');
+        } else {
+          setError('流式输出未完整结束，已保留已接收内容');
+        }
+      }
+    } catch (err: unknown) {
       if (!controller.signal.aborted) {
-        setError(err?.message || 'AI 助手服务暂时不可用');
+        const msg = err instanceof Error ? err.message : 'AI 助手服务暂时不可用';
+        setError(msg);
         if (!streamedText) {
           setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
         }
       }
     } finally {
-      if (streamAbortRef.current === controller) streamAbortRef.current = null;
-      setLoading(false);
-      setStreamingId(null);
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+        setLoading(false);
+        setStreamingId(null);
+      }
     }
   };
 

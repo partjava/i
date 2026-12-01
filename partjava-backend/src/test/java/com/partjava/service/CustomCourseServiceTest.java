@@ -10,6 +10,7 @@ import com.partjava.repository.CustomCourseMapper;
 import com.partjava.repository.UserMapper;
 import com.partjava.service.impl.CustomCourseServiceImpl;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
@@ -125,5 +126,63 @@ class CustomCourseServiceTest {
         service.deleteCourse(12L, 7, false);
         verify(chapterMapper).delete(any());
         verify(courseMapper).deleteById(12L);
+    }
+
+    @Test
+    void validatesSpreadsJsonLengthBoundsAndDuplicateCategoryConcurrency() {
+        var courseMapper = mock(CustomCourseMapper.class);
+        var chapterMapper = mock(CustomCourseChapterMapper.class);
+        var categoryMapper = mock(CustomCourseCategoryMapper.class);
+        var userMapper = mock(UserMapper.class);
+
+        CustomCourse existing = CustomCourse.builder()
+                .id(20L)
+                .slug("algo")
+                .title("算法导论")
+                .category("计算机")
+                .themeKey("computer")
+                .isPublic(true)
+                .authorId(7)
+                .build();
+        when(courseMapper.selectById(20L)).thenReturn(existing);
+        when(chapterMapper.selectList(any())).thenReturn(List.of());
+        when(chapterMapper.selectCount(any())).thenReturn(0L);
+
+        var service = new CustomCourseServiceImpl(courseMapper, chapterMapper, categoryMapper, userMapper);
+
+        // Invalid spreadsJson should be rejected
+        assertThrows(IllegalArgumentException.class, () -> service.createChapter(20L, 7, false, Map.of(
+                "title", "第一章",
+                "spreadsJson", "{not-an-array}"
+        )));
+        assertThrows(IllegalArgumentException.class, () -> service.createChapter(20L, 7, false, Map.of(
+                "title", "第一章",
+                "spreadsJson", "[]"
+        )));
+
+        // Overlong course title should be rejected before DB insert
+        String tooLongTitle = "A".repeat(121);
+        assertThrows(IllegalArgumentException.class, () -> service.createCourse(7, Map.of("title", tooLongTitle)));
+
+        // Concurrent duplicate category registration on createCourse should be idempotent
+        when(userMapper.selectById(7)).thenReturn(User.builder().id(7L).username("bob").build());
+        when(courseMapper.selectCount(any())).thenReturn(0L);
+        when(categoryMapper.selectCount(any())).thenReturn(0L);
+        doThrow(new DuplicateKeyException("duplicate key")).when(categoryMapper).insert(any(CustomCourseCategory.class));
+        doAnswer(inv -> {
+            CustomCourse c = inv.getArgument(0);
+            c.setId(55L);
+            return 1;
+        }).when(courseMapper).insert(any(CustomCourse.class));
+
+        Map<String, Object> created = service.createCourse(7, Map.of(
+                "title", "🐾量子计算导论",
+                "category", "前沿物理"
+        ));
+        assertEquals(55L, created.get("id"));
+        assertEquals("🐾量", created.get("code"));
+
+        // Direct createCategory should translate DuplicateKeyException to IllegalArgumentException
+        assertThrows(IllegalArgumentException.class, () -> service.createCategory(7, Map.of("name", "前沿物理")));
     }
 }

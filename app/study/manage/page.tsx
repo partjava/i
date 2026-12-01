@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -117,6 +117,7 @@ export default function CourseManagePage() {
   const [previewMode, setPreviewMode] = useState(false);
   const [loadingChapter, setLoadingChapter] = useState(false);
   const [savingChapter, setSavingChapter] = useState(false);
+  const skipNextChapterFetchIdRef = useRef<number | null>(null);
 
   const allCategoryNames = useMemo(() => {
     const seen = new Set<string>();
@@ -206,10 +207,19 @@ export default function CourseManagePage() {
     }
   }, [status]);
 
-  // 同步当前选中课程的信息；若没有章节则清空章节选择
+  // 同步当前选中课程的信息；若没有章节则清空章节选择并重置编辑态
   useEffect(() => {
-    if (!activeCourse) {
+    const resetChapterEditor = () => {
       setSelectedChapterId(null);
+      setChTitle('');
+      setChDesc('');
+      setChOrder(1);
+      setSpreads(DEFAULT_SPREADS);
+      setActiveSpreadIdx(0);
+    };
+
+    if (!activeCourse) {
+      resetChapterEditor();
       return;
     }
     setEditTitle(activeCourse.title || '');
@@ -226,13 +236,17 @@ export default function CourseManagePage() {
     if (chs.length > 0) {
       setSelectedChapterId((prev) => (prev && chs.some((c) => c.id === prev) ? prev : chs[0].id));
     } else {
-      setSelectedChapterId(null);
+      resetChapterEditor();
     }
   }, [activeCourse?.id, activeCourse?.chapters?.length]);
 
   // 拉取选中章节的正文 Spreads
   useEffect(() => {
     if (!activeCourse || !selectedChapterId) return;
+    if (skipNextChapterFetchIdRef.current === selectedChapterId) {
+      skipNextChapterFetchIdRef.current = null;
+      return;
+    }
     const ch = (activeCourse.chapters || []).find((c) => c.id === selectedChapterId);
     if (!ch) return;
 
@@ -453,6 +467,7 @@ export default function CourseManagePage() {
       setChOrder(created.sortOrder || nextNum);
       setSpreads(parseSpreadsJson(created.spreadsJson));
       setActiveSpreadIdx(0);
+      skipNextChapterFetchIdRef.current = created.id;
       setSelectedChapterId(created.id);
       setActivePanel('chapters');
       setNotice({ type: 'ok', text: `已新增章节「${created.title}」并保存到 MySQL` });
@@ -487,7 +502,14 @@ export default function CourseManagePage() {
     try {
       await deleteCourseChapter(activeCourse.id, chapterId);
       setNotice({ type: 'ok', text: `已删除章节「${title}」` });
-      if (selectedChapterId === chapterId) setSelectedChapterId(null);
+      if (selectedChapterId === chapterId) {
+        setSelectedChapterId(null);
+        setChTitle('');
+        setChDesc('');
+        setChOrder(1);
+        setSpreads(DEFAULT_SPREADS);
+        setActiveSpreadIdx(0);
+      }
       await loadAllData(activeCourse.id, { silent: true });
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || '删除章节失败' });
@@ -503,6 +525,7 @@ export default function CourseManagePage() {
   };
 
   const addSpreadTab = () => {
+    const nextIndex = spreads.length;
     setSpreads((prev) => [
       ...prev,
       {
@@ -511,13 +534,14 @@ export default function CourseManagePage() {
         rightMarkdown: `## 新增右页案例\n\n\`\`\`python\nprint("Step ${prev.length + 1}")\n\`\`\``,
       },
     ]);
-    setActiveSpreadIdx(spreads.length);
+    setActiveSpreadIdx(nextIndex);
   };
 
   const removeCurrentSpreadTab = () => {
     if (spreads.length <= 1) return;
+    const nextLen = spreads.length - 1;
     setSpreads((prev) => prev.filter((_, idx) => idx !== activeSpreadIdx));
-    setActiveSpreadIdx((idx) => Math.max(0, idx - 1));
+    setActiveSpreadIdx((idx) => Math.min(idx, Math.max(0, nextLen - 1)));
   };
 
   const currentChapterObj = useMemo(

@@ -1,6 +1,8 @@
 package com.partjava.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.partjava.entity.CustomCourse;
 import com.partjava.entity.CustomCourseCategory;
 import com.partjava.entity.CustomCourseChapter;
@@ -10,6 +12,7 @@ import com.partjava.repository.CustomCourseChapterMapper;
 import com.partjava.repository.CustomCourseMapper;
 import com.partjava.repository.UserMapper;
 import com.partjava.service.CustomCourseService;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +28,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
     private static final Set<String> VALID_THEMES = Set.of("computer", "ai", "software", "security", "rose", "cyan");
     private static final Set<String> BUILTIN_CATEGORIES = Set.of("计算机", "人工智能", "软件工程", "网络安全");
     private static final Set<String> RESERVED_SLUGS = Set.of("categories", "manage", "new");
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final CustomCourseMapper courseMapper;
     private final CustomCourseChapterMapper chapterMapper;
@@ -80,9 +84,12 @@ public class CustomCourseServiceImpl implements CustomCourseService {
 
         String icon = str(payload.get("icon"));
         if (icon.isEmpty()) icon = "📚";
-        if (icon.length() > 16) icon = icon.substring(0, 16);
+        icon = truncateCodePoints(icon, 16, 32);
 
         String description = str(payload.get("description"));
+        if (description.length() > 255) {
+            throw new IllegalArgumentException("学科简介不能超过 255 个字符");
+        }
         int sortOrder = parseIntOr(payload.get("sortOrder"), 10, 1, 999);
 
         CustomCourseCategory cat = CustomCourseCategory.builder()
@@ -93,7 +100,11 @@ public class CustomCourseServiceImpl implements CustomCourseService {
                 .sortOrder(sortOrder)
                 .authorId(userId)
                 .build();
-        categoryMapper.insert(cat);
+        try {
+            categoryMapper.insert(cat);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("学科「" + name + "」已存在，请直接选用");
+        }
         return toCategoryMap(cat);
     }
 
@@ -134,7 +145,11 @@ public class CustomCourseServiceImpl implements CustomCourseService {
                     .sortOrder(10)
                     .authorId(userId != null ? userId : 1)
                     .build();
-            categoryMapper.insert(cat);
+            try {
+                categoryMapper.insert(cat);
+            } catch (DuplicateKeyException ignored) {
+                // Concurrent request already registered the same custom category
+            }
         }
     }
 
@@ -237,16 +252,22 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         if (title.isEmpty()) {
             throw new IllegalArgumentException("课程名称不能为空");
         }
+        if (title.length() > 120) {
+            throw new IllegalArgumentException("课程名称不能超过 120 个字符");
+        }
         String rawSlug = str(payload.get("slug"));
         String slug = ensureUniqueCourseSlug(normalizeSlug(rawSlug.isEmpty() ? title : rawSlug, "course"));
         String code = str(payload.get("code"));
         if (code.isEmpty()) {
-            code = title.length() <= 2 ? title : title.substring(0, 2);
-        } else if (code.length() > 8) {
-            code = code.substring(0, 8);
+            code = truncateCodePoints(title, 2, 16);
+        } else {
+            code = truncateCodePoints(code, 8, 16);
         }
         String category = str(payload.get("category"));
         if (category.isEmpty()) category = "计算机";
+        if (category.length() > 64) {
+            throw new IllegalArgumentException("学科名称不能超过 64 个字符");
+        }
 
         String themeKey = str(payload.get("themeKey"));
         if (!VALID_THEMES.contains(themeKey)) themeKey = inferThemeKey(category);
@@ -255,9 +276,13 @@ public class CustomCourseServiceImpl implements CustomCourseService {
 
         String icon = str(payload.get("icon"));
         if (icon.isEmpty()) icon = "📘";
+        icon = truncateCodePoints(icon, 16, 32);
 
         String subtitle = str(payload.get("subtitle"));
         if (subtitle.isEmpty()) subtitle = "CUSTOM COURSE · 交互式双页讲义";
+        if (subtitle.length() > 160) {
+            throw new IllegalArgumentException("课程副标题不能超过 160 个字符");
+        }
 
         String description = str(payload.get("description"));
         if (description.isEmpty()) description = title + " 系统化课程讲义，包含核心原理、代码实战与 AI 伴学。";
@@ -309,12 +334,17 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         if (payload.containsKey("title")) {
             String title = str(payload.get("title"));
             if (title.isEmpty()) throw new IllegalArgumentException("课程名称不能为空");
+            if (title.length() > 120) throw new IllegalArgumentException("课程名称不能超过 120 个字符");
             course.setTitle(title);
         }
-        if (payload.containsKey("subtitle")) course.setSubtitle(str(payload.get("subtitle")));
+        if (payload.containsKey("subtitle")) {
+            String subtitle = str(payload.get("subtitle"));
+            if (subtitle.length() > 160) throw new IllegalArgumentException("课程副标题不能超过 160 个字符");
+            course.setSubtitle(subtitle);
+        }
         if (payload.containsKey("code")) {
             String code = str(payload.get("code"));
-            if (!code.isEmpty()) course.setCode(code.length() > 8 ? code.substring(0, 8) : code);
+            if (!code.isEmpty()) course.setCode(truncateCodePoints(code, 8, 16));
         }
         if (payload.containsKey("themeKey")) {
             String tk = str(payload.get("themeKey"));
@@ -322,6 +352,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         }
         if (payload.containsKey("category")) {
             String cat = str(payload.get("category"));
+            if (cat.length() > 64) throw new IllegalArgumentException("学科名称不能超过 64 个字符");
             if (!cat.isEmpty()) {
                 ensureCustomCategoryRegistered(cat, course.getThemeKey(), userId);
                 course.setCategory(cat);
@@ -329,7 +360,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         }
         if (payload.containsKey("icon")) {
             String ic = str(payload.get("icon"));
-            if (!ic.isEmpty()) course.setIcon(ic);
+            if (!ic.isEmpty()) course.setIcon(truncateCodePoints(ic, 16, 32));
         }
         if (payload.containsKey("description")) course.setDescription(str(payload.get("description")));
         if (payload.containsKey("totalHours")) {
@@ -364,13 +395,23 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         if (title.isEmpty()) {
             throw new IllegalArgumentException("章节标题不能为空");
         }
+        if (title.length() > 160) {
+            throw new IllegalArgumentException("章节标题不能超过 160 个字符");
+        }
         int sortOrder = parseIntOr(payload.get("sortOrder"), defaultOrder, 1, 9999);
         String rawSlug = str(payload.get("slug"));
         String baseSlug = rawSlug.isEmpty() ? normalizeSlug(title, "ch-" + sortOrder) : normalizeSlug(rawSlug, "ch-" + sortOrder);
         String slug = ensureUniqueChapterSlug(courseId, baseSlug);
         String description = str(payload.get("description"));
+        if (description.length() > 255) {
+            throw new IllegalArgumentException("章节简介不能超过 255 个字符");
+        }
         String spreadsJson = str(payload.get("spreadsJson"));
-        if (spreadsJson.isEmpty()) spreadsJson = DEFAULT_SPREADS_JSON;
+        if (spreadsJson.isEmpty()) {
+            spreadsJson = DEFAULT_SPREADS_JSON;
+        } else {
+            validateSpreadsJson(spreadsJson);
+        }
 
         CustomCourseChapter ch = CustomCourseChapter.builder()
                 .courseId(courseId)
@@ -394,15 +435,23 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         if (payload.containsKey("title")) {
             String title = str(payload.get("title"));
             if (title.isEmpty()) throw new IllegalArgumentException("章节标题不能为空");
+            if (title.length() > 160) throw new IllegalArgumentException("章节标题不能超过 160 个字符");
             ch.setTitle(title);
         }
-        if (payload.containsKey("description")) ch.setDescription(str(payload.get("description")));
+        if (payload.containsKey("description")) {
+            String desc = str(payload.get("description"));
+            if (desc.length() > 255) throw new IllegalArgumentException("章节简介不能超过 255 个字符");
+            ch.setDescription(desc);
+        }
         if (payload.containsKey("sortOrder")) {
             ch.setSortOrder(parseIntOr(payload.get("sortOrder"), Optional.ofNullable(ch.getSortOrder()).orElse(1), 1, 9999));
         }
         if (payload.containsKey("spreadsJson")) {
             String spreadsJson = str(payload.get("spreadsJson"));
-            if (!spreadsJson.isEmpty()) ch.setSpreadsJson(spreadsJson);
+            if (!spreadsJson.isEmpty()) {
+                validateSpreadsJson(spreadsJson);
+                ch.setSpreadsJson(spreadsJson);
+            }
         }
         chapterMapper.updateById(ch);
         return toChapterDetail(ch);
@@ -501,6 +550,37 @@ public class CustomCourseServiceImpl implements CustomCourseService {
 
     private static String str(Object val) {
         return val == null ? "" : String.valueOf(val).trim();
+    }
+
+    private static String truncateCodePoints(String text, int maxCodePoints, int maxUtf16Len) {
+        if (text == null || text.isEmpty()) return "";
+        int i = 0;
+        int cpCount = 0;
+        while (i < text.length() && cpCount < maxCodePoints) {
+            int charCount = Character.charCount(text.codePointAt(i));
+            if (i + charCount > maxUtf16Len) break;
+            i += charCount;
+            cpCount++;
+        }
+        return text.substring(0, i);
+    }
+
+    private static void validateSpreadsJson(String raw) {
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(raw);
+            if (root == null || !root.isArray() || root.isEmpty()) {
+                throw new IllegalArgumentException("章节双页讲义数据格式无效");
+            }
+            for (JsonNode item : root) {
+                if (item == null || !item.isObject()) {
+                    throw new IllegalArgumentException("章节双页讲义数据格式无效");
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("章节双页讲义数据格式无效");
+        }
     }
 
     private static int parseIntOr(Object val, int def, int min, int max) {

@@ -27,8 +27,8 @@ export default function CustomCourseCoverPage() {
       .then((data) => {
         if (!cancelled) setCourse(data);
       })
-      .catch((err: any) => {
-        if (!cancelled) setError(err?.message || '未找到该课程');
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : '未找到该课程');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -118,22 +118,45 @@ export default function CustomCourseCoverPage() {
         chapters={chapters}
         theme={theme}
         icon={course.icon || '📘'}
-        startHref={chapters.length > 0 ? chapters[0].href : `/study/manage?course=${course.id}`}
+        startHref={
+          chapters.length > 0
+            ? chapters[0].href
+            : canEdit
+            ? `/study/manage?course=${course.id}`
+            : undefined
+        }
       />
 
       {chapters.length === 0 && (
         <div className="max-w-3xl mx-auto px-4 pb-10">
           <div className="rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle p-6 text-center space-y-3 shadow-sm">
-            <p className="text-sm font-medium text-content-primary">
-              该课程已建立封面，还没有添加具体章节讲义。
-            </p>
-            <Link
-              href={`/study/manage?course=${course.id}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-brand-primary text-content-inverse hover:bg-brand-hover transition"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>立即在工坊中添加第 1 章</span>
-            </Link>
+            {canEdit ? (
+              <>
+                <p className="text-sm font-medium text-content-primary">
+                  该课程已建立封面，还没有添加具体章节讲义。
+                </p>
+                <Link
+                  href={`/study/manage?course=${course.id}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-brand-primary text-content-inverse hover:bg-brand-hover transition"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>立即在工坊中添加第 1 章</span>
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium text-content-primary">
+                  作者正在编写首章讲义，敬请期待。
+                </p>
+                <Link
+                  href="/study"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-surface-muted text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>返回课程书院</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

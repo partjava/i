@@ -130,7 +130,7 @@ public class AiChatController {
             bodyMap.put("messages", buildMessages(prompt, pageContext, history));
 
             HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl + "/chat/completions"))
+                    .uri(URI.create(AiStreamSupport.buildCompletionsUrl(apiUrl)))
                     .timeout(Duration.ofSeconds(45))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + apiKey)

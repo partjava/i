@@ -6,16 +6,21 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -26,7 +31,28 @@ import java.util.stream.Stream;
 @Slf4j
 public final class AiStreamSupport {
 
+    private static final ExecutorService STREAM_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+
     private AiStreamSupport() {}
+
+    static String buildCompletionsUrl(String apiUrl) {
+        String base = apiUrl == null ? "" : apiUrl.trim().replaceAll("/+$", "");
+        return base + "/chat/completions";
+    }
+
+    static List<String> splitByCodePoints(String text, int maxCodePoints) {
+        if (text == null || text.isEmpty()) return List.of();
+        int step = Math.max(1, maxCodePoints);
+        List<String> slices = new ArrayList<>();
+        int index = 0;
+        int len = text.length();
+        while (index < len) {
+            int nextIndex = text.offsetByCodePoints(index, Math.min(step, text.codePointCount(index, len)));
+            slices.add(text.substring(index, nextIndex));
+            index = nextIndex;
+        }
+        return slices;
+    }
 
     static String extractSseDelta(ObjectMapper mapper, String rawLine) {
         if (rawLine == null) return "";
@@ -64,12 +90,17 @@ public final class AiStreamSupport {
             Supplier<String> fallbackSupplier) {
 
         SseEmitter emitter = createEmitter(servletResponse);
+        AtomicBoolean closed = new AtomicBoolean(false);
+        emitter.onCompletion(() -> closed.set(true));
+        emitter.onTimeout(() -> closed.set(true));
+        emitter.onError(ex -> closed.set(true));
 
         CompletableFuture.runAsync(() -> {
+            if (closed.get()) return;
             try {
                 boolean hasValidKey = apiKey != null && !apiKey.trim().isEmpty() && !apiKey.startsWith("${");
                 if (!hasValidKey) {
-                    handleFallbackOrError(emitter, "AI 服务暂未启用，请稍后重试", onCompleteSave, fallbackSupplier);
+                    handleFallbackOrError(emitter, closed, "AI 服务暂未启用，请稍后重试", onCompleteSave, fallbackSupplier);
                     return;
                 }
 
@@ -79,7 +110,7 @@ public final class AiStreamSupport {
                 bodyMap.put("messages", messages);
 
                 HttpRequest httpRequest = HttpRequest.newBuilder()
-                        .uri(URI.create(apiUrl + "/chat/completions"))
+                        .uri(URI.create(buildCompletionsUrl(apiUrl)))
                         .timeout(Duration.ofSeconds(90))
                         .header("Content-Type", "application/json")
                         .header("Authorization", "Bearer " + apiKey)
@@ -89,65 +120,109 @@ public final class AiStreamSupport {
                 HttpResponse<Stream<String>> resp = httpClient.send(
                         httpRequest, HttpResponse.BodyHandlers.ofLines());
 
+                if (closed.get()) return;
+
                 if (resp.statusCode() != 200) {
                     log.warn("SSE 上游大模型返回异常状态码: {}", resp.statusCode());
-                    handleFallbackOrError(emitter, "AI 服务暂时不可用，请稍后重试", onCompleteSave, fallbackSupplier);
+                    handleFallbackOrError(emitter, closed, "AI 服务暂时不可用，请稍后重试", onCompleteSave, fallbackSupplier);
                     return;
                 }
 
                 StringBuilder fullText = new StringBuilder();
                 try (Stream<String> lines = resp.body()) {
                     for (String line : (Iterable<String>) lines::iterator) {
+                        if (closed.get()) return;
                         String chunk = extractSseDelta(objectMapper, line);
                         if (!chunk.isEmpty()) {
                             fullText.append(chunk);
-                            emitter.send(SseEmitter.event().name("token").data(Map.of("text", chunk)));
+                            if (!trySendEvent(emitter, closed, "token", Map.of("text", chunk))) {
+                                return;
+                            }
                         }
                     }
                 }
 
+                if (closed.get()) return;
+
                 String reply = fullText.toString();
                 if (reply.isBlank()) {
-                    handleFallbackOrError(emitter, "AI 未返回有效回复，请重试", onCompleteSave, fallbackSupplier);
+                    handleFallbackOrError(emitter, closed, "AI 未返回有效回复，请重试", onCompleteSave, fallbackSupplier);
                     return;
                 }
 
                 Long convId = onCompleteSave != null ? onCompleteSave.apply(reply) : null;
-                emitter.send(SseEmitter.event().name("done").data(donePayload(reply, convId)));
-                emitter.complete();
+                if (trySendEvent(emitter, closed, "done", donePayload(reply, convId))) {
+                    safeComplete(emitter, closed);
+                }
             } catch (Exception e) {
+                if (closed.get()) return;
                 log.warn("SSE 流式对话异常", e);
                 try {
-                    handleFallbackOrError(emitter, "AI 服务请求失败，请稍后重试", onCompleteSave, fallbackSupplier);
+                    handleFallbackOrError(emitter, closed, "AI 服务请求失败，请稍后重试", onCompleteSave, fallbackSupplier);
                 } catch (Exception ignored) {
-                    emitter.completeWithError(e);
+                    safeCompleteWithError(emitter, closed, e);
                 }
             }
-        });
+        }, STREAM_EXECUTOR);
 
         return emitter;
     }
 
+    private static boolean trySendEvent(SseEmitter emitter, AtomicBoolean closed, String eventName, Object data) {
+        if (closed.get()) return false;
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+            return true;
+        } catch (IOException | IllegalStateException ex) {
+            closed.set(true);
+            return false;
+        }
+    }
+
+    private static void safeComplete(SseEmitter emitter, AtomicBoolean closed) {
+        if (closed.compareAndSet(false, true)) {
+            try {
+                emitter.complete();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static void safeCompleteWithError(SseEmitter emitter, AtomicBoolean closed, Exception e) {
+        if (closed.compareAndSet(false, true)) {
+            try {
+                emitter.completeWithError(e);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private static void handleFallbackOrError(
             SseEmitter emitter,
+            AtomicBoolean closed,
             String errorMsg,
             Function<String, Long> onCompleteSave,
-            Supplier<String> fallbackSupplier) throws Exception {
+            Supplier<String> fallbackSupplier) {
+        if (closed.get()) return;
         if (fallbackSupplier != null) {
             String fallback = fallbackSupplier.get();
             if (fallback != null && !fallback.isBlank()) {
-                for (int i = 0; i < fallback.length(); i += 6) {
-                    String slice = fallback.substring(i, Math.min(fallback.length(), i + 6));
-                    emitter.send(SseEmitter.event().name("token").data(Map.of("text", slice)));
+                for (String slice : splitByCodePoints(fallback, 6)) {
+                    if (!trySendEvent(emitter, closed, "token", Map.of("text", slice))) {
+                        return;
+                    }
                 }
+                if (closed.get()) return;
                 Long convId = onCompleteSave != null ? onCompleteSave.apply(fallback) : null;
-                emitter.send(SseEmitter.event().name("done").data(donePayload(fallback, convId)));
-                emitter.complete();
+                if (trySendEvent(emitter, closed, "done", donePayload(fallback, convId))) {
+                    safeComplete(emitter, closed);
+                }
                 return;
             }
         }
-        emitter.send(SseEmitter.event().name("error").data(Map.of("message", errorMsg)));
-        emitter.complete();
+        if (trySendEvent(emitter, closed, "error", Map.of("message", errorMsg))) {
+            safeComplete(emitter, closed);
+        }
     }
 
     private static Map<String, Object> donePayload(String reply, Long convId) {
