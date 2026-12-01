@@ -27,4 +27,8 @@ public interface StudyService {
     List<StudyProgress> getPageProgressList(Integer userId);
 
     Map<String, Object> getUserStudyStats(Integer userId);
+
+    Map<String, String> getKnowledgeMastery(Integer userId);
+
+    void upsertKnowledgeMastery(Integer userId, String nodeId, String status);
 }

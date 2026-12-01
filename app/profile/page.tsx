@@ -48,6 +48,7 @@ import EyePet from '@shared/components/EyePet';
 import { ShieldCheck, ArrowUpRight, Layers } from 'lucide-react';
 import AchievementsSection from './components/AchievementsSection';
 import RecentActivityTimeline from './components/RecentActivityTimeline';
+import PersonalTrajectoryCard from './components/PersonalTrajectoryCard';
 import type { Achievement as AchievementType } from '@shared/types/achievement';
 
 const { Title, Text, Paragraph } = Typography;
@@ -1439,6 +1440,12 @@ export default function ProfilePage() {
                 />
               </Card>
             )}
+
+            {/* 我的禾硙开发者跃迁名片（支持一键导出成长海报） */}
+            <PersonalTrajectoryCard
+              displayName={profileForm.name || session?.user?.name || '禾硙学友'}
+              className={`${styles.revealItem}`}
+            />
 
             {/* 下半屏分段导航工作台（2A 推荐 + 一键展开全部视图，保留全部三大板块） */}
             {!statsLoading && stats && (

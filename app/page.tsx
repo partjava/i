@@ -17,7 +17,7 @@ import {
 import { VscVscode } from 'react-icons/vsc';
 import Link from 'next/link';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Trophy, ArrowRight, Code2, ChevronDown, ChevronUp, Users, FileText, Clock, Box, BookOpen, Wrench, Gamepad2, Search, X, Sparkles, Palette, Eye, Film, Layers, Wand2, LayoutGrid, MousePointerClick, Activity, Clapperboard, Play, Video, GraduationCap, PenTool, ShieldCheck, Blocks, ListChecks, Zap, Minimize2, Scissors, Smile } from 'lucide-react';
+import { Trophy, ArrowRight, Code2, ChevronDown, ChevronUp, Users, FileText, Clock, Box, BookOpen, Wrench, Gamepad2, Search, X, Sparkles, Palette, Eye, Film, Layers, Wand2, LayoutGrid, MousePointerClick, Activity, Clapperboard, Play, Video, GraduationCap, PenTool, ShieldCheck, Blocks, ListChecks, Zap, Minimize2, Scissors, Smile, GitBranch } from 'lucide-react';
 import { useAuth } from '@shared/hooks/useAuth';
 import SanctuaryHero, { SanctuaryFocusTarget } from './_shared/components/sanctuary/SanctuaryHero';
 import { ALGORITHM_REGISTRY } from './_shared/components/visualizer/registry';
@@ -1023,6 +1023,65 @@ export default function Home() {
 
       {/* 第二屏：三大核心学习模块（带动态演示与点击直达） */}
       <CoreEnginesShowcase challengesCount={platformStats.challenges} onHoverEngine={setHoveredFocus} />
+
+      {/* 策展级知识双锚点：技术演进图鉴 × AI 时代开发者跃迁航图 */}
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <Link
+            href="/study/atlas"
+            className="group rounded-2xl p-4 sm:p-5 border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex items-center justify-between gap-4 backdrop-blur-md"
+            style={{
+              background: isDark
+                ? 'linear-gradient(135deg, rgba(20, 26, 40, 0.86) 0%, rgba(16, 20, 31, 0.9) 100%)'
+                : 'linear-gradient(135deg, rgba(250, 247, 240, 0.92) 0%, rgba(255, 255, 255, 0.9) 100%)',
+              borderColor: isDark ? 'rgba(212, 173, 114, 0.25)' : 'rgba(27, 59, 111, 0.14)',
+            }}
+          >
+            <div className="space-y-1.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/35">
+                <Sparkles className="w-3 h-3" />
+                <span>UNOLGY ATLAS · 96 里程碑</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-display font-bold text-content-primary group-hover:text-brand-primary dark:group-hover:text-[#D4AD72] transition-colors truncate">
+                禾硙 · 全栈技术演进图鉴
+              </h3>
+              <p className="text-xs text-content-secondary line-clamp-2 leading-relaxed">
+                AI 36 篇（1943–2026）· 计算机系统 24 · 分布式架构 18 · 密码安全 18，含专属 SVG 原理微图与血缘连线。
+              </p>
+            </div>
+            <span className="w-10 h-10 rounded-xl bg-brand-primary/10 dark:bg-[#D4AD72]/15 text-brand-primary dark:text-[#D4AD72] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+              <ArrowRight className="w-5 h-5" />
+            </span>
+          </Link>
+
+          <Link
+            href="/knowledge-graph?mode=roadmap"
+            className="group rounded-2xl p-4 sm:p-5 border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex items-center justify-between gap-4 backdrop-blur-md"
+            style={{
+              background: isDark
+                ? 'linear-gradient(135deg, rgba(17, 25, 45, 0.88) 0%, rgba(12, 18, 32, 0.92) 100%)'
+                : 'linear-gradient(135deg, rgba(242, 247, 255, 0.92) 0%, rgba(255, 255, 255, 0.9) 100%)',
+              borderColor: isDark ? 'rgba(56, 189, 248, 0.25)' : 'rgba(27, 59, 111, 0.14)',
+            }}
+          >
+            <div className="space-y-1.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                <GitBranch className="w-3 h-3" />
+                <span>SECOND CURVE · 多轨剧场</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-display font-bold text-content-primary group-hover:text-brand-primary dark:group-hover:text-sky-300 transition-colors truncate">
+                AI 时代开发者多轨跃迁航图
+              </h3>
+              <p className="text-xs text-content-secondary line-clamp-2 leading-relaxed">
+                以 CS 四大件为杠杆跨越 AI 编程分水岭，奶牛猫「禾硙」领航 RAG、MCP 与智能体运行体系第二曲线。
+              </p>
+            </div>
+            <span className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+              <ArrowRight className="w-5 h-5" />
+            </span>
+          </Link>
+        </div>
+      </section>
 
       <div id="developer-arsenal" className={`${arsenalExpanded ? 'py-3 md:py-4' : 'pt-1 pb-1.5'} px-3 md:px-6`}>
         {/* 默认折叠的单行工具矩阵直达条（点击右侧按钮完整展开全部桌面文件夹） */}

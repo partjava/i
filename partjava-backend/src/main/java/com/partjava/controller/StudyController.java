@@ -4,6 +4,7 @@ import com.partjava.common.api.ApiResponse;
 import com.partjava.entity.StudyProgress;
 import com.partjava.service.StudyService;
 import lombok.Data;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -91,6 +92,44 @@ public class StudyController {
         }
         List<StudyProgress> list = studyService.getPageProgressList(userId);
         return ApiResponse.success(list);
+    }
+
+    /**
+     * 获取当前登录学员的知识图谱节点掌握度映射
+     */
+    @GetMapping("/mastery")
+    public ApiResponse<Map<String, String>> getKnowledgeMastery(
+            @RequestAttribute(value = "userId", required = false) Integer userId) {
+        if (userId == null) {
+            return ApiResponse.success(Map.of());
+        }
+        return ApiResponse.success(studyService.getKnowledgeMastery(userId));
+    }
+
+    /**
+     * 同步更新当前登录学员的知识图谱节点掌握度
+     */
+    @PutMapping("/mastery")
+    public ApiResponse<Map<String, String>> upsertKnowledgeMastery(
+            @RequestAttribute(value = "userId", required = false) Integer userId,
+            @RequestBody MasteryReq req) {
+        if (userId == null) {
+            throw new AccessDeniedException("请登录后同步掌握度");
+        }
+        if (req == null) {
+            throw new IllegalArgumentException("请求体不能为空");
+        }
+        studyService.upsertKnowledgeMastery(userId, req.getNodeId(), req.getStatus());
+        return ApiResponse.success(Map.of(
+                "nodeId", req.getNodeId().trim(),
+                "status", req.getStatus().trim()
+        ));
+    }
+
+    @Data
+    public static class MasteryReq {
+        private String nodeId;
+        private String status;
     }
 
     @Data

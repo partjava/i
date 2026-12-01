@@ -7,11 +7,19 @@ import BrandLogo from '../_shared/components/BrandLogo';
 import SiteFooter from '../_shared/components/SiteFooter';
 import {
   buildGlobalKnowledgeGraph,
+  CAREER_SECOND_CURVE_NODES,
   CURATED_ROADMAPS,
   DOMAIN_META,
   GlobalGraphNode,
   MasteryStatus,
 } from '../_shared/lib/global-knowledge-graph';
+import {
+  DEFAULT_MASTERY_SEED,
+  fetchRemoteMastery,
+  loadLocalMastery,
+  saveLocalMastery,
+  syncMasteryStatus,
+} from '../_shared/lib/knowledge-mastery';
 import { emitPetCompanionEvent } from '../_shared/lib/pet-companion-bus';
 import { navigationItems } from '../_shared/data/navigation';
 import {
@@ -39,8 +47,9 @@ import {
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 const KnowledgeGalaxy3D = dynamic(() => import('./components/KnowledgeGalaxy3D'), { ssr: false });
-
-const STORAGE_KEY = 'partjava_global_kg_mastery_v1';
+const CareerTrajectoryTheater = dynamic(() => import('./components/CareerTrajectoryTheater'), {
+  ssr: false,
+});
 
 export default function GlobalKnowledgeGraphPage() {
   const [viewMode, setViewMode] = useState<'force' | 'radial' | 'roadmap'>('radial');
@@ -60,18 +69,19 @@ export default function GlobalKnowledgeGraphPage() {
   const echartsInstanceRef = useRef<any>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
-  const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>({
-    subj_Java: 'mastered',
-    subj_Python: 'mastered',
-    'subj_数据结构与算法': 'learning',
-    subj_机器学习: 'learning',
-  });
+  const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>(
+    DEFAULT_MASTERY_SEED
+  );
 
-  // Load persisted mastery progress & optional domain/subject URL filters
+  // Load persisted mastery progress (local + remote sync) & optional mode/domain/subject URL filters
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const sp = new URLSearchParams(window.location.search);
+      const modeParam = sp.get('mode');
+      if (modeParam && ['force', 'radial', 'roadmap'].includes(modeParam)) {
+        setViewMode(modeParam as 'force' | 'radial' | 'roadmap');
+      }
       const domParam = sp.get('domain');
       const subjParam = sp.get('subject');
       const validDom =
@@ -101,10 +111,17 @@ export default function GlobalKnowledgeGraphPage() {
           setExpandedRadialSubject(matched.name);
         }
       }
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setMasteryMap((prev) => ({ ...prev, ...JSON.parse(raw) }));
-      }
+      const localMap = loadLocalMastery();
+      setMasteryMap(localMap);
+      void fetchRemoteMastery().then((remote) => {
+        if (remote && Object.keys(remote).length > 0) {
+          setMasteryMap((prev) => {
+            const merged = { ...prev, ...remote };
+            saveLocalMastery(merged);
+            return merged;
+          });
+        }
+      });
     } catch {}
   }, []);
 
@@ -166,11 +183,10 @@ export default function GlobalKnowledgeGraphPage() {
   const handleSetMastery = (nodeId: string, status: MasteryStatus) => {
     setMasteryMap((prev) => {
       const next = { ...prev, [nodeId]: status };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {}
+      saveLocalMastery(next);
       return next;
     });
+    void syncMasteryStatus(nodeId, status);
     if (status === 'mastered') {
       emitPetCompanionEvent({
         type: 'celebrate',
@@ -190,11 +206,16 @@ export default function GlobalKnowledgeGraphPage() {
     [domainFilter, showTopics]
   );
 
+  const allInspectableNodes = useMemo(
+    () => [...graphData.nodes, ...CAREER_SECOND_CURVE_NODES],
+    [graphData.nodes]
+  );
+
   // Filtered search results for quick jump
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return graphData.nodes
+    return allInspectableNodes
       .filter(
         (n) =>
           n.name.toLowerCase().includes(q) ||
@@ -202,23 +223,23 @@ export default function GlobalKnowledgeGraphPage() {
           n.domain.toLowerCase().includes(q)
       )
       .slice(0, 8);
-  }, [graphData.nodes, searchQuery]);
+  }, [allInspectableNodes, searchQuery]);
 
   const selectedNode: GlobalGraphNode = useMemo(() => {
     return (
-      graphData.nodes.find((n) => n.id === selectedNodeId) ||
-      graphData.nodes.find((n) => n.level === 'subject') ||
-      graphData.nodes[0]
+      allInspectableNodes.find((n) => n.id === selectedNodeId) ||
+      allInspectableNodes.find((n) => n.level === 'subject') ||
+      allInspectableNodes[0]
     );
-  }, [graphData.nodes, selectedNodeId]);
+  }, [allInspectableNodes, selectedNodeId]);
 
   // Jump to another node by name (e.g. from prerequisite links)
   const handleSelectNodeByName = (name: string) => {
     if (!name || name === '零基础可直接入门' || name === '综合项目实战') return;
     const clean = name.replace(/^[⬅️➡️\s]+/, '').trim();
     const target =
-      graphData.nodes.find((n) => n.name === clean || n.name.includes(clean)) ||
-      graphData.nodes.find((n) => n.id === `subj_${clean}`);
+      allInspectableNodes.find((n) => n.name === clean || n.name.includes(clean)) ||
+      allInspectableNodes.find((n) => n.id === `subj_${clean}`);
     if (target) {
       setSelectedNodeId(target.id);
       emitPetCompanionEvent({
@@ -631,189 +652,204 @@ export default function GlobalKnowledgeGraphPage() {
 
   return (
     <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-hidden py-4 sm:py-5 transition-colors flex flex-col">
-      <div className="flex-1 w-full relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6">
-        {/* 顶部 Hero 标题与统计总览 */}
-        <div className="text-center pt-1 pb-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle text-brand-primary text-xs font-mono font-semibold mb-3 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-[#D4AD72]" />
-            <span>FULL-STACK KNOWLEDGE GALAXY · INTERACTIVE GRAPH</span>
+      <div className="flex-1 w-full relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
+        {/* 顶部横向玻璃顶栏：品牌标题与星系核心统计 */}
+        <header className="rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogo variant="full" priority className="h-9 sm:h-10 w-auto shrink-0 drop-shadow-sm" />
+            <span className="hidden sm:block w-px h-7 bg-line-subtle shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-content-primary leading-tight">
+                  全栈知识星系图谱
+                </h1>
+                <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-muted border border-line-subtle text-brand-primary text-[10px] font-mono font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
+                  <span>KNOWLEDGE GALAXY</span>
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-content-secondary truncate mt-0.5">
+                四大核心技术域 · {stats.totalSubjects} 门主干学科 · {stats.totalChapters}+ 知识章节 · 先后置学习依赖导航与 3D 算法演练直达
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <BrandLogo variant="full" className="h-11 sm:h-14 w-auto drop-shadow-sm" priority />
-            <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-content-primary">
-              全栈知识星系图谱
-            </h1>
-          </div>
-
-          <p className="text-xs sm:text-base text-content-secondary max-w-2xl mx-auto">
-            四大核心技术域 · {stats.totalSubjects} 门主干学科 · {stats.totalChapters}+ 知识章节 · 先后置学习依赖导航与 3D 算法演练直达
-          </p>
-
-          {/* 顶部统计小卡片 */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 mt-4 text-xs">
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
-              <Layers className="w-4 h-4 text-brand-primary" />
-              <span className="text-content-secondary">收录学科/章节:</span>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+              <Layers className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+              <span className="text-content-secondary">学科</span>
               <strong className="font-mono text-content-primary">
                 {stats.totalSubjects} 门 / {stats.totalChapters} 节
               </strong>
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              <span className="text-content-secondary">已点亮掌握:</span>
-              <strong className="font-mono text-emerald-500">
-                {stats.masteredCount} 节点
+            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="text-content-secondary">已掌握</span>
+              <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                {stats.masteredCount}
               </strong>
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
-              <Flame className="w-4 h-4 text-[#D4AD72]" />
-              <span className="text-content-secondary">正在攻克:</span>
-              <strong className="font-mono text-[#D4AD72]">
-                {stats.learningCount} 节点
+            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+              <Flame className="w-3.5 h-3.5 text-[#D4AD72] shrink-0" />
+              <span className="text-content-secondary">攻克中</span>
+              <strong className="font-mono text-[#9A7234] dark:text-[#D4AD72]">
+                {stats.learningCount}
               </strong>
             </div>
           </div>
-        </div>
+        </header>
 
-        {/* 视图模式切换 + 领域筛选 + 节点快速检索条（桌面单行紧凑布局） */}
-        <div className="p-2 sm:p-2.5 rounded-2xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
-          {/* 3种图谱模式切换 */}
-          <div className="inline-flex p-0.5 rounded-xl bg-surface-muted border border-line-subtle shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('force')}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
-                viewMode === 'force'
-                  ? 'bg-brand-primary text-content-inverse shadow'
-                  : 'text-content-secondary hover:text-content-primary'
-              }`}
-            >
-              <Network className="w-3.5 h-3.5" />
-              <span>星系力导向图</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('radial')}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
-                viewMode === 'radial'
-                  ? 'bg-brand-primary text-content-inverse shadow'
-                  : 'text-content-secondary hover:text-content-primary'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>{radial3D ? '3D 星环知识宇宙' : '360° 径向知识树'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('roadmap')}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
-                viewMode === 'roadmap'
-                  ? 'bg-[#1F7A5C] text-white shadow'
-                  : 'text-content-secondary hover:text-content-primary'
-              }`}
-            >
-              <GitBranch className="w-3.5 h-3.5" />
-              <span>进阶闯关路线</span>
-            </button>
-          </div>
-
-          {/* 四大技术领域筛选胶囊 */}
-          <div className="flex flex-wrap xl:flex-nowrap items-center gap-1">
-            {['全部', '计算机', '人工智能', '软件工程', '网络安全'].map((dom) => (
-              <button
-                key={dom}
-                type="button"
-                onClick={() => setDomainFilter(dom)}
-                className={`px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
-                  domainFilter === dom
-                    ? 'bg-brand-primary text-content-inverse border-transparent shadow-sm'
-                    : 'bg-surface-muted text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
-                }`}
-              >
-                {dom !== '全部' && (
-                  <span className="mr-0.5">{DOMAIN_META[dom]?.icon}</span>
-                )}
-                {dom}
-              </button>
-            ))}
-
-            {viewMode === 'radial' && (
+        {/* 视图模式切换 + 领域筛选 + 节点快速检索条（左右两组均衡布局） */}
+        <div className="p-2 sm:p-2.5 rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+          {/* 左侧主视图组：三态图谱模式切换 + 竖分隔线 + 演进图鉴快捷胶囊 */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex p-0.5 rounded-xl bg-surface-muted border border-line-subtle shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setRadialExpandAll((v) => !v);
-                  if (radialExpandAll) setExpandedRadialSubject(null);
-                }}
-                className={`px-2 py-1 rounded-xl text-[11px] font-medium border transition-all flex items-center gap-1 whitespace-nowrap ${
-                  radialExpandAll
-                    ? 'bg-brand-soft text-brand-primary border-line-strong'
-                    : 'bg-surface-muted text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
+                onClick={() => setViewMode('force')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
+                  viewMode === 'force'
+                    ? 'bg-brand-primary text-content-inverse shadow'
+                    : 'text-content-secondary hover:text-content-primary'
                 }`}
               >
-                {radialExpandAll ? (
-                  <>
-                    <EyeOff className="w-3 h-3" />
-                    <span>折叠</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-3 h-3" />
-                    <span>全展</span>
-                  </>
-                )}
+                <Network className="w-3.5 h-3.5" />
+                <span>星系力导向图</span>
               </button>
-            )}
-
-            {viewMode === 'force' && (
               <button
                 type="button"
-                onClick={() => setShowTopics((v) => !v)}
-                className={`px-2 py-1 rounded-xl text-[11px] font-mono border transition-all whitespace-nowrap ${
-                  showTopics
-                    ? 'bg-brand-soft text-brand-primary border-line-strong'
-                    : 'bg-surface-muted text-content-secondary border-line-subtle'
+                onClick={() => setViewMode('radial')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
+                  viewMode === 'radial'
+                    ? 'bg-brand-primary text-content-inverse shadow'
+                    : 'text-content-secondary hover:text-content-primary'
                 }`}
               >
-                {showTopics ? '含细节' : '仅主干'}
+                <Compass className="w-3.5 h-3.5" />
+                <span>{radial3D ? '3D 星环知识宇宙' : '360° 径向知识树'}</span>
               </button>
-            )}
-          </div>
-
-          {/* 知识点即时搜索框 */}
-          <div className="relative w-full sm:w-44 shrink-0">
-            <div className="flex items-center px-3 py-1.5 rounded-xl bg-surface-muted border border-line-subtle focus-within:border-[#D4AD72]">
-              <Search className="w-3.5 h-3.5 text-content-muted mr-2 shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="检索知识点 (如 Java, 深度学习)..."
-                className="w-full bg-transparent text-xs text-content-primary placeholder:text-content-muted focus:outline-none"
-              />
+              <button
+                type="button"
+                onClick={() => setViewMode('roadmap')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 whitespace-nowrap ${
+                  viewMode === 'roadmap'
+                    ? 'bg-[#1F7A5C] text-white shadow'
+                    : 'text-content-secondary hover:text-content-primary'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>AI 时代跃迁航图</span>
+              </button>
             </div>
-            {searchMatches.length > 0 && (
-              <div className="absolute left-0 right-0 top-10 bg-white rounded-xl border border-slate-200 shadow-xl z-30 py-1 max-h-60 overflow-y-auto">
-                {searchMatches.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedNodeId(m.id);
-                      setSearchQuery('');
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 flex items-center justify-between"
-                  >
-                    <span className="font-semibold text-slate-800 truncate">
-                      {m.name}
-                    </span>
-                    <span className="text-[10px] text-slate-400 ml-2 shrink-0">
-                      {m.domain}
-                    </span>
-                  </button>
-                ))}
+
+            <span className="hidden sm:block w-px h-5 bg-line-subtle shrink-0" />
+
+            <Link
+              href="/study/atlas"
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/40 hover:bg-[#D4AD72]/25 transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>演进图鉴 96</span>
+            </Link>
+          </div>
+
+          {/* 右侧筛选与检索组：领域筛选 + 模式附属开关 + 知识点检索 */}
+          <div className="flex flex-wrap items-center gap-2 flex-1 xl:flex-initial justify-start xl:justify-end min-w-0">
+            <div className="flex flex-wrap xl:flex-nowrap items-center gap-1">
+              {['全部', '计算机', '人工智能', '软件工程', '网络安全'].map((dom) => (
+                <button
+                  key={dom}
+                  type="button"
+                  onClick={() => setDomainFilter(dom)}
+                  className={`px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
+                    domainFilter === dom
+                      ? 'bg-brand-primary text-content-inverse border-transparent shadow-sm'
+                      : 'bg-surface-muted text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
+                  }`}
+                >
+                  {dom !== '全部' && (
+                    <span className="mr-0.5">{DOMAIN_META[dom]?.icon}</span>
+                  )}
+                  {dom}
+                </button>
+              ))}
+
+              {viewMode === 'radial' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRadialExpandAll((v) => !v);
+                    if (radialExpandAll) setExpandedRadialSubject(null);
+                  }}
+                  className={`px-2 py-1 rounded-xl text-[11px] font-medium border transition-all flex items-center gap-1 whitespace-nowrap ${
+                    radialExpandAll
+                      ? 'bg-brand-soft text-brand-primary border-line-strong'
+                      : 'bg-surface-muted text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
+                  }`}
+                >
+                  {radialExpandAll ? (
+                    <>
+                      <EyeOff className="w-3 h-3" />
+                      <span>折叠</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3 h-3" />
+                      <span>全展</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {viewMode === 'force' && (
+                <button
+                  type="button"
+                  onClick={() => setShowTopics((v) => !v)}
+                  className={`px-2 py-1 rounded-xl text-[11px] font-mono border transition-all whitespace-nowrap ${
+                    showTopics
+                      ? 'bg-brand-soft text-brand-primary border-line-strong'
+                      : 'bg-surface-muted text-content-secondary border-line-subtle'
+                  }`}
+                >
+                  {showTopics ? '含细节' : '仅主干'}
+                </button>
+              )}
+            </div>
+
+            <div className="relative w-full sm:w-52 shrink-0">
+              <div className="flex items-center px-3 py-1.5 rounded-xl bg-surface-muted border border-line-subtle focus-within:border-[#D4AD72]">
+                <Search className="w-3.5 h-3.5 text-content-muted mr-2 shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="检索知识点 (如 Java, 深度学习)..."
+                  className="w-full bg-transparent text-xs text-content-primary placeholder:text-content-muted focus:outline-none"
+                />
               </div>
-            )}
+              {searchMatches.length > 0 && (
+                <div className="absolute left-0 right-0 top-10 bg-white dark:bg-[#151921] rounded-xl border border-line-subtle shadow-xl z-30 py-1 max-h-60 overflow-y-auto">
+                  {searchMatches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedNodeId(m.id);
+                        setSearchQuery('');
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-brand-soft flex items-center justify-between"
+                    >
+                      <span className="font-semibold text-content-primary truncate">
+                        {m.name}
+                      </span>
+                      <span className="text-[10px] text-content-muted ml-2 shrink-0">
+                        {m.domain}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -822,103 +858,111 @@ export default function GlobalKnowledgeGraphPage() {
           {/* 左侧：星系图谱画布或进阶路线 */}
           <div className="lg:col-span-8">
             {viewMode === 'roadmap' ? (
-              <div className="space-y-5">
-                {CURATED_ROADMAPS.map((track) => (
-                  <div
-                    key={track.id}
-                    className="rounded-2xl p-5 border shadow-xl text-white"
-                    style={{
-                      background:
-                        'linear-gradient(165deg, #0b1120 0%, #111c33 100%)',
-                      borderColor: 'rgba(99, 102, 241, 0.28)',
-                    }}
-                  >
-                    <div className="flex items-center gap-3 mb-4 pb-3 border-b border-white/10">
-                      <span className="text-2xl w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
-                        {track.icon}
-                      </span>
-                      <div>
-                        <h2 className="text-base sm:text-lg font-bold text-white">
-                          {track.title}
-                        </h2>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          {track.subtitle}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {track.steps.map((st, idx) => {
-                        const status = masteryMap[st.nodeId] || 'locked';
-                        return (
-                          <div
-                            key={idx}
-                            onClick={() => setSelectedNodeId(st.nodeId)}
-                            className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                              selectedNode?.id === st.nodeId
-                                ? 'bg-indigo-600/25 border-sky-400 shadow-lg'
-                                : 'bg-white/[0.04] border-white/10 hover:border-indigo-400/40'
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-1.5">
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
-                                  {st.tag}
-                                </span>
-                                <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                    status === 'mastered'
-                                      ? 'bg-emerald-500/20 text-emerald-300'
-                                      : status === 'learning'
-                                      ? 'bg-amber-500/20 text-amber-300'
-                                      : 'bg-slate-800 text-slate-400'
-                                  }`}
-                                >
-                                  {status === 'mastered'
-                                    ? '✓ 已掌握'
-                                    : status === 'learning'
-                                    ? '🔥 学习中'
-                                    : '待解锁'}
-                                </span>
-                              </div>
-                              <h3 className="text-sm font-bold text-white mb-1">
-                                {st.name}
-                              </h3>
-                              <p className="text-xs text-slate-300/90 leading-relaxed">
-                                {st.desc}
-                              </p>
-                            </div>
-
-                            <div className="mt-3 pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-                              <Link
-                                href={st.href}
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1"
-                              >
-                                <span>进入章节学习</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </Link>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSetMastery(
-                                    st.nodeId,
-                                    status === 'mastered' ? 'learning' : 'mastered'
-                                  );
-                                }}
-                                className="text-emerald-300 hover:underline"
-                              >
-                                {status === 'mastered' ? '设为学习中' : '标记已掌握'}
-                              </button>
-                            </div>
+              <CareerTrajectoryTheater
+                masteryMap={masteryMap}
+                selectedNodeId={selectedNodeId}
+                onSelectNodeId={setSelectedNodeId}
+                onSetMastery={handleSetMastery}
+                classicListView={
+                  <div className="space-y-5">
+                    {CURATED_ROADMAPS.map((track) => (
+                      <div
+                        key={track.id}
+                        className="rounded-2xl p-5 border shadow-xl text-white"
+                        style={{
+                          background:
+                            'linear-gradient(165deg, #0b1120 0%, #111c33 100%)',
+                          borderColor: 'rgba(99, 102, 241, 0.28)',
+                        }}
+                      >
+                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-white/10">
+                          <span className="text-2xl w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
+                            {track.icon}
+                          </span>
+                          <div>
+                            <h2 className="text-base sm:text-lg font-bold text-white">
+                              {track.title}
+                            </h2>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              {track.subtitle}
+                            </p>
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {track.steps.map((st, idx) => {
+                            const status = masteryMap[st.nodeId] || 'locked';
+                            return (
+                              <div
+                                key={idx}
+                                onClick={() => setSelectedNodeId(st.nodeId)}
+                                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                                  selectedNode?.id === st.nodeId
+                                    ? 'bg-indigo-600/25 border-sky-400 shadow-lg'
+                                    : 'bg-white/[0.04] border-white/10 hover:border-indigo-400/40'
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+                                      {st.tag}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                        status === 'mastered'
+                                          ? 'bg-emerald-500/20 text-emerald-300'
+                                          : status === 'learning'
+                                          ? 'bg-amber-500/20 text-amber-300'
+                                          : 'bg-slate-800 text-slate-400'
+                                      }`}
+                                    >
+                                      {status === 'mastered'
+                                        ? '✓ 已掌握'
+                                        : status === 'learning'
+                                        ? '🔥 学习中'
+                                        : '待解锁'}
+                                    </span>
+                                  </div>
+                                  <h3 className="text-sm font-bold text-white mb-1">
+                                    {st.name}
+                                  </h3>
+                                  <p className="text-xs text-slate-300/90 leading-relaxed">
+                                    {st.desc}
+                                  </p>
+                                </div>
+
+                                <div className="mt-3 pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                                  <Link
+                                    href={st.href}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1"
+                                  >
+                                    <span>进入章节学习</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSetMastery(
+                                        st.nodeId,
+                                        status === 'mastered' ? 'learning' : 'mastered'
+                                      );
+                                    }}
+                                    className="text-emerald-300 hover:underline"
+                                  >
+                                    {status === 'mastered' ? '设为学习中' : '标记已掌握'}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                }
+              />
             ) : (
               <div
                 ref={canvasContainerRef}
