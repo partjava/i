@@ -121,7 +121,7 @@ export default function SecurityHomePage() {
       />
 
       {/* 子方向导航 */}
-      <div className="py-12 sm:py-16 transition-colors duration-300" style={{ background: theme.paperBg }}>
+      <div className="py-12 sm:py-16 transition-colors duration-300">
         <div className="max-w-5xl mx-auto px-4">
           <h2 className="text-2xl font-bold text-center mb-10" style={{ color: theme.accent }}>📂 学习方向</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -146,7 +146,7 @@ export default function SecurityHomePage() {
       </div>
 
       {/* 课程特色 */}
-      <div className="py-12 sm:py-16" style={{ background: theme.paperCard || theme.paperBg }}>
+      <div className="py-12 sm:py-16">
         <div className="max-w-5xl mx-auto px-4">
           <h2 className="text-2xl font-bold text-center mb-10" style={{ color: theme.accent }}>🌟 课程特色</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -162,7 +162,7 @@ export default function SecurityHomePage() {
       </div>
 
       {/* 学习路径 */}
-      <div className="py-12 sm:py-16 transition-colors duration-300" style={{ background: theme.paperBg }}>
+      <div className="py-12 sm:py-16 transition-colors duration-300">
         <div className="max-w-5xl mx-auto px-4">
           <h2 className="text-2xl font-bold text-center mb-10" style={{ color: theme.accent }}>🗺️ 学习路径</h2>
           <div className="space-y-6">
@@ -189,7 +189,7 @@ export default function SecurityHomePage() {
       </div>
 
       {/* 先修知识与职业方向 */}
-      <div className="py-12 sm:py-16" style={{ background: theme.paperCard || theme.paperBg }}>
+      <div className="py-12 sm:py-16">
         <div className="max-w-5xl mx-auto px-4 grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="rounded-lg p-6" style={{ background: theme.paperBg, border: '1px solid rgba(0,0,0,0.06)' }}>
             <h3 className="text-xl font-bold mb-4" style={{ color: theme.accent }}>📚 先修知识</h3>

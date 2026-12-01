@@ -51,9 +51,9 @@ export default function UserProfilePage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col">
       <div className="flex-1 w-full max-w-2xl mx-auto px-4 py-8">
-        <Card className="shadow-xl border-0 overflow-hidden">
+        <Card className="shadow-xl border-0 overflow-hidden bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md">
           <div className="text-center py-8">
             <div className="mb-6">
               <Avatar

@@ -261,7 +261,7 @@ export default function BookmarksAndLikesCenterPage() {
 
   if (status === 'loading' || loading) {
     return (
-      <div className="flex justify-center items-center min-h-[calc(100vh-70px)] bg-surface-page">
+      <div className="flex justify-center items-center min-h-[calc(100vh-70px)] bg-transparent">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#1B3B6F] dark:border-[#D4AD72] border-t-transparent rounded-full animate-spin" />
           <span className="text-content-muted text-sm">正在同步收藏与点赞记录...</span>
@@ -273,9 +273,9 @@ export default function BookmarksAndLikesCenterPage() {
   const activeNotesList = activeTab === 'bookmarks' ? filteredBookmarks : filteredLiked;
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col">
       {/* 顶部交互档案页头 */}
-      <div className="bg-surface-raised border-b border-line-subtle">
+      <div className="bg-white/75 dark:bg-[#151921]/78 backdrop-blur-md border-b border-line-subtle">
         <div className="max-w-6xl mx-auto px-6 py-7">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">

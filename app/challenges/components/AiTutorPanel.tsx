@@ -16,11 +16,12 @@ interface AiTutorPanelProps {
   inputValue: string;
   onInputChange: (val: string) => void;
   onSend: () => void;
+  className?: string;
 }
 
-export function AiTutorPanel({ messages, loading, inputValue, onInputChange, onSend }: AiTutorPanelProps) {
+export function AiTutorPanel({ messages, loading, inputValue, onInputChange, onSend, className = '' }: AiTutorPanelProps) {
   return (
-    <div className="w-[28%] border-l border-slate-900 bg-slate-950/50 backdrop-blur-md flex flex-col overflow-hidden text-slate-300">
+    <div className={`w-full lg:w-[28%] flex-1 lg:flex-none min-h-0 lg:border-l border-slate-900 bg-slate-950/50 backdrop-blur-md flex flex-col overflow-hidden text-slate-300 ${className}`}>
       {/* Header */}
       <div className="h-12 border-b border-slate-900 bg-slate-950/80 px-4 flex items-center gap-2 shrink-0">
         <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping" />

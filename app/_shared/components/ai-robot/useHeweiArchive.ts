@@ -6,7 +6,7 @@ export function welcomeMessages(): Message[] {
   return [{ id: 'welcome-1', text: '我是禾硙，陪你一起学习。\n\n可以帮你解释知识点、找站内课程，或把对话整理成笔记。', sender: 'ai', timestamp: new Date() }];
 }
 
-export function useHejuArchive(account: string | null, setMessages: React.Dispatch<React.SetStateAction<Message[]>>) {
+export function useHeweiArchive(account: string | null, setMessages: React.Dispatch<React.SetStateAction<Message[]>>) {
   const [sessions, setSessions] = useState<ArchivedConversation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -12,7 +12,10 @@ import {
   UserOutlined,
   SearchOutlined,
   AppstoreOutlined,
-  CloseOutlined
+  CloseOutlined,
+  ReadOutlined,
+  BranchesOutlined,
+  RocketOutlined
 } from '@ant-design/icons';
 import { Badge, Drawer } from 'antd';
 
@@ -35,11 +38,16 @@ export default function BottomNavigation() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showRobot, setShowRobot] = useState(false);
   const [isPyiGpt, setIsPyiGpt] = useState(false);
+  const [introActive, setIntroActive] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsPyiGpt(window.location.hostname.includes('pyigpt.com'));
+      setIntroActive(document.documentElement.hasAttribute('data-hewei-intro-active'));
     }
+    const onIntroVisibility = (event: Event) => setIntroActive(Boolean((event as CustomEvent<boolean>).detail));
+    window.addEventListener('hewei-intro-visibility', onIntroVisibility);
+    return () => window.removeEventListener('hewei-intro-visibility', onIntroVisibility);
   }, []);
 
   // 主要导航项（显示在底部栏）
@@ -77,6 +85,24 @@ export default function BottomNavigation() {
 
   // 更多导航项（在抽屉中显示）
   const moreNavItems: NavItem[] = [
+    {
+      key: 'library',
+      icon: <ReadOutlined />,
+      label: '我的书架',
+      href: '/study/library',
+    },
+    {
+      key: 'knowledge-graph',
+      icon: <BranchesOutlined />,
+      label: '知识图谱',
+      href: '/knowledge-graph',
+    },
+    {
+      key: 'game',
+      icon: <RocketOutlined />,
+      label: '极客小游戏',
+      href: '/tools/game',
+    },
     {
       key: 'search',
       icon: <SearchOutlined />,
@@ -117,6 +143,10 @@ export default function BottomNavigation() {
     }
     return pathname.startsWith(href);
   };
+
+  if (introActive) {
+    return showRobot ? <AI3DRobot onClose={() => setShowRobot(false)} /> : null;
+  }
 
   return (
     <>
@@ -165,21 +195,22 @@ export default function BottomNavigation() {
             );
           })}
 
-          {/* 禾硙 AI 按钮 - 悬浮在中间 */}
-          <div className="relative flex flex-col items-center justify-center" style={{ minWidth: '60px' }}>
+          {/* 禾硙 AI 按钮 - 居中轻拱起（不遮挡上方页面输入区与工具栏） */}
+          <div className="relative flex flex-col items-center justify-center shrink-0" style={{ minWidth: '58px' }}>
             <button
               onClick={() => {
                 if (navigator.vibrate) navigator.vibrate(10);
                 setShowRobot(true);
               }}
-              className="absolute -top-7 flex flex-col items-center justify-center touch-manipulation"
-              style={{ transform: 'translateY(-50%)' }}
+              className="flex flex-col items-center justify-center -mt-3 touch-manipulation"
             >
-              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-brand-primary to-content-link flex items-center justify-center shadow-lg border-4 border-surface-raised"
-                style={{ boxShadow: '0 4px 20px rgba(99,102,241,0.5)' }}>
-                <span className="text-2xl">🤖</span>
+              <div
+                className="w-11 h-11 rounded-full bg-gradient-to-br from-brand-primary to-content-link flex items-center justify-center shadow-lg border-2 border-surface-raised"
+                style={{ boxShadow: '0 4px 14px rgba(27,59,111,0.35)' }}
+              >
+                <span className="text-xl">🤖</span>
               </div>
-              <span className="text-xs mt-1 font-medium text-brand-primary">禾硙</span>
+              <span className="text-[11px] mt-0.5 font-medium text-brand-primary">禾硙</span>
             </button>
           </div>
 

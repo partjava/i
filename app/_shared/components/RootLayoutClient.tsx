@@ -26,10 +26,12 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
   const [mounted, setMounted] = useState(false);
   const [ambientFlow, setAmbientFlow] = useState(true);
   const pathname = usePathname() || '/';
-  const ambientScene =
-    pathname.startsWith('/study') || pathname.startsWith('/notes') || pathname.startsWith('/code')
-      ? 'focus'
-      : 'showcase';
+  const isReadingFocusPage =
+    (pathname.startsWith('/study/') &&
+      pathname !== '/study/library' &&
+      !pathname.startsWith('/study/manage')) ||
+    pathname.startsWith('/notes/');
+  const ambientScene = isReadingFocusPage ? 'focus' : 'showcase';
 
   // 初始化主题 - 只在客户端执行
   useEffect(() => {
@@ -139,7 +141,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
           <SidebarProvider>
             <MobileGestureHandler>
               <div data-theme-shell className={`${chromeTheme.shell} ${mobileStyles.layout} relative flex flex-col h-screen bg-surface-page overflow-hidden`}>
-                {/* 禾硙流光背景层（低饱和慢流动光晕，透过液态玻璃呈现通透质感，阅读页自动减弱） */}
+                {/* 禾硙晴空青岚 + 粉橙极光流光背景层（8层：2极光缎带 + 6独立光球，阅读页自动降噪） */}
                 <div
                   data-ambient-light
                   data-ambient-scene={ambientScene}
@@ -147,10 +149,15 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
                   className={chromeTheme.ambientLayer}
                   aria-hidden="true"
                 >
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.ribbonSky}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.ribbonMint}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbSky}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbAzure}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbMint}`} />
                   <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbGold}`} />
-                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbIndigo}`} />
-                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbTeal}`} />
-                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbMist}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbPink}`} />
+                  <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbOrange}`} />
+                  <div className={chromeTheme.ambientSheen} />
                 </div>
                 <Navbar />
                 <div className="relative flex flex-1 overflow-hidden">

@@ -83,4 +83,23 @@ public class AiConversationController {
         );
         return Map.of("success", true);
     }
+
+    // 5. 重命名会话标题
+    @PutMapping("/conversations/{id}")
+    public Map<String, Object> renameConversation(
+            @PathVariable("id") Long convId,
+            @RequestBody Map<String, String> body) {
+        User user = getCurrentUser();
+        String title = body != null ? body.get("title") : null;
+        String updated = aiConversationService.renameConversation(user.getId(), convId, title);
+        return Map.of("success", true, "title", updated);
+    }
+
+    // 6. 删除会话及其全部消息
+    @DeleteMapping("/conversations/{id}")
+    public Map<String, Object> deleteConversation(@PathVariable("id") Long convId) {
+        User user = getCurrentUser();
+        aiConversationService.deleteConversation(user.getId(), convId);
+        return Map.of("success", true);
+    }
 }

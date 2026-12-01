@@ -90,7 +90,7 @@ class MultiAgentSupervisor:
 
         executor = ToolExecutor(emit=emit, conversation_text=conv_str, page_context=page_context)
 
-        # 3D 伴侣：率先计算黑猫的基线情绪/姿态（确定性，零延迟）
+        # 3D 伴侣：率先计算奶牛猫的基线情绪/姿态（确定性，零延迟）
         base_reaction = companion.analyze_3d_reaction(message)
         active_agents: List[str] = ["🐾 3D 伴侣", "🧭 站内检索"]
         current_model = settings.DEEPSEEK_MODEL_FLASH
@@ -486,7 +486,7 @@ class MultiAgentSupervisor:
             )
         else:
             parts.append(
-                f"喵呜~ 我是温暖书房的 3D 像素绒毛黑猫 **禾桔** 🐾！收到你的问题：「**{message}**」。\n\n"
+                f"喵呜~ 我是温暖书房的 3D 灵动奶牛猫 **禾硙** 🐾！收到你的问题：「**{message}**」。\n\n"
                 "我身后是 **四大工具能力** 协同驱动：\n"
                 "- 🧭 **站内领航**：为你检索了 PartJava 站内最相关的课程页面（见下方直达胶囊）；\n"
                 "- 📝 **自动写笔记**：随时点「总结写笔记」，我会将对话或当前页面提炼存入你的笔记库；\n"

@@ -1,5 +1,5 @@
 /**
- * AI 黑猫「禾硙」组件族的共享类型
+ * AI 奶牛猫「禾硙」组件族的共享类型
  * 拆分自原 AI3DRobot.tsx（1880+ 行）：
  *   AI3DRobot.tsx    —— 编排层（状态 / Agent 调度 / 弹窗）
  *   ai-robot/CatStage.tsx    —— 3D 舞台（场景 / 灯光 / 注意力 / 思维气泡）

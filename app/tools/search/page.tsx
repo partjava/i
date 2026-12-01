@@ -281,10 +281,10 @@ function SearchContent() {
   const categories = Array.from(new Set(searchResults.map(r => r.category))).filter(Boolean);
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col">
       <div className="flex-1 w-full py-6">
         {/* 搜索头部 */}
-        <div className="bg-surface-raised shadow-sm p-6 mb-6 border-b border-line-subtle">
+        <div className="bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md shadow-sm p-6 mb-6 border-b border-line-subtle">
           <div className="max-w-4xl mx-auto">
             <h1 className="text-2xl font-bold text-content-primary mb-4 flex items-center">
               <SearchOutlined className="mr-2" />
@@ -515,7 +515,7 @@ function SearchContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-surface-page flex items-center justify-center">
+    <Suspense fallback={<div className="min-h-screen bg-transparent flex items-center justify-center">
       <Spin size="large" />
     </div>}>
       <SearchContent />

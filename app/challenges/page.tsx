@@ -29,29 +29,27 @@ export default function UniversePage() {
   // 'universe' -> 宇宙探索星球图层
   // 'tree' -> 知识节点树图层
   // 'quiz' -> 编程练习和AI答疑层
-  // 从 URL 及本地缓存恢复上次的页面状态，彻底解决刷新跳回默认 SVM 的问题
-  const getInitialState = () => {
-    if (typeof window === 'undefined') {
-      return {
-        layer: 'universe' as const,
-        stage: STAGES[0],
-        nodeName: STAGES[0]?.topics[0]?.children[0] || '计算机组成原理',
-        levelIndex: 0
-      };
-    }
+  // 首帧与服务端保持完全一致，挂载后再从 URL 与本地缓存同步，避免 React SSR 水合报错
+  const defaultStage = STAGES[0];
+  const defaultNode = defaultStage?.topics[0]?.children[0] || '计算机组成原理';
+
+  const [currentLayer, setCurrentLayerState] = useState<'universe' | 'tree' | 'quiz'>('universe');
+  const [selectedStage, setSelectedStageState] = useState<Stage>(defaultStage);
+  const [selectedNodeName, setSelectedNodeNameState] = useState<string>(defaultNode);
+  const [selectedLevelIndex, setSelectedLevelIndexState] = useState<number>(0);
+
+  useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const l = p.get('layer');
     const layer: 'universe' | 'tree' | 'quiz' = (l === 'tree' || l === 'quiz') ? l : 'universe';
 
-    // 尝试从 URL 或 sessionStorage 恢复 stage (默认第1阶段基础知识)
     const stageParam = p.get('stage') || sessionStorage.getItem('star_challenge_stage_id');
     const stageId = stageParam ? parseInt(stageParam, 10) : 1;
-    const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
+    const stage = STAGES.find(s => s.id === stageId) || defaultStage;
 
-    // 尝试从 URL 或 sessionStorage 恢复 node
     const nodeParam = p.get('node') || sessionStorage.getItem('star_challenge_node');
-    const defaultNode = stage?.topics[0]?.children[0] || '';
-    let nodeName = defaultNode;
+    const stageDefaultNode = stage?.topics[0]?.children[0] || '';
+    let nodeName = stageDefaultNode;
     if (nodeParam) {
       try {
         nodeName = decodeURIComponent(nodeParam);
@@ -60,18 +58,14 @@ export default function UniversePage() {
       }
     }
 
-    // 尝试从 URL 恢复 level
     const levelParam = p.get('level');
     const levelIndex = levelParam ? Math.max(0, parseInt(levelParam, 10)) : 0;
 
-    return { layer, stage, nodeName, levelIndex };
-  };
-
-  const [initial] = useState(getInitialState);
-  const [currentLayer, setCurrentLayerState] = useState<'universe' | 'tree' | 'quiz'>(initial.layer);
-  const [selectedStage, setSelectedStageState] = useState<Stage>(initial.stage);
-  const [selectedNodeName, setSelectedNodeNameState] = useState<string>(initial.nodeName);
-  const [selectedLevelIndex, setSelectedLevelIndexState] = useState<number>(initial.levelIndex);
+    setCurrentLayerState(layer);
+    setSelectedStageState(stage);
+    setSelectedNodeNameState(nodeName);
+    setSelectedLevelIndexState(levelIndex);
+  }, [defaultStage]);
 
   // 统一同步 URL 与浏览器历史记录
   const syncNavigation = useCallback((
@@ -181,43 +175,42 @@ export default function UniversePage() {
   });
 
   return (
-    // 去除 fixed inset-0 z-50，改用 relative w-full h-[calc(100vh-4.5rem)] 嵌入父页面流中
-    <div className="relative w-full h-[calc(100vh-4.5rem)] min-h-[650px] overflow-hidden bg-[#0B0E14] text-[#F2EDE4] flex font-sans antialiased">
+    <div className="relative w-full h-[calc(100dvh-64px-76px-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-4.5rem)] lg:min-h-[650px] overflow-hidden bg-[#0B0E14] text-[#F2EDE4] flex flex-col md:flex-row font-sans antialiased">
       {/* 粒子背景 */}
       <SpaceDust />
 
       {/* 🌌 主视图区 */}
-      <div className="flex-1 flex flex-col overflow-hidden relative z-10">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative z-10">
         
         {/* 顶部通栏玻璃态 Header - 放在全局导航栏下方 */}
-        <header className="h-14 border-b border-white/10 bg-[#0E1116]/88 backdrop-blur-md px-6 flex justify-between items-center z-10 shrink-0">
-          <div className="flex items-center gap-3">
+        <header className="min-h-12 sm:h-14 border-b border-white/10 bg-[#0E1116]/88 backdrop-blur-md px-3 sm:px-6 py-2 flex justify-between items-center gap-2 z-10 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {currentLayer !== 'universe' && (
               <button 
                 onClick={() => {
                   if (currentLayer === 'quiz') setCurrentLayer('tree');
                   else if (currentLayer === 'tree') setCurrentLayer('universe');
                 }}
-                className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:text-[#D4AD72] hover:border-[#D4AD72]/40 transition"
+                className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:text-[#D4AD72] hover:border-[#D4AD72]/40 transition shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
             )}
-            <h1 className="text-base font-bold tracking-wider text-[#F2EDE4] flex items-center gap-2">
-              <span>禾硙 · AI 闯关星图</span>
-              <span className="text-[11px] font-mono px-2 py-0.5 border border-[#D4AD72]/35 rounded-full bg-[#D4AD72]/10 text-[#D4AD72] font-medium">
+            <h1 className="text-sm sm:text-base font-bold tracking-wider text-[#F2EDE4] flex items-center gap-2 truncate">
+              <span className="truncate">禾硙 · AI 闯关星图</span>
+              <span className="hidden sm:inline-block text-[11px] font-mono px-2 py-0.5 border border-[#D4AD72]/35 rounded-full bg-[#D4AD72]/10 text-[#D4AD72] font-medium shrink-0">
                 11 STAGES
               </span>
             </h1>
           </div>
 
-          <div className="flex items-center gap-6 text-xs text-slate-400">
-            <span className="flex items-center gap-1.5"><Zap className="w-3.5 h-3.5 text-[#D4AD72]" /> 探索进度: <strong className="text-white font-mono">{completedStagesCount}/11 阶段</strong></span>
-            <span className="flex items-center gap-1.5"><CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> 已做通关: <strong className="text-white font-mono">{passedChallengesCount} 题</strong></span>
-            <span className="w-px h-4 bg-white/10" />
+          <div className="flex items-center gap-2.5 sm:gap-6 text-xs text-slate-400 shrink-0">
+            <span className="hidden md:flex items-center gap-1.5"><Zap className="w-3.5 h-3.5 text-[#D4AD72]" /> 探索进度: <strong className="text-white font-mono">{completedStagesCount}/11 阶段</strong></span>
+            <span className="flex items-center gap-1 text-[11px] sm:text-xs"><CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> <span className="hidden sm:inline">已做通关:</span> <strong className="text-white font-mono">{passedChallengesCount} 题</strong></span>
+            <span className="hidden sm:inline-block w-px h-4 bg-white/10" />
             <button
               onClick={() => setShowMyChallenges(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#D4AD72] hover:bg-[#e0bd86] text-[#0E1116] shadow-md transition-all hover:scale-[1.02]"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-[#D4AD72] hover:bg-[#e0bd86] text-[#0E1116] shadow-md transition-all hover:scale-[1.02]"
             >
               <Send className="w-3.5 h-3.5" /> 我要出题
             </button>
@@ -225,7 +218,7 @@ export default function UniversePage() {
         </header>
 
         {/* 主视口 */}
-        <main className="flex-1 overflow-hidden relative">
+        <main className="flex-1 min-h-0 overflow-hidden relative">
           {currentLayer === 'universe' && (
             <SpaceUniverse onSelectStage={handleSelectStage} dbChallenges={dbChallenges} />
           )}
@@ -254,8 +247,59 @@ export default function UniversePage() {
         </main>
       </div>
 
-      {/* 🌐 导航 Sidebar 改为右侧放置，修改为 border-l 贴合右边缘 */}
-      <div className="w-16 border-l border-white/10 bg-[#12161F]/92 backdrop-blur-md flex flex-col items-center py-6 gap-6 z-10 shrink-0">
+      {/* 🌐 手机端底部快捷栏 (<md) */}
+      <div className="flex md:hidden items-center justify-around border-t border-white/10 bg-[#12161F]/95 backdrop-blur-md px-2 py-1.5 z-10 shrink-0">
+        <button
+          onClick={() => { setCurrentLayer('universe'); }}
+          className={`px-3 py-1 rounded-lg flex flex-col items-center gap-0.5 text-[10px] ${currentLayer === 'universe' ? 'bg-[#D4AD72]/15 text-[#D4AD72]' : 'text-slate-400'}`}
+        >
+          <Globe className="w-4 h-4" />
+          <span>星空</span>
+        </button>
+        <button
+          onClick={() => { setCurrentLayer('tree'); }}
+          className={`px-3 py-1 rounded-lg flex flex-col items-center gap-0.5 text-[10px] ${currentLayer === 'tree' ? 'bg-[#D4AD72]/15 text-[#D4AD72]' : 'text-slate-400'}`}
+        >
+          <Compass className="w-4 h-4" />
+          <span>知识</span>
+        </button>
+        <button
+          onClick={() => {
+            setShowAchievementsDrawer(!showAchievementsDrawer);
+            setShowNotesDrawer(false);
+            setShowLeaderboardDrawer(false);
+          }}
+          className={`px-3 py-1 rounded-lg flex flex-col items-center gap-0.5 text-[10px] ${showAchievementsDrawer ? 'bg-[#D4AD72]/15 text-[#D4AD72]' : 'text-slate-400'}`}
+        >
+          <Award className="w-4 h-4" />
+          <span>成就</span>
+        </button>
+        <button
+          onClick={() => {
+            setShowLeaderboardDrawer(!showLeaderboardDrawer);
+            setShowNotesDrawer(false);
+            setShowAchievementsDrawer(false);
+          }}
+          className={`px-3 py-1 rounded-lg flex flex-col items-center gap-0.5 text-[10px] ${showLeaderboardDrawer ? 'bg-[#D4AD72]/15 text-[#D4AD72]' : 'text-slate-400'}`}
+        >
+          <BarChart2 className="w-4 h-4" />
+          <span>排行</span>
+        </button>
+        <button
+          onClick={() => {
+            setShowNotesDrawer(!showNotesDrawer);
+            setShowAchievementsDrawer(false);
+            setShowLeaderboardDrawer(false);
+          }}
+          className={`px-3 py-1 rounded-lg flex flex-col items-center gap-0.5 text-[10px] ${showNotesDrawer ? 'bg-[#D4AD72]/15 text-[#D4AD72]' : 'text-slate-400'}`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>笔记</span>
+        </button>
+      </div>
+
+      {/* 🌐 导航 Sidebar（桌面端贴合右边缘） */}
+      <div className="hidden md:flex w-16 border-l border-white/10 bg-[#12161F]/92 backdrop-blur-md flex-col items-center py-6 gap-6 z-10 shrink-0">
         <div className="w-9 h-9 rounded-xl bg-[#D4AD72]/15 border border-[#D4AD72]/40 flex items-center justify-center shadow-[0_0_12px_rgba(212,173,114,0.2)]">
           <Trophy className="w-4 h-4 text-[#D4AD72]" />
         </div>

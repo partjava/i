@@ -22,7 +22,7 @@ import CatStage from './ai-robot/CatStage';
 import ChatPanel from './ai-robot/ChatPanel';
 import Composer from './ai-robot/Composer';
 import HistoryPanel from './ai-robot/HistoryPanel';
-import { useHejuArchive } from './ai-robot/useHejuArchive';
+import { useHeweiArchive } from './ai-robot/useHeweiArchive';
 import { useAuth } from '../hooks/useAuth';
 import { conversationHistory, cacheScope } from './ai/conversation';
 import styles from './AI3DRobot.module.css';
@@ -130,7 +130,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   ]);
   const { data: session, status: authStatus } = useAuth();
   const account = authStatus === 'authenticated' ? session?.user.id || null : null;
-  const archive = useHejuArchive(account, setMessages);
+  const archive = useHeweiArchive(account, setMessages);
   const [showArchive, setShowArchive] = useState(false);
   const accountRef = useRef(account);
   accountRef.current = account;

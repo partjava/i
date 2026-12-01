@@ -1,5 +1,5 @@
 """
-PartJava 3D 黑猫 AI Agent 服务（FastAPI）入口
+禾硙（Unolgy）3D 奶牛猫 AI Agent 服务（FastAPI）入口
 监听端口: 8000
 提供端点:
 1. GET  /api/ai/agent/health         -> 健康检查与工具状态
@@ -20,7 +20,7 @@ from agents.notewriter import note_writer
 from agents.websearch import web_search
 
 app = FastAPI(
-    title="PartJava 3D Black Cat AI Agent Service (DeepSeek)",
+    title="Hewei (Unolgy) 3D Tuxedo Cat AI Agent Service (DeepSeek)",
     version="1.0.0",
     description="Function Calling Agent：站内领航 / 笔记提炼 / 3D 伴侣 / 联网深搜四大工具，由 LLM 自主调度",
 )
@@ -69,7 +69,7 @@ async def health_check() -> Dict[str, Any]:
         "tools": [
             "search_site_pages (站内课程 RAG 检索)",
             "draft_note (自动提炼写笔记)",
-            "set_companion_state (3D黑猫神态控制)",
+            "set_companion_state (3D奶牛猫神态控制)",
             "web_search (联网深搜与权威外链)",
         ],
     }

@@ -37,11 +37,12 @@ interface CodeEditorPanelProps {
   starterCode?: string;
   challengeId: string;
   onRunCode: (code: string, mode: ChallengeExecutionMode) => void;
+  className?: string;
 }
 
 export function CodeEditorPanel({
   codeValue, onCodeChange, testResults, isRunning, executionStatus, executionMode, resultIsStale, onCancelRun,
-  canSubmit, solutionCode, starterCode, challengeId, onRunCode
+  canSubmit, solutionCode, starterCode, challengeId, onRunCode, className = ''
 }: CodeEditorPanelProps) {
   const [showSolution, setShowSolution] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -144,14 +145,14 @@ export function CodeEditorPanel({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-[#030308]">
+    <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[#030308] ${className}`}>
       {/* 工具栏 */}
-      <div className="min-h-11 border-b border-white/10 bg-[#12161F]/90 px-4 py-2 flex flex-wrap gap-2 justify-between items-center shrink-0">
+      <div className="min-h-11 border-b border-white/10 bg-[#12161F]/90 px-3 sm:px-4 py-2 flex flex-wrap gap-2 justify-between items-center shrink-0">
         <div className="flex items-center gap-2">
           <Code className="w-4 h-4 text-[#D4AD72]" />
           <span className="text-xs font-bold font-mono text-[#F2EDE4]">Solution.py</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {starterCode && (
             <button
               onClick={handleResetStarter}
@@ -204,7 +205,7 @@ export function CodeEditorPanel({
       </div>
 
       {/* 控制台输出 */}
-      <div className="h-[220px] border-t border-white/10 bg-[#12161F] flex flex-col overflow-hidden shrink-0">
+      <div className="h-[180px] sm:h-[220px] border-t border-white/10 bg-[#12161F] flex flex-col overflow-hidden shrink-0">
         <div className="h-9 border-b border-white/10 bg-[#0E1116] px-4 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-2 text-slate-400 font-mono text-xs">
             <Terminal className="w-3.5 h-3.5 text-[#D4AD72]" />
@@ -266,7 +267,7 @@ export function CodeEditorPanel({
             </div>
 
             {/* Content */}
-            <div className="flex-1 flex overflow-hidden">
+            <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
               {historyLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center gap-2 text-slate-400 text-xs">
                   <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
@@ -281,7 +282,7 @@ export function CodeEditorPanel({
               ) : (
                 <>
                   {/* Left Column: Submissions List */}
-                  <div className="w-80 border-r border-slate-800 overflow-y-auto bg-slate-950/50 p-3 space-y-2 shrink-0">
+                  <div className="w-full md:w-80 max-h-[38%] md:max-h-none border-b md:border-b-0 md:border-r border-slate-800 overflow-y-auto bg-slate-950/50 p-3 space-y-2 shrink-0">
                     {submissions.map((sub, idx) => {
                       const isSelected = selectedSubmission?.id === sub.id;
                       const isAccepted = sub.status === 'ACCEPTED';

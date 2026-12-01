@@ -223,7 +223,9 @@ export default function GameContainer({
           )}
         </div>
 
-        <style>{`
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `
           .game-modal-overlay {
             position: fixed; inset: 0; z-index: 1000;
             background: rgba(8, 10, 18, 0.80);
@@ -234,7 +236,7 @@ export default function GameContainer({
           .game-modal {
             background: linear-gradient(150deg, #161a26 0%, #0f121b 100%);
             border-radius: 20px; padding: 14px 20px 18px;
-            width: min(96vw, 1040px); max-height: 95vh;
+            width: min(96vw, 1040px); max-height: 95dvh;
             display: flex; flex-direction: column;
             overflow-y: auto;
             overscroll-behavior: contain;
@@ -355,7 +357,29 @@ export default function GameContainer({
             animation: spin 0.8s linear infinite;
           }
           @keyframes spin { to { transform: rotate(360deg); } }
-        `}</style>
+          @media (max-width: 640px) {
+            .game-modal-overlay { padding: 6px; }
+            .game-modal {
+              width: 100%;
+              max-height: 96dvh;
+              border-radius: 14px;
+              padding: 10px 10px 12px;
+            }
+            .game-header { gap: 6px; padding-bottom: 8px; }
+            .game-icon-box { width: 32px; height: 32px; font-size: 16px; }
+            .game-title { font-size: 14px; }
+            .game-subhint { display: none; }
+            .stat-pill { padding: 3px 8px; }
+            .game-canvas-wrapper {
+              min-height: 0;
+              padding: 8px;
+              margin-top: 8px;
+              overflow-x: auto;
+            }
+          }
+        `,
+          }}
+        />
       </div>
     </div>
   );

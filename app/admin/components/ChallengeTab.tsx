@@ -388,7 +388,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
     <Card
       title={<span className="text-content-primary font-bold">宇宙大地图关卡与评测逻辑维护</span>}
       extra={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 切换关卡管理 vs 全站提交记录 */}
           <div className="bg-surface-muted p-0.5 rounded-lg border border-line-subtle flex items-center mr-2">
             <button
@@ -533,6 +533,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             dataSource={submissions}
             rowKey="id"
             size="small"
+            scroll={{ x: 'max-content' }}
             loading={subLoading}
             pagination={{
               current: subPage,
@@ -638,6 +639,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             dataSource={drafts}
             rowKey="id"
             size="small"
+            scroll={{ x: 'max-content' }}
             pagination={false}
             columns={[
               { title: '草稿ID', dataIndex: 'id', width: 60, render: (v: number) => <span className="font-mono text-amber-400 text-xs">D#{v}</span> },
@@ -682,6 +684,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
         <CheckCircle className="w-3.5 h-3.5" /> 已发布关卡 ({filtered.length})
       </h4>
       <Table dataSource={filtered} rowKey="id" size="small"
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 道关卡` }}
         columns={[
           { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-indigo-400 text-xs">#{v}</span> },
@@ -732,6 +735,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             dataSource={trashChallenges}
             rowKey="id"
             size="small"
+            scroll={{ x: 'max-content' }}
             pagination={false}
             columns={[
               { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-slate-500 text-xs">#{v}</span> },

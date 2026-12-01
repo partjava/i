@@ -1,4 +1,37 @@
+.chatShell {
+  position: fixed;
+  z-index: 2147483000;
+}
+
+.chatPanel {
+  width: min(376px, calc(100vw - 24px));
+  height: min(520px, calc(100dvh - 110px));
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-raised);
+  color: var(--content-primary);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 18px 48px rgba(8, 12, 24, 0.34);
+}
+
+.launcherBtn {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+}
 
 @media (max-width: 767px) {
- .panel { width: min(360px, calc(100vw - 24px)) !important; height: min(480px, calc(100dvh - 180px)) !important; }
+  .chatShellOpen {
+    left: 12px !important;
+    right: 12px !important;
+    top: auto !important;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .chatPanel {
+    width: 100%;
+    height: min(520px, calc(100dvh - 158px - env(safe-area-inset-bottom, 0px)));
+  }
 }

@@ -1,17 +1,96 @@
 'use client'
 
 import { ReactNode, useState, useRef, useEffect, useMemo } from 'react'
-import hljs from 'highlight.js'
+import hljs from 'highlight.js/lib/core'
 import 'highlight.js/styles/atom-one-dark.css'
 
-// 注册 highlight.js 未自动加载的语言模块
-import 'highlight.js/lib/languages/accesslog'
+import python from 'highlight.js/lib/languages/python'
+import bash from 'highlight.js/lib/languages/bash'
+import cpp from 'highlight.js/lib/languages/cpp'
+import c from 'highlight.js/lib/languages/c'
+import java from 'highlight.js/lib/languages/java'
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import go from 'highlight.js/lib/languages/go'
+import php from 'highlight.js/lib/languages/php'
+import sql from 'highlight.js/lib/languages/sql'
+import xml from 'highlight.js/lib/languages/xml'
+import yaml from 'highlight.js/lib/languages/yaml'
+import css from 'highlight.js/lib/languages/css'
+import csharp from 'highlight.js/lib/languages/csharp'
+import json from 'highlight.js/lib/languages/json'
+import x86asm from 'highlight.js/lib/languages/x86asm'
+import nginx from 'highlight.js/lib/languages/nginx'
+import dockerfile from 'highlight.js/lib/languages/dockerfile'
+import properties from 'highlight.js/lib/languages/properties'
+import ini from 'highlight.js/lib/languages/ini'
+import groovy from 'highlight.js/lib/languages/groovy'
+import swift from 'highlight.js/lib/languages/swift'
+import powershell from 'highlight.js/lib/languages/powershell'
+import markdown from 'highlight.js/lib/languages/markdown'
+import kotlin from 'highlight.js/lib/languages/kotlin'
+import http from 'highlight.js/lib/languages/http'
+import plaintext from 'highlight.js/lib/languages/plaintext'
+import accesslog from 'highlight.js/lib/languages/accesslog'
 
-// 手动注册 'asm'（汇编）—— 用 x86asm 替代
-hljs.registerLanguage('asm', () => {
-  const lang = hljs.getLanguage('x86asm')
-  return lang || { name: 'asm', aliases: [], contains: [] }
-})
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('shell', bash)
+hljs.registerLanguage('cpp', cpp)
+hljs.registerLanguage('c', c)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('jsx', javascript)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('go', go)
+hljs.registerLanguage('php', php)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('html', xml)
+hljs.registerLanguage('jsp', xml)
+hljs.registerLanguage('yaml', yaml)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('csharp', csharp)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('x86asm', x86asm)
+hljs.registerLanguage('asm', x86asm)
+hljs.registerLanguage('nginx', nginx)
+hljs.registerLanguage('dockerfile', dockerfile)
+hljs.registerLanguage('properties', properties)
+hljs.registerLanguage('ini', ini)
+hljs.registerLanguage('toml', ini)
+hljs.registerLanguage('groovy', groovy)
+hljs.registerLanguage('swift', swift)
+hljs.registerLanguage('powershell', powershell)
+hljs.registerLanguage('markdown', markdown)
+hljs.registerLanguage('kotlin', kotlin)
+hljs.registerLanguage('http', http)
+hljs.registerLanguage('plaintext', plaintext)
+hljs.registerLanguage('text', plaintext)
+hljs.registerLanguage('accesslog', accesslog)
+
+/**
+ * Split highlight.js HTML across lines while balancing `<span ...>` tags so multi-line
+ * comments/strings never leave unclosed tags inside per-line wrapper divs (prevents React #425).
+ */
+function splitHighlightedLines(html: string): string[] {
+  const rawLines = html.split('\n')
+  const openStack: string[] = []
+  return rawLines.map((rawLine) => {
+    const reopen = openStack.join('')
+    const tagRegex = /<\/?span(?:\s[^>]*)?>/gi
+    let match: RegExpExecArray | null
+    while ((match = tagRegex.exec(rawLine)) !== null) {
+      if (match[0].startsWith('</')) {
+        openStack.pop()
+      } else {
+        openStack.push(match[0])
+      }
+    }
+    const closeSuffix = '</span>'.repeat(openStack.length)
+    return `${reopen}${rawLine}${closeSuffix}`
+  })
+}
 
 // ============================================================
 //  书本内容区块组件
@@ -146,17 +225,16 @@ export function BookCode({
   const isLong = maxLines > 0 && lineCount > maxLines
   const foldedHeight = isLong ? maxLines * 22.1 + 40 : undefined
 
-  // 用 highlight.js 做语法着色
-  const highlightedHtml = useMemo(() => {
+  // 用 highlight.js 做语法着色，并保持每行 span 标签闭合一致
+  const highlightedLines = useMemo(() => {
     try {
-      if (language) {
-        const result = hljs.highlight(code, { language, ignoreIllegals: true })
-        return result.value
-      }
-      const result = hljs.highlightAuto(code)
-      return result.value
+      const normalized = language?.toLowerCase()
+      const html = normalized && hljs.getLanguage(normalized)
+        ? hljs.highlight(code, { language: normalized, ignoreIllegals: true }).value
+        : hljs.highlightAuto(code).value
+      return splitHighlightedLines(html)
     } catch {
-      return code.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      return code.replace(/</g, '&lt;').replace(/>/g, '&gt;').split('\n')
     }
   }, [code, language])
 
@@ -221,7 +299,7 @@ export function BookCode({
       >
         {/* 每行 = 行号 + 代码，绑在一起渲染 */}
         <div className="text-[13px] leading-[1.7] font-code">
-          {highlightedHtml.split('\n').map((lineHtml, i) => (
+          {highlightedLines.map((lineHtml, i) => (
             <div key={i} className="flex">
               {/* 行号 */}
               {showLineNumbers && (

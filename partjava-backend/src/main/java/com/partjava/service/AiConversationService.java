@@ -18,4 +18,10 @@ public interface AiConversationService {
 
     // 4. 保存单轮对话消息流（写入 user 及 assistant，并自动截取前 20 字热更新标题）
     void saveDialog(Long userId, Long convId, String userMsg, String assistantMsg);
+
+    // 5. 重命名会话标题（带所有权校验）
+    String renameConversation(Long userId, Long convId, String newTitle);
+
+    // 6. 删除会话及其全部消息（带所有权校验）
+    void deleteConversation(Long userId, Long convId);
 }

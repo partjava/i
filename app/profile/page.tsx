@@ -768,7 +768,7 @@ export default function ProfilePage() {
 
   if (status === 'loading' || (statsLoading && !isGuest)) {
     return (
-      <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-surface-page pt-3`}>
+      <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-3`}>
         <div className={styles.shell}>
           <div className="space-y-5 animate-pulse">
             <div className="h-64 rounded-[20px] bg-slate-200/80 dark:bg-[#151921] border border-slate-200/60 dark:border-white/10" />
@@ -789,7 +789,7 @@ export default function ProfilePage() {
 
 
   return (
-    <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-surface-page pt-3 flex flex-col`}>
+    <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-3 flex flex-col`}>
       <div className="flex-1 w-full">
       <div className={styles.shell}>
       {/* 未登录提示胶囊（轻盈融入主容器，避免双层深蓝砖块堆叠） */}

@@ -68,6 +68,32 @@ export const THEMES: Record<string, SubjectTheme> = {
     paperBg: '#FBF7F0',
     paperCard: '#FFFFFF',
   },
+
+  /**
+   * 🌹 专题学科 — 胭脂绯红 + 柔樱白纸
+   */
+  rose: {
+    id: 'rose',
+    name: '专题学科',
+    accent: '#BE123C',
+    accentLight: '#F43F5E',
+    accentDark: '#881337',
+    paperBg: '#FDF2F4',
+    paperCard: '#FFFFFF',
+  },
+
+  /**
+   * 🌊 通识学科 — 晴空青岚 + 澄碧宣纸
+   */
+  cyan: {
+    id: 'cyan',
+    name: '通识学科',
+    accent: '#0284C7',
+    accentLight: '#38BDF8',
+    accentDark: '#075985',
+    paperBg: '#F0F9FF',
+    paperCard: '#FFFFFF',
+  },
 }
 
 /** 计算亮度，用于决定文字用白色还是深色 */

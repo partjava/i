@@ -129,6 +129,8 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
   const [pageInput, setPageInput] = useState('1');
 
   const [sideTab, setSideTab] = useState<'outline' | 'notes' | 'export'>('outline');
+  const [mobileSideOpen, setMobileSideOpen] = useState(false);
+  const [mobileSideView, setMobileSideView] = useState<'outline' | 'ai'>('ai');
   const [notesFilter, setNotesFilter] = useState<'visible' | 'all'>('visible');
   const [pageNoteDraft, setPageNoteDraft] = useState('');
   const [pageNoteTarget, setPageNoteTarget] = useState<'left' | 'right'>('left');
@@ -1199,6 +1201,14 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
             </form>
 
             <StudyScreenshot compact />
+            <button
+              type="button"
+              onClick={() => setMobileSideOpen(true)}
+              className="xl:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/85 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/10 text-content-primary"
+            >
+              <ListTree className="w-3.5 h-3.5 text-[#D4AD72]" />
+              <span>目录 / AI</span>
+            </button>
           </div>
         </div>
 
@@ -2014,6 +2024,113 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
           </div>
         </div>
       </aside>
+
+      {/* 移动/平板端抽屉：目录跳页 + 局部 AI 伴读 */}
+      {mobileSideOpen && (
+        <div className="fixed inset-0 z-[1300] xl:hidden flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setMobileSideOpen(false)}
+          />
+          <div className="relative z-10 w-[min(92vw,380px)] h-[100dvh] bg-surface-raised border-l border-line-subtle shadow-2xl flex flex-col">
+            <div className="shrink-0 px-3 py-2.5 border-b border-line-subtle flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 bg-surface-muted p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setMobileSideView('ai')}
+                  className={`px-3 py-1 rounded-md text-xs font-medium ${
+                    mobileSideView === 'ai' ? 'bg-brand-primary text-content-inverse shadow-sm' : 'text-content-secondary'
+                  }`}
+                >
+                  AI 伴读
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileSideView('outline')}
+                  className={`px-3 py-1 rounded-md text-xs font-medium ${
+                    mobileSideView === 'outline' ? 'bg-brand-primary text-content-inverse shadow-sm' : 'text-content-secondary'
+                  }`}
+                >
+                  目录 / 书签
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSideOpen(false)}
+                className="px-2.5 py-1 rounded-lg text-xs text-content-muted hover:bg-surface-muted"
+              >
+                ✕ 关闭
+              </button>
+            </div>
+
+            {mobileSideView === 'outline' ? (
+              <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+                <div>
+                  <div className="flex items-center justify-between font-semibold text-content-primary mb-1.5">
+                    <span>黄金丝带书签 ({bookmarks.length})</span>
+                    <button
+                      type="button"
+                      onClick={handleToggleBookmark}
+                      className="text-[#D4AD72] hover:underline"
+                    >
+                      {activeBookmark ? '取消当前页' : `+ 收藏 P.${visible.left || 1}`}
+                    </button>
+                  </div>
+                  {bookmarks.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {bookmarks.map((bm) => (
+                        <button
+                          key={bm.id}
+                          type="button"
+                          onClick={() => { jumpToPage(bm.pageNumber); setMobileSideOpen(false); }}
+                          className="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] text-content-primary"
+                        >
+                          P.{bm.pageNumber}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-line-subtle space-y-1">
+                  <div className="font-semibold text-content-primary mb-1.5">原生章节目录 ({outline.length})</div>
+                  {filteredOutline.length === 0 ? (
+                    <p className="text-content-muted py-2">暂无匹配电子目录，可直接在顶部工具栏输入页码跳转。</p>
+                  ) : (
+                    filteredOutline.map((item, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!item.pageNumber}
+                        onClick={() => {
+                          if (item.pageNumber) {
+                            jumpToPage(item.pageNumber);
+                            setMobileSideOpen(false);
+                          }
+                        }}
+                        style={{ paddingLeft: `${8 + Math.min(item.level, 3) * 10}px` }}
+                        className="w-full flex items-center justify-between gap-2 py-1.5 pr-2 rounded-md text-left text-xs text-content-secondary hover:bg-surface-muted"
+                      >
+                        <span className="truncate">{item.title}</span>
+                        {item.pageNumber && <span className="text-[10px] text-content-muted shrink-0">P.{item.pageNumber}</span>}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col">
+                <div className="px-3 py-1.5 text-[11px] text-content-muted border-b border-line-subtle">
+                  当前识页范围：第 {aiTargetPages.join(', ')} 页 ({aiContextStats.charCount} 字)
+                </div>
+                <div className="flex-1 min-h-0">
+                  <AiChatPanel />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

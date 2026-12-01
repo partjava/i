@@ -552,6 +552,8 @@ export default function BookSpread(props: BookSpreadProps) {
   const { setIsContentPage } = useStudyContentPage()
   const [pageHeadings, setPageHeadings] = useState<{ level: string; text: string }[]>([])
   const [outlineOpen, setOutlineOpen] = useState(true)
+  const [mobileAsideOpen, setMobileAsideOpen] = useState(false)
+  const [mobileAsideTab, setMobileAsideTab] = useState<'outline' | 'ai'>('ai')
 
   useEffect(() => {
     try {
@@ -614,9 +616,11 @@ export default function BookSpread(props: BookSpreadProps) {
     <div
       className={`min-h-screen ${className}`}
       ref={containerRef}
-      style={{ background: theme?.paperBg || '', '--book-accent': accentColor, '--book-accent-light': `${accentColor}30` } as React.CSSProperties}
+      style={{ '--book-accent': accentColor, '--book-accent-light': `${accentColor}30` } as React.CSSProperties}
     >
-      <style>{`
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         .hover-accent:hover { color: var(--book-accent) !important; }
         .hover-accent-bg:hover { background: var(--book-accent-light) !important; }
         .bg-dot-active { background: var(--book-accent) !important; }
@@ -660,7 +664,9 @@ export default function BookSpread(props: BookSpreadProps) {
         #study-book-root [data-book-page-content] .overflow-x-auto::-webkit-scrollbar-thumb:hover {
           background: rgba(100, 116, 139, 0.55);
         }
-      `}</style>
+      `,
+        }}
+      />
       <div className="w-full max-w-[1920px] mx-auto px-4 py-5 sm:px-6 sm:py-6 flex items-start gap-5">
         <div className="flex-1 min-w-0">
         {/* ===== 顶部面包屑 + 紧凑工具动作（释放右侧栏空间给 AI 助手） ===== */}
@@ -675,6 +681,13 @@ export default function BookSpread(props: BookSpreadProps) {
           <span className="text-ink-fade mx-1">/</span>
           <span className="text-ink-light">{chapterTitle}</span>
           <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileAsideOpen(true)}
+              className="xl:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-raised/95 border border-line-strong text-xs font-medium text-content-primary shadow-sm hover:border-brand-primary transition-colors"
+            >
+              <span>大纲 / AI</span>
+            </button>
             <StudyScreenshot compact />
             <StudyProgressBar compact />
             <span className="hidden sm:inline text-ink-fade font-code tabular-nums pl-1">
@@ -1190,7 +1203,7 @@ export default function BookSpread(props: BookSpreadProps) {
         {/* ===== 右侧栏：章节大纲 + AI 助手 + 工具 ===== */}
         <aside className="hidden xl:flex flex-col gap-4 w-[300px] 2xl:w-[340px] shrink-0 sticky top-4 h-[calc(100vh-6rem)] overflow-y-auto">
           {/* 章节大纲（可折叠） */}
-          <div className="shrink-0 bg-white/90 rounded-xl border border-black/5 shadow-sm p-3">
+          <div className="shrink-0 bg-surface-raised/95 rounded-xl border border-line-subtle shadow-sm p-3">
             <button
               onClick={toggleOutline}
               className="w-full flex items-center justify-between px-1 py-0.5 rounded hover:bg-black/5 transition-colors"
@@ -1215,7 +1228,7 @@ export default function BookSpread(props: BookSpreadProps) {
                       key={i}
                       onClick={() => goToSpread(i)}
                       className={`w-full text-left text-xs px-2 py-1.5 rounded-md transition-colors truncate ${
-                        i === currentSpread ? 'text-white shadow-sm' : 'text-ink-light hover:bg-black/5'
+                        i === currentSpread ? 'text-white shadow-sm' : 'text-content-secondary hover:bg-surface-muted'
                       }`}
                       style={i === currentSpread ? { background: 'var(--book-accent)' } : undefined}
                     >
@@ -1225,13 +1238,13 @@ export default function BookSpread(props: BookSpreadProps) {
                 </div>
                 {/* 页内标题（当前两页的 h2/h3） */}
                 {pageHeadings.length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-black/5 space-y-0.5 max-h-36 overflow-y-auto">
+                  <div className="mt-2 pt-2 border-t border-line-subtle space-y-0.5 max-h-36 overflow-y-auto">
                     {pageHeadings.map((h, i) => (
                       <button
                         key={i}
                         onClick={() => scrollToHeading(i)}
-                        className={`block w-full text-left text-xs px-2 py-1 rounded-md hover:bg-black/5 transition-colors ${
-                          h.level === 'h2' ? 'text-ink font-medium' : 'pl-4 text-ink-lighter'
+                        className={`block w-full text-left text-xs px-2 py-1 rounded-md hover:bg-surface-muted transition-colors ${
+                          h.level === 'h2' ? 'text-content-primary font-medium' : 'pl-4 text-content-muted'
                         }`}
                       >
                         {h.level === 'h3' ? '· ' : ''}{h.text}
@@ -1241,7 +1254,7 @@ export default function BookSpread(props: BookSpreadProps) {
                 )}
                 {/* 上/下一章 */}
                 {(prevChapter || nextChapter) && (
-                  <div className="mt-2 pt-2 border-t border-black/5 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="mt-2 pt-2 border-t border-line-subtle flex items-center justify-between gap-2 text-[11px]">
                     {prevChapter ? (
                       <a href={prevChapter.href} className="text-ink-lighter hover-accent transition-colors truncate">← {prevChapter.label}</a>
                     ) : <span />}
@@ -1255,11 +1268,115 @@ export default function BookSpread(props: BookSpreadProps) {
           </div>
 
           {/* AI 助手嵌入面板（独占右侧剩余高度，视野更宽敞） */}
-          <div className="flex-1 min-h-[420px] bg-white/95 rounded-xl border border-black/5 shadow-sm overflow-hidden">
+          <div className="flex-1 min-h-[420px] bg-surface-raised/95 rounded-xl border border-line-subtle shadow-sm overflow-hidden">
             <AiChatPanel />
           </div>
         </aside>
       </div>
+
+      {/* ===== <xl 移动/平板端抽屉：章节大纲 + 本页 AI 助手 ===== */}
+      {mobileAsideOpen && (
+        <div className="fixed inset-0 z-[1300] xl:hidden flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setMobileAsideOpen(false)}
+          />
+          <div className="relative z-10 w-[min(92vw,380px)] h-[100dvh] bg-surface-raised border-l border-line-subtle shadow-2xl flex flex-col">
+            <div className="shrink-0 px-3 py-2.5 border-b border-line-subtle flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1 bg-surface-muted p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setMobileAsideTab('ai')}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                    mobileAsideTab === 'ai'
+                      ? 'bg-brand-primary text-content-inverse shadow-sm'
+                      : 'text-content-secondary'
+                  }`}
+                >
+                  本页 AI 助手
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileAsideTab('outline')}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                    mobileAsideTab === 'outline'
+                      ? 'bg-brand-primary text-content-inverse shadow-sm'
+                      : 'text-content-secondary'
+                  }`}
+                >
+                  章节大纲
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileAsideOpen(false)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium text-content-muted hover:bg-surface-muted"
+              >
+                ✕ 关闭
+              </button>
+            </div>
+
+            {mobileAsideTab === 'outline' ? (
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                <div>
+                  <div className="text-xs font-semibold mb-2 flex items-center justify-between">
+                    <span style={{ color: 'var(--book-accent)' }}>标签页大纲</span>
+                    <span className="text-[11px] text-content-muted">第{chapterNumber}/{totalChapters}章</span>
+                  </div>
+                  <div className="space-y-1">
+                    {spreads.map((s, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => { goToSpread(i); setMobileAsideOpen(false); }}
+                        className={`w-full text-left text-xs px-3 py-2 rounded-lg transition-colors truncate ${
+                          i === currentSpread ? 'text-white shadow-sm' : 'text-content-secondary hover:bg-surface-muted'
+                        }`}
+                        style={i === currentSpread ? { background: 'var(--book-accent)' } : undefined}
+                      >
+                        {i + 1}. {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {pageHeadings.length > 0 && (
+                  <div className="pt-3 border-t border-line-subtle">
+                    <div className="text-xs font-semibold text-content-secondary mb-2">本页小节标题</div>
+                    <div className="space-y-1">
+                      {pageHeadings.map((h, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => { scrollToHeading(i); setMobileAsideOpen(false); }}
+                          className={`block w-full text-left text-xs px-2.5 py-1.5 rounded-lg hover:bg-surface-muted transition-colors ${
+                            h.level === 'h2' ? 'text-content-primary font-medium' : 'pl-5 text-content-muted'
+                          }`}
+                        >
+                          {h.level === 'h3' ? '· ' : ''}{h.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {(prevChapter || nextChapter) && (
+                  <div className="pt-3 border-t border-line-subtle flex items-center justify-between gap-2 text-xs">
+                    {prevChapter ? (
+                      <a href={prevChapter.href} className="text-content-link truncate">← {prevChapter.label}</a>
+                    ) : <span />}
+                    {nextChapter ? (
+                      <a href={nextChapter.href} className="text-content-link truncate ml-auto text-right">{nextChapter.label} →</a>
+                    ) : <span />}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <AiChatPanel />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

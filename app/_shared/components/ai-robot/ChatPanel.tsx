@@ -34,7 +34,7 @@ export interface ChatPanelProps {
 }
 
 /**
- * 从黑猫嘴巴放射出的半透明暖金毛玻璃对话窗
+ * 从奶牛猫嘴巴放射出的半透明暖金毛玻璃对话窗
  * （最新放射模式 / 完整历史模式，含站内胶囊、引证卡片、笔记草稿卡）
  */
 export default function ChatPanel(props: ChatPanelProps) {

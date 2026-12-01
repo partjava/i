@@ -91,6 +91,7 @@ export const KnowledgeTree: React.FC<KnowledgeTreeProps> = ({
   const [previewIdx, setPreviewIdx] = useState<number>(0);
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const [mobileTreeOpen, setMobileTreeOpen] = useState<boolean>(false);
 
   const detail = allLevels[previewIdx] || null;
   const Visualizer = findChallengeVisualizer(
@@ -147,6 +148,7 @@ export const KnowledgeTree: React.FC<KnowledgeTreeProps> = ({
   const handleLevelClick = (child: string, levelIdx: number = 0) => {
     onSelectNode(child, levelIdx);
     setPreviewIdx(levelIdx);
+    setMobileTreeOpen(false);
   };
 
   const renderTheoryMarkdown = (text: string) => {
@@ -169,10 +171,43 @@ export const KnowledgeTree: React.FC<KnowledgeTreeProps> = ({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -20 }}
       transition={{ duration: 0.3 }}
-      className="w-full h-full flex overflow-hidden p-6 gap-6"
+      className="w-full h-full flex flex-col lg:flex-row overflow-hidden p-3 sm:p-6 gap-3 sm:gap-6 relative"
     >
+      {/* 移动端知识点目录切换栏 */}
+      <div className="flex lg:hidden items-center justify-between gap-2 px-3 py-2 rounded-xl border border-white/10 bg-[#12161F]/90 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobileTreeOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AD72]"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span className="truncate max-w-[180px]">{selectedStage.name} · {selectedNodeName}</span>
+          <span className="px-1.5 py-0.5 rounded bg-[#D4AD72]/15 text-[10px]">
+            {mobileTreeOpen ? '收起目录' : '切换题目'}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onBackToUniverse}
+          className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white shrink-0"
+        >
+          <ArrowLeft className="w-3 h-3" /> 返回星图
+        </button>
+      </div>
+
+      {mobileTreeOpen && (
+        <div
+          className="fixed inset-0 bg-black/55 backdrop-blur-xs z-30 lg:hidden"
+          onClick={() => setMobileTreeOpen(false)}
+        />
+      )}
+
       {/* 左侧折叠菜单 */}
-      <div className="w-80 border border-white/10 bg-[#12161F]/88 backdrop-blur-md rounded-2xl flex flex-col p-4 overflow-y-auto z-10 shrink-0">
+      <div
+        className={`${
+          mobileTreeOpen ? 'flex fixed inset-x-3 top-28 bottom-24 z-40 shadow-2xl' : 'hidden'
+        } lg:static lg:flex lg:w-80 border border-white/10 bg-[#12161F]/95 lg:bg-[#12161F]/88 backdrop-blur-md rounded-2xl flex-col p-4 overflow-y-auto shrink-0`}
+      >
         <div className="flex items-center gap-2 mb-4 pb-3 border-b border-white/10">
           <BookOpen className="w-4 h-4 text-[#D4AD72]" />
           <span className="text-sm font-semibold text-[#F2EDE4]">当前阶段：{selectedStage.name}</span>
@@ -303,7 +338,7 @@ export const KnowledgeTree: React.FC<KnowledgeTreeProps> = ({
                     </>
                   )}
                 </div>
-                <h2 className="text-3xl font-extrabold text-[#F2EDE4]">{selectedNodeName}</h2>
+                <h2 className="text-xl sm:text-3xl font-extrabold text-[#F2EDE4] break-words">{selectedNodeName}</h2>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="text-xs text-slate-400">

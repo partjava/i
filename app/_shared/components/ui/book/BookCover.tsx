@@ -86,7 +86,7 @@ export default function BookCover({
       className="study-cover-hero py-10 sm:py-14 transition-colors duration-300"
       style={
         {
-          background: `radial-gradient(circle at 20% 0%, ${theme.accent}12 0%, transparent 45%), ${theme.paperBg}`,
+          background: `radial-gradient(circle at 20% 0%, ${theme.accent}14 0%, transparent 45%)`,
           '--book-accent': theme.accent,
           '--book-accent-dark': theme.accentDark,
           '--book-accent-light': theme.accentLight,

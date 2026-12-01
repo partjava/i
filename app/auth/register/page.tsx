@@ -124,10 +124,10 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-70px)] flex flex-col bg-surface-page relative overflow-hidden font-sans text-content-primary transition-colors">
+    <div className="min-h-[calc(100vh-70px)] flex flex-col bg-transparent relative overflow-hidden font-sans text-content-primary transition-colors">
       <div className="flex-1 flex">
       {/* 左侧：品牌展示与禾硙灵宠互动舞台 */}
-      <div className="hidden lg:flex lg:w-[50%] relative overflow-hidden z-10 bg-surface-muted border-r border-line-subtle">
+      <div className="hidden lg:flex lg:w-[50%] relative overflow-hidden z-10 bg-white/55 dark:bg-[#151921]/55 backdrop-blur-md border-r border-line-subtle">
         <div className="relative z-10 flex flex-col justify-center w-full max-w-xl mx-auto px-12 xl:px-16 py-8">
           <div className="text-center mb-5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-raised border border-line-subtle text-brand-primary text-xs font-mono font-semibold mb-2.5 shadow-sm">
@@ -146,7 +146,7 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          {/* 禾硙黑猫互动舞台 */}
+          {/* 禾硙奶牛猫互动舞台 */}
           <div className="relative flex flex-col items-center justify-center mb-5 bg-white/95 pt-5 pb-3 px-6 rounded-3xl border border-line-subtle shadow-[0_12px_36px_rgba(15,23,42,0.06)]">
             <div className="absolute top-3 left-4 flex items-center gap-1.5 text-[11px] font-mono text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
@@ -546,7 +546,7 @@ export default function RegisterPage() {
       </div>
       </div>
 
-      <SiteFooter className="relative z-10 !py-3 border-t border-line-subtle bg-surface-page" />
+      <SiteFooter className="relative z-10 !py-3 border-t border-line-subtle bg-white/50 dark:bg-[#0E1116]/55 backdrop-blur-sm" />
 
       {/* 协议与隐私弹窗 */}
       <Modal

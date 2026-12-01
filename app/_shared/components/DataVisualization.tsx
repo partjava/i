@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import ReactECharts from 'echarts-for-react';
+import dynamic from 'next/dynamic';
 import { Card, Row, Col, Button } from 'antd';
 import { FullscreenOutlined, FullscreenExitOutlined } from '@ant-design/icons';
+
+const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
 interface DataVisualizationProps {
   stats: any;

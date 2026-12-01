@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '../../hooks/useAuth';
 import { conversationText, conversationHistory, buildPageStorageKey, sanitizeLegacyAssistantText } from './conversation';
 import { collectCurrentPageContext } from '../ai-robot/types';
+import { streamSsePost } from '../../lib/ai-sse-client';
 
 export interface Message {
   id: string;
@@ -90,28 +91,61 @@ export function useAiChat() {
     const request = new AbortController();
     requestRef.current = request;
     const userMsg: Message = { id: Date.now().toString(), role: 'user', content: text };
+    const aiMsgId = `${Date.now()}-ai`;
+    const historySnapshot = conversationHistory(messages);
     appendMessage(userMsg);
     if (textOverride === undefined) setInput('');
     setLoading(true);
+    let streamedReply = '';
+    let hasCreatedBubble = false;
+    let streamErrorMsg: string | null = null;
+
+    const upsertAiBubble = (content: string, failed = false) => {
+      if (request.signal.aborted || ownerRef.current !== owner) return;
+      setMessages((prev) => {
+        const exists = prev.some((m) => m.id === aiMsgId);
+        const next = exists
+          ? prev.map((m) => (m.id === aiMsgId ? { ...m, content, failed } : m))
+          : [...prev, { id: aiMsgId, role: 'assistant' as const, content, failed }];
+        persist(next);
+        return next;
+      });
+    };
+
     try {
       const rawCtx = collectPageContent();
       const pageCtx = rawCtx
         ? `【作用域约束：仅围绕当前打开页面的知识内容作答，忽略与本页无关的其他页面记忆】\n${rawCtx}`
         : '';
-      const body = { message: text, history: conversationHistory(messages), pageContext: pageCtx };
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        signal: request.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+      const body = { message: text, history: historySnapshot, pageContext: pageCtx };
+
+      await streamSsePost('/api/ai/chat/stream', body, {}, request.signal, {
+        onToken: (chunk) => {
+          streamedReply += chunk;
+          hasCreatedBubble = true;
+          upsertAiBubble(streamedReply);
+        },
+        onDone: (payload) => {
+          const finalText = payload.reply || streamedReply;
+          if (finalText) {
+            hasCreatedBubble = true;
+            upsertAiBubble(finalText);
+          }
+        },
+        onError: (msg) => {
+          streamErrorMsg = msg;
+        },
       });
-      if (!res.ok) throw new Error('请求失败');
-      const data = await res.json();
-      const reply = data?.reply || data?.answer || (typeof data === 'string' ? data : '抱歉，未收到回复');
-      if (request.signal.aborted || ownerRef.current !== owner) return;
-      appendMessage({ id: Date.now().toString() + '-ai', role: 'assistant', content: reply });
+
+      if (streamErrorMsg && !hasCreatedBubble) {
+        upsertAiBubble(streamErrorMsg, true);
+      } else if (!hasCreatedBubble && !request.signal.aborted && ownerRef.current === owner) {
+        upsertAiBubble('抱歉，未收到回复', true);
+      }
     } catch {
-      if (!request.signal.aborted && ownerRef.current === owner) appendMessage({ id: 'err-' + Date.now(), role: 'assistant', content: '请求失败，请稍后重试', failed: true });
+      if (!request.signal.aborted && ownerRef.current === owner) {
+        upsertAiBubble(streamedReply || streamErrorMsg || '请求失败，请稍后重试', !streamedReply);
+      }
     } finally {
       if (requestRef.current === request) { requestRef.current = null; setLoading(false); }
     }

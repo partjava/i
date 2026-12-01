@@ -106,4 +106,34 @@ public class AiConversationServiceImpl implements AiConversationService {
         conv.setUpdatedAt(LocalDateTime.now());
         aiConversationMapper.updateById(conv);
     }
+
+    @Override
+    public String renameConversation(Long userId, Long convId, String newTitle) {
+        AiConversation conv = aiConversationMapper.selectById(convId);
+        if (conv == null || !conv.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("对话不存在或无权操作该会话");
+        }
+        String trimmed = newTitle == null ? "" : newTitle.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("会话标题不能为空");
+        }
+        String normalized = trimmed.length() > 60 ? trimmed.substring(0, 60) : trimmed;
+        conv.setTitle(normalized);
+        conv.setUpdatedAt(LocalDateTime.now());
+        aiConversationMapper.updateById(conv);
+        return normalized;
+    }
+
+    @Override
+    @Transactional
+    public void deleteConversation(Long userId, Long convId) {
+        AiConversation conv = aiConversationMapper.selectById(convId);
+        if (conv == null || !conv.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("对话不存在或无权操作该会话");
+        }
+        aiMessageMapper.delete(
+                new LambdaQueryWrapper<AiMessage>().eq(AiMessage::getConversationId, convId)
+        );
+        aiConversationMapper.deleteById(convId);
+    }
 }

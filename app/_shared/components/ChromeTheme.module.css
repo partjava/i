@@ -1,6 +1,9 @@
 /* Light appearance stays in the existing component classes and inline fallbacks.
    These overrides follow the settings switch (body.dark), not the OS preference. */
-.shell { --chrome-theme: light; }
+.shell {
+  --chrome-theme: light;
+  background-color: #F5FAFE;
+}
 
 /* 浅色模式下为侧边栏导航条提供细窄柔灰隐形滚动条，消除生硬原生粗滚动条 */
 .shell [data-sidebar-nav] {
@@ -16,18 +19,18 @@
 .shell [data-sidebar-nav]::-webkit-scrollbar-thumb:hover { background: rgba(15, 29, 51, 0.30); }
 .shell [data-sidebar-nav]::-webkit-scrollbar-button { display: none; }
 
-/* 方案 A + C：禾硙低饱和流光背景层（纯 GPU transform 合成、路由专注降噪、深浅双态及减动效兼容） */
+/* 禾硙晴空青岚 + 粉橙多球流光背景层（轻盈通透显色，阅读页自动降噪） */
 .ambientLayer {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  opacity: 1;
+  opacity: 0.68;
   transition: opacity 600ms ease;
 }
 
 .ambientLayer[data-ambient-scene='focus'] {
-  opacity: 0.42;
+  opacity: 0.38;
 }
 
 .ambientLayer[data-ambient-enabled='false'] {
@@ -40,69 +43,144 @@
 
 .ambientOrb {
   position: absolute;
+  left: 0;
+  top: 0;
   border-radius: 9999px;
   will-change: transform;
   transform: translate3d(0, 0, 0);
 }
 
+.ambientSheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(224, 242, 254, 0.12) 50%, rgba(255, 247, 237, 0.18) 100%);
+}
+
+.ribbonSky {
+  width: min(76vw, 1020px);
+  height: min(56vh, 580px);
+  filter: blur(74px);
+  background: radial-gradient(ellipse at 50% 50%, rgba(6, 182, 212, 0.36) 0%, rgba(56, 189, 248, 0.18) 52%, rgba(56, 189, 248, 0) 76%);
+  animation: heweiRibbonA 28s ease-in-out infinite;
+}
+
+.ribbonMint {
+  width: min(74vw, 980px);
+  height: min(54vh, 560px);
+  filter: blur(76px);
+  background: radial-gradient(ellipse at 50% 50%, rgba(52, 211, 153, 0.34) 0%, rgba(45, 212, 191, 0.16) 52%, rgba(45, 212, 191, 0) 76%);
+  animation: heweiRibbonB 32s ease-in-out infinite;
+}
+
+.orbSky {
+  width: min(32vw, 430px);
+  height: min(32vw, 430px);
+  filter: blur(44px);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.72) 0%, rgba(125, 211, 252, 0.32) 52%, rgba(56, 189, 248, 0) 74%);
+  animation: heweiOrb1 23s ease-in-out infinite;
+}
+
+.orbAzure {
+  width: min(30vw, 400px);
+  height: min(30vw, 400px);
+  filter: blur(44px);
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.66) 0%, rgba(165, 180, 252, 0.28) 52%, rgba(96, 165, 250, 0) 74%);
+  animation: heweiOrb2 27s ease-in-out infinite;
+}
+
+.orbMint {
+  width: min(30vw, 400px);
+  height: min(30vw, 400px);
+  filter: blur(42px);
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.70) 0%, rgba(94, 234, 212, 0.28) 52%, rgba(45, 212, 191, 0) 74%);
+  animation: heweiOrb3 21s ease-in-out infinite;
+}
+
 .orbGold {
-  left: -8%;
-  top: -12%;
-  width: min(52vw, 720px);
-  height: min(52vw, 720px);
-  background: radial-gradient(circle at 46% 48%, rgba(212, 173, 114, 0.28) 0%, rgba(226, 194, 140, 0.14) 38%, rgba(212, 173, 114, 0) 72%);
-  animation: heweiFlowA 28s ease-in-out infinite alternate;
+  width: min(26vw, 350px);
+  height: min(26vw, 350px);
+  filter: blur(38px);
+  background: radial-gradient(circle, rgba(252, 211, 77, 0.60) 0%, rgba(253, 230, 138, 0.24) 52%, rgba(252, 211, 77, 0) 74%);
+  animation: heweiOrb4 26s ease-in-out infinite;
 }
 
-.orbIndigo {
-  right: -10%;
-  top: -8%;
-  width: min(54vw, 760px);
-  height: min(54vw, 760px);
-  background: radial-gradient(circle at 52% 48%, rgba(96, 138, 196, 0.24) 0%, rgba(126, 164, 214, 0.12) 40%, rgba(96, 138, 196, 0) 72%);
-  animation: heweiFlowB 34s ease-in-out -6s infinite alternate;
+.orbPink {
+  width: min(29vw, 390px);
+  height: min(29vw, 390px);
+  filter: blur(42px);
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.64) 0%, rgba(249, 168, 212, 0.26) 52%, rgba(244, 114, 182, 0) 74%);
+  animation: heweiOrb5 25s ease-in-out infinite;
 }
 
-.orbTeal {
-  left: -4%;
-  top: 28%;
-  width: min(46vw, 640px);
-  height: min(46vw, 640px);
-  background: radial-gradient(circle at 45% 52%, rgba(94, 184, 154, 0.22) 0%, rgba(124, 198, 176, 0.10) 40%, rgba(94, 184, 154, 0) 72%);
-  animation: heweiFlowC 31s ease-in-out -11s infinite alternate;
+.orbOrange {
+  width: min(28vw, 380px);
+  height: min(28vw, 380px);
+  filter: blur(40px);
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.64) 0%, rgba(253, 186, 116, 0.26) 52%, rgba(251, 146, 60, 0) 74%);
+  animation: heweiOrb6 24s ease-in-out infinite;
 }
 
-.orbMist {
-  right: 8%;
-  bottom: -16%;
-  width: min(48vw, 680px);
-  height: min(48vw, 680px);
-  background: radial-gradient(circle at 50% 50%, rgba(212, 173, 114, 0.18) 0%, rgba(108, 152, 204, 0.11) 42%, rgba(108, 152, 204, 0) 72%);
-  animation: heweiFlowD 38s ease-in-out -17s infinite alternate;
+@keyframes heweiRibbonA {
+  0%   { transform: translate3d(-12vw, -18vh, 0) rotate(-10deg) scale(1); }
+  35%  { transform: translate3d(34vw, 6vh, 0) rotate(8deg) scale(1.08); }
+  70%  { transform: translate3d(14vw, 34vh, 0) rotate(-4deg) scale(0.95); }
+  100% { transform: translate3d(-12vw, -18vh, 0) rotate(-10deg) scale(1); }
 }
 
-@keyframes heweiFlowA {
-  0% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(12%, 10%, 0) scale(1.08); }
-  100% { transform: translate3d(6%, 22%, 0) scale(0.95); }
+@keyframes heweiRibbonB {
+  0%   { transform: translate3d(28vw, 30vh, 0) rotate(12deg) scale(1.04); }
+  35%  { transform: translate3d(-14vw, 18vh, 0) rotate(-6deg) scale(0.96); }
+  70%  { transform: translate3d(18vw, -16vh, 0) rotate(6deg) scale(1.08); }
+  100% { transform: translate3d(28vw, 30vh, 0) rotate(12deg) scale(1.04); }
 }
 
-@keyframes heweiFlowB {
-  0% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(-14%, 8%, 0) scale(1.06); }
-  100% { transform: translate3d(-8%, 20%, 0) scale(0.96); }
+@keyframes heweiOrb1 {
+  0%   { transform: translate3d(4vw, 6vh, 0) scale(1); }
+  25%  { transform: translate3d(64vw, 8vh, 0) scale(1.10); }
+  50%  { transform: translate3d(62vw, 56vh, 0) scale(0.95); }
+  75%  { transform: translate3d(10vw, 58vh, 0) scale(1.06); }
+  100% { transform: translate3d(4vw, 6vh, 0) scale(1); }
 }
 
-@keyframes heweiFlowC {
-  0% { transform: translate3d(0%, 0%, 0) scale(0.96); }
-  50% { transform: translate3d(10%, -10%, 0) scale(1.07); }
-  100% { transform: translate3d(-4%, 12%, 0) scale(1.02); }
+@keyframes heweiOrb2 {
+  0%   { transform: translate3d(68vw, 8vh, 0) scale(1.04); }
+  25%  { transform: translate3d(22vw, 54vh, 0) scale(0.94); }
+  50%  { transform: translate3d(6vw, 14vh, 0) scale(1.10); }
+  75%  { transform: translate3d(56vw, 56vh, 0) scale(0.96); }
+  100% { transform: translate3d(68vw, 8vh, 0) scale(1.04); }
 }
 
-@keyframes heweiFlowD {
-  0% { transform: translate3d(0%, 0%, 0) scale(1.03); }
-  50% { transform: translate3d(-10%, -14%, 0) scale(0.95); }
-  100% { transform: translate3d(8%, -6%, 0) scale(1.06); }
+@keyframes heweiOrb3 {
+  0%   { transform: translate3d(10vw, 60vh, 0) scale(0.96); }
+  25%  { transform: translate3d(66vw, 52vh, 0) scale(1.10); }
+  50%  { transform: translate3d(58vw, 6vh, 0) scale(0.98); }
+  75%  { transform: translate3d(6vw, 14vh, 0) scale(1.08); }
+  100% { transform: translate3d(10vw, 60vh, 0) scale(0.96); }
+}
+
+@keyframes heweiOrb4 {
+  0%   { transform: translate3d(58vw, 62vh, 0) scale(1.06); }
+  25%  { transform: translate3d(12vw, 20vh, 0) scale(0.92); }
+  50%  { transform: translate3d(48vw, 8vh, 0) scale(1.08); }
+  75%  { transform: translate3d(72vw, 48vh, 0) scale(0.96); }
+  100% { transform: translate3d(58vw, 62vh, 0) scale(1.06); }
+}
+
+@keyframes heweiOrb5 {
+  0%   { transform: translate3d(46vw, 6vh, 0) scale(0.98); }
+  25%  { transform: translate3d(72vw, 46vh, 0) scale(1.12); }
+  50%  { transform: translate3d(24vw, 64vh, 0) scale(0.94); }
+  75%  { transform: translate3d(4vw, 24vh, 0) scale(1.06); }
+  100% { transform: translate3d(46vw, 6vh, 0) scale(0.98); }
+}
+
+@keyframes heweiOrb6 {
+  0%   { transform: translate3d(68vw, 42vh, 0) scale(1.04); }
+  25%  { transform: translate3d(30vw, 6vh, 0) scale(0.94); }
+  50%  { transform: translate3d(4vw, 46vh, 0) scale(1.10); }
+  75%  { transform: translate3d(48vw, 64vh, 0) scale(0.96); }
+  100% { transform: translate3d(68vw, 42vh, 0) scale(1.04); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -113,34 +191,54 @@
 
 :global(body.dark) .shell {
   --chrome-theme: dark;
-  --chrome-sidebar-background: linear-gradient(165deg, rgba(21,25,33,.78), rgba(14,17,22,.82));
-  --chrome-island-background: linear-gradient(165deg, rgba(24,29,38,.78), rgba(16,20,27,.82));
-  --chrome-island-shadow: 0 10px 28px rgba(0,0,0,.32), inset 0 1px 0 rgba(212,173,114,.12);
-  background-color: #0E1116;
+  --chrome-sidebar-background: linear-gradient(165deg, rgba(20, 26, 38, .58), rgba(12, 16, 24, .62));
+  --chrome-island-background: linear-gradient(165deg, rgba(22, 28, 40, .60), rgba(14, 18, 26, .64));
+  --chrome-island-shadow: 0 10px 28px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(212, 173, 114, .14);
+  background-color: #091019;
+}
+
+:global(body.dark) .shell .ambientSheen {
+  background: linear-gradient(135deg, rgba(12, 24, 42, 0.24) 0%, rgba(10, 30, 36, 0.14) 100%);
+}
+
+:global(body.dark) .shell .ribbonSky {
+  background: radial-gradient(ellipse at 50% 50%, rgba(14, 165, 233, 0.24) 0%, rgba(56, 189, 248, 0.10) 52%, rgba(56, 189, 248, 0) 76%);
+}
+
+:global(body.dark) .shell .ribbonMint {
+  background: radial-gradient(ellipse at 50% 50%, rgba(20, 184, 166, 0.24) 0%, rgba(45, 212, 191, 0.10) 52%, rgba(45, 212, 191, 0) 76%);
+}
+
+:global(body.dark) .shell .orbSky {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.48) 0%, rgba(56, 189, 248, 0.16) 54%, rgba(56, 189, 248, 0) 74%);
+}
+
+:global(body.dark) .shell .orbAzure {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.44) 0%, rgba(99, 102, 241, 0.14) 54%, rgba(99, 102, 241, 0) 74%);
+}
+
+:global(body.dark) .shell .orbMint {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.46) 0%, rgba(45, 212, 191, 0.14) 54%, rgba(45, 212, 191, 0) 74%);
 }
 
 :global(body.dark) .shell .orbGold {
-  background: radial-gradient(circle at 46% 48%, rgba(212, 173, 114, 0.15) 0%, rgba(212, 173, 114, 0.06) 42%, rgba(212, 173, 114, 0) 72%);
+  background: radial-gradient(circle, rgba(212, 173, 114, 0.36) 0%, rgba(212, 173, 114, 0.10) 54%, rgba(212, 173, 114, 0) 74%);
 }
 
-:global(body.dark) .shell .orbIndigo {
-  background: radial-gradient(circle at 52% 48%, rgba(44, 96, 168, 0.26) 0%, rgba(44, 96, 168, 0.10) 42%, rgba(44, 96, 168, 0) 72%);
+:global(body.dark) .shell .orbPink {
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.44) 0%, rgba(236, 72, 153, 0.14) 54%, rgba(236, 72, 153, 0) 74%);
 }
 
-:global(body.dark) .shell .orbTeal {
-  background: radial-gradient(circle at 45% 52%, rgba(38, 128, 108, 0.17) 0%, rgba(38, 128, 108, 0.06) 42%, rgba(38, 128, 108, 0) 72%);
-}
-
-:global(body.dark) .shell .orbMist {
-  background: radial-gradient(circle at 50% 50%, rgba(212, 173, 114, 0.11) 0%, rgba(44, 96, 168, 0.10) 44%, rgba(44, 96, 168, 0) 72%);
+:global(body.dark) .shell .orbOrange {
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.44) 0%, rgba(249, 115, 22, 0.14) 54%, rgba(249, 115, 22, 0) 74%);
 }
 
 :global(body.dark) .shell [data-sidebar-panel],
 :global(body.dark) .shell [data-nav-island] {
   color: #F2EDE4;
   border-color: rgba(255,255,255,.10);
-  backdrop-filter: blur(24px) saturate(110%);
-  -webkit-backdrop-filter: blur(24px) saturate(110%);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   color-scheme: dark;
 }
 

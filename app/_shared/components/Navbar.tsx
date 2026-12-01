@@ -456,7 +456,7 @@ export default function Navbar() {
             />
           </div>
 
-          {/* 🐱 AI 学习助手：透明圆泡泡背景 + 像素黑猫 + 主动伴学情绪共振气泡 */}
+          {/* 🐱 AI 学习助手：透明圆泡泡背景 + 像素奶牛猫 + 主动伴学情绪共振气泡 */}
           {!pathname?.startsWith('/study') && (
             <div className="relative flex-shrink-0">
               <Tooltip title="AI 学习助手（禾硙伴学中枢）">

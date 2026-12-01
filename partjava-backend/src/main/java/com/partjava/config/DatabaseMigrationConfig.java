@@ -215,6 +215,55 @@ public class DatabaseMigrationConfig {
                 }
             }
 
+            // 12. 创建零代码自定义学科、课程及章节表（custom_course_categories / custom_courses / custom_course_chapters）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS custom_course_categories (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  name VARCHAR(64) NOT NULL UNIQUE,\n" +
+                    "  theme_key VARCHAR(32) NOT NULL DEFAULT 'cyan',\n" +
+                    "  icon VARCHAR(32) NOT NULL DEFAULT '📚',\n" +
+                    "  description VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  sort_order INT NOT NULL DEFAULT 10,\n" +
+                    "  author_id INT NOT NULL,\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_custom_cat_order (sort_order, id)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS custom_courses (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  slug VARCHAR(100) NOT NULL UNIQUE,\n" +
+                    "  title VARCHAR(120) NOT NULL,\n" +
+                    "  subtitle VARCHAR(160) NOT NULL DEFAULT '',\n" +
+                    "  code VARCHAR(16) NOT NULL DEFAULT '新',\n" +
+                    "  category VARCHAR(64) NOT NULL DEFAULT '计算机',\n" +
+                    "  theme_key VARCHAR(32) NOT NULL DEFAULT 'computer',\n" +
+                    "  icon VARCHAR(32) NOT NULL DEFAULT '📘',\n" +
+                    "  description TEXT,\n" +
+                    "  total_hours INT NOT NULL DEFAULT 10,\n" +
+                    "  is_public TINYINT(1) NOT NULL DEFAULT 1,\n" +
+                    "  author_id INT NOT NULL,\n" +
+                    "  author_name VARCHAR(100) NOT NULL DEFAULT '',\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_custom_courses_cat (category, updated_at),\n" +
+                    "  INDEX idx_custom_courses_author (author_id)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS custom_course_chapters (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  course_id BIGINT NOT NULL,\n" +
+                    "  slug VARCHAR(100) NOT NULL,\n" +
+                    "  title VARCHAR(160) NOT NULL,\n" +
+                    "  description VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  sort_order INT NOT NULL DEFAULT 1,\n" +
+                    "  spreads_json LONGTEXT NOT NULL,\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  UNIQUE KEY uk_course_chapter_slug (course_id, slug),\n" +
+                    "  INDEX idx_course_chapter_order (course_id, sort_order)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("custom_courses / custom_course_chapters 表迁移成功");
+
             log.info("数据库 DDL 自动迁移成功！");
         } catch (Exception e) {
             log.error("数据库 DDL 迁移失败", e);

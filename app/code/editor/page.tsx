@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import BrandLogo from '../../_shared/components/BrandLogo';
 import SiteFooter from '../../_shared/components/SiteFooter';
-import MonacoCodeEditor from '../../_shared/components/MonacoCodeEditor';
 import StudyTimeTracker from '../../_shared/components/StudyTimeTracker';
-import AlgorithmVisualizer, {
+import {
   ALGORITHM_CATEGORIES,
   ALGORITHM_REGISTRY,
   getAlgorithmMeta,
-} from '../../_shared/components/AlgorithmVisualizer';
+} from '../../_shared/components/visualizer/registry';
 import MathFormulaBox, { MixedMathText } from '../../_shared/components/visualizer/MathFormulaBox';
+
+const MonacoCodeEditor = dynamic(() => import('../../_shared/components/MonacoCodeEditor'), { ssr: false });
+const AlgorithmVisualizer = dynamic(() => import('../../_shared/components/visualizer'), { ssr: false });
 import {
   Terminal,
   Cpu,
@@ -95,14 +98,14 @@ export default function CodeEditorPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page text-content-primary relative overflow-x-clip pt-3 pb-2 transition-colors flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-x-clip pt-3 pb-2 transition-colors flex flex-col">
       <div
         className={`flex-1 w-full relative z-10 mx-auto px-3 sm:px-5 lg:px-6 transition-all duration-300 ${
           activeTab === 'visualizer' ? 'max-w-[1720px]' : 'max-w-7xl'
         }`}
       >
         {/* 紧凑双层工作台顶栏 */}
-        <div className="rounded-2xl bg-surface-raised border border-line-subtle shadow-sm px-4 sm:px-5 py-3 mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle shadow-sm px-4 sm:px-5 py-3 mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo
               variant="full"
@@ -176,7 +179,7 @@ export default function CodeEditorPage() {
         {activeTab === 'editor' && (
           <div className="space-y-3">
             {/* 工坊辅助工具条 */}
-            <div className="flex items-center justify-between px-3 sm:px-4 py-2 rounded-2xl bg-surface-raised border border-line-subtle shadow-sm flex-wrap gap-2.5">
+            <div className="flex items-center justify-between px-3 sm:px-4 py-2 rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle shadow-sm flex-wrap gap-2.5">
               <div className="flex items-center gap-2.5 text-xs text-content-secondary flex-wrap">
                 <span className="flex items-center gap-1.5 font-mono text-emerald-500 font-bold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

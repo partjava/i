@@ -9,7 +9,6 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
-import html2canvas from 'html2canvas';
 import 'katex/dist/katex.min.css';
 import CommentSection from '@shared/components/CommentSection';
 import NoteKnowledgeStudio from '@shared/components/NoteKnowledgeStudio';
@@ -359,6 +358,7 @@ export default function NoteDetailPage() {
     const el = document.getElementById('note-content-area');
     if (!el) return;
     try {
+      const html2canvas = (await import('html2canvas')).default;
       const canvas = await html2canvas(el, {
         backgroundColor: '#ffffff',
         scale: 2,
@@ -685,7 +685,7 @@ export default function NoteDetailPage() {
       : null;
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page flex flex-col relative">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col relative">
       {/* 顶部极简鎏金阅读进度条 */}
       <div className="fixed top-0 left-0 right-0 h-[3px] z-50 bg-transparent pointer-events-none">
         <div
@@ -698,7 +698,7 @@ export default function NoteDetailPage() {
       <div
         className={`${
           sidebarCollapsed ? 'w-12' : 'w-72'
-        } bg-gray-50 border-r border-gray-200 dark:border-white/10 transition-all duration-300 flex-shrink-0 relative sticky top-0 self-start h-[calc(100vh-72px)] overflow-y-auto custom-scrollbar z-20`}
+        } bg-white/76 dark:bg-[#151921]/78 backdrop-blur-md border-r border-gray-200 dark:border-white/10 transition-all duration-300 flex-shrink-0 relative sticky top-0 self-start h-[calc(100vh-72px)] overflow-y-auto custom-scrollbar z-20`}
       >
         {/* 收缩/展开按钮 */}
         <button

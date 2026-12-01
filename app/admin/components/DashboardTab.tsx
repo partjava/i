@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { Row, Col, Card, Statistic, Table, Button, Tag } from 'antd';
 import { Users, FileText, Cpu, Activity, Database, Server, RefreshCw, GraduationCap } from 'lucide-react';
-import ReactECharts from 'echarts-for-react';
 import TerminalConsole from './TerminalConsole';
+
+const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
 interface DashboardTabProps {
   users: Array<{ username: string }>;
@@ -204,6 +206,7 @@ export default function DashboardTab({
             <Table
               dataSource={containers}
               rowKey="id"
+              scroll={{ x: 'max-content' }}
               pagination={false}
               size="small"
               columns={[

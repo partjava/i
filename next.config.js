@@ -23,16 +23,24 @@ const nextConfig = {
     ]
   },
   
-  // 生成构建ID（每次构建都不同，强制刷新缓存）
+  // 生成确定性构建ID（支持多副本部署与长期静态资源缓存一致性）
   generateBuildId: async () => {
-    // 使用时间戳作为构建ID，确保每次构建都不同
-    return `build-${Date.now()}`;
+    if (process.env.NEXT_BUILD_ID) return process.env.NEXT_BUILD_ID;
+    if (process.env.VERCEL_GIT_COMMIT_SHA) return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12);
+    try {
+      const { execSync } = require('child_process');
+      const sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim();
+      if (sha) return `git-${sha}`;
+    } catch {}
+    return 'partjava-prod';
   },
   
   // 实用的实验性优化（保留经过验证的优化项）
   experimental: {
     optimizeCss: true,
-    optimizePackageImports: ['antd'],
+    optimizePackageImports: ['antd', '@ant-design/icons', 'lucide-react', 'framer-motion', 'react-icons'],
     scrollRestoration: true,   // 浏览器原生滚动位置恢复
     turbo: {
       rules: {
@@ -87,7 +95,7 @@ const nextConfig = {
         source: '/(.*)',
         headers: [{
           key: 'Content-Security-Policy',
-          value: "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:"
+          value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
         }]
       },
       // 安全响应头

@@ -79,34 +79,40 @@ export default function AiChatPanel() {
       </div>
 
       {/* 消息区 */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-[#f7fafc]">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-surface-page">
         {ai.messages.map((m) => (
-          <div key={m.id} className="flex mb-2.5 justify-end" style={{ justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
-            <div className="max-w-[85%]">
+          <div key={m.id} className="flex mb-2.5" style={{ justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
+            <div className="max-w-[85%] min-w-0">
               <div
                 className="flex items-center mb-1.5 gap-2"
                 style={{ flexDirection: m.role === 'user' ? 'row-reverse' : 'row' }}
               >
                 <div
-                  className="w-6 h-6 rounded-full text-white flex items-center justify-center flex-shrink-0"
-                  style={{ background: m.role === 'assistant' ? 'var(--book-accent, #1B3B6F)' : '#0F1D33' }}
+                  className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{
+                    background: m.role === 'assistant' ? 'var(--book-accent, var(--brand-primary))' : 'var(--brand-primary)',
+                    color: 'var(--content-inverse)',
+                  }}
                 >
                   {m.role === 'assistant' ? <StitchLogo size={16} /> : <UserOutlined style={{ fontSize: 13 }} />}
                 </div>
-                <div className="text-xs text-gray-500">{m.role === 'assistant' ? 'AI助手' : '我'}</div>
+                <div className="text-xs text-content-muted">{m.role === 'assistant' ? 'AI助手' : '我'}</div>
               </div>
               <div
-                className="px-3 py-2.5 rounded-lg text-[13px] leading-relaxed"
+                className="px-3 py-2.5 rounded-lg text-[13px] leading-relaxed border"
                 style={{
-                  background: m.role === 'assistant' ? '#fff' : 'var(--book-accent, #1B3B6F)',
-                  color: m.role === 'assistant' ? '#111' : '#fff',
-                  boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+                  background: m.role === 'assistant' ? 'var(--surface-raised)' : 'var(--book-accent, var(--brand-primary))',
+                  color: m.role === 'assistant' ? 'var(--content-primary)' : '#FFFFFF',
+                  borderColor: m.role === 'assistant' ? 'var(--line-subtle)' : 'transparent',
+                  boxShadow: '0 2px 10px rgba(0,0,0,0.06)',
                 }}
               >
                 {m.role === 'assistant' ? (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
-                    {m.content}
-                  </ReactMarkdown>
+                  <div className="prose dark:prose-invert prose-sm max-w-none [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:p-2.5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+                      {m.content}
+                    </ReactMarkdown>
+                  </div>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
@@ -115,22 +121,19 @@ export default function AiChatPanel() {
           </div>
         ))}
         {ai.loading && (
-          <div className="text-xs text-gray-400 px-1 py-2">AI 正在思考...</div>
+          <div className="text-xs text-content-muted px-1 py-2">AI 正在思考...</div>
         )}
         <div ref={endRef} />
       </div>
 
       {/* 快捷提问 */}
-      <div className="flex flex-wrap gap-1.5 px-2.5 py-2 bg-[#FFFFFF] border-t border-gray-100 flex-shrink-0">
+      <div className="flex flex-wrap gap-1.5 px-2.5 py-2 bg-surface-raised border-t border-line-subtle flex-shrink-0">
         {QUICK_QUESTIONS.map((q) => (
           <button
             key={q}
             onClick={() => ai.sendMessage(q)}
             disabled={ai.loading}
-            className="text-xs px-2 py-1 rounded-full border transition-colors disabled:opacity-50 hover:text-white bg-[#FFFFFF]"
-            style={{ borderColor: 'var(--book-accent, #1B3B6F)', color: 'var(--book-accent, #1B3B6F)' }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--book-accent, #1B3B6F)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; }}
+            className="text-xs px-2.5 py-1 rounded-full border border-line-strong bg-surface-page text-content-secondary hover:bg-brand-primary hover:text-content-inverse hover:border-brand-primary transition-colors disabled:opacity-50"
           >
             {q}
           </button>
@@ -138,21 +141,20 @@ export default function AiChatPanel() {
       </div>
 
       {/* 输入区 */}
-      <div className="p-2.5 border-t border-gray-100 bg-[#FFFFFF] flex-shrink-0">
+      <div className="p-2.5 border-t border-line-subtle bg-surface-raised flex-shrink-0">
         <div className="flex gap-2">
           <input
             value={ai.input}
             onChange={(e) => ai.setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="输入你的问题..."
-            className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-gray-200 bg-[#FFFFFF] text-[#0F1D33] text-sm focus:outline-none focus:border-blue-400"
+            className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-line-strong bg-surface-page text-content-primary placeholder:text-content-muted text-sm focus:outline-none focus:border-brand-primary"
             disabled={ai.loading}
           />
           <button
             onClick={() => ai.sendMessage()}
             disabled={ai.loading || !ai.input.trim()}
-            className="px-3.5 py-2 rounded-lg text-white border-none cursor-pointer text-xs font-semibold disabled:opacity-50 transition-[transform,opacity] duration-150 active:scale-[0.96]"
-            style={{ background: '#1B3B6F' }}
+            className="px-3.5 py-2 rounded-lg bg-brand-primary hover:bg-brand-hover text-content-inverse border-none cursor-pointer text-xs font-semibold disabled:opacity-50 transition-[transform,opacity] duration-150 active:scale-[0.96]"
           >
             发送
           </button>

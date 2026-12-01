@@ -70,7 +70,7 @@ export default function UserTab({ users, onToggleUserStatus, onChangeRole, onGra
     <Card
       title={<span className="text-slate-200 font-bold">👥 全站用户账户及角色限制</span>}
       extra={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Input
             prefix={<SearchOutlined />}
             placeholder="搜索用户名/邮箱/ID..."
@@ -78,7 +78,7 @@ export default function UserTab({ users, onToggleUserStatus, onChangeRole, onGra
             onChange={e => setSearch(e.target.value)}
             allowClear
             size="small"
-            className="w-48"
+            className="w-36 sm:w-48"
           />
           <button onClick={onRefresh} className="text-xs text-brand-primary bg-brand-soft hover:bg-surface-muted border border-line-subtle px-3 py-1 rounded-lg transition-colors">刷新</button>
         </div>
@@ -89,6 +89,7 @@ export default function UserTab({ users, onToggleUserStatus, onChangeRole, onGra
       <Table
         dataSource={sorted}
         rowKey="id"
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 8 }}
         columns={[
           { title: '用户ID', dataIndex: 'id', key: 'id', render: (val: number) => <span className="font-mono text-brand-primary">#{val}</span> },

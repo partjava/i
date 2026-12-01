@@ -23,4 +23,18 @@ class AiConversationServiceTest {
   service.saveDialog(7L,4L,"新的问题","新的回答");
   verify(messages,times(2)).insert(any(com.partjava.entity.AiMessage.class));verify(conversations).updateById(conversation);assertEquals("新的问题",conversation.getTitle());
  }
+ @Test void ownerCanRenameAndDeleteConversationWhileOthersAreBlocked() {
+  var conversations=mock(AiConversationMapper.class);var messages=mock(AiMessageMapper.class);
+  var conv=AiConversation.builder().id(9L).userId(7L).title("原标题").build();
+  when(conversations.selectById(9L)).thenReturn(conv);
+  var service=new AiConversationServiceImpl(conversations,messages);
+  assertThrows(IllegalArgumentException.class,()->service.renameConversation(8L,9L,"恶意改名"));
+  assertThrows(IllegalArgumentException.class,()->service.deleteConversation(8L,9L));
+  String renamed=service.renameConversation(7L,9L,"  算法复习记录  ");
+  assertEquals("算法复习记录",renamed);
+  verify(conversations).updateById(conv);
+  service.deleteConversation(7L,9L);
+  verify(messages).delete(any());
+  verify(conversations).deleteById(9L);
+ }
 }

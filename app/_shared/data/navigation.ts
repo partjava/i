@@ -2,6 +2,8 @@ export type NavigationItem = {
   code: string;
   name: string;
   href?: string;
+  isCustom?: boolean;
+  courseId?: number;
   subitems?: Array<{
     name: string;
     href: string;

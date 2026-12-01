@@ -14,10 +14,10 @@ PartJava MCP Server（Model Context Protocol 工具服务）
     }
 
 暴露的工具（与 Web 端 Function Calling 一一对应）：
-  - search_site_pages : RAG 向量检索站内 310+ 课程页面
+  - search_site_pages : RAG 向量检索站内 467 个课程页面
   - web_search        : DeepSeek 搜索引擎联网检索 + 正文抓取
   - draft_note        : 对话/页面内容 → 结构化 Markdown 笔记草稿
-  - set_companion_state : 3D 黑猫神态控制（Web 场景经 SSE 下发）
+  - set_companion_state : 3D 奶牛猫神态控制（Web 场景经 SSE 下发）
 
 运行：python mcp_server.py （stdio 传输，标准 MCP 协议）
 ============================================================
@@ -48,7 +48,7 @@ mcp = MCPServer("partjava-tools")
 
 @mcp.tool()
 async def search_site_pages(query: str) -> str:
-    """在 PartJava 平台 310+ 个站内课程页面中做 RAG 向量检索，
+    """在 PartJava 平台 467 个站内课程页面中做 RAG 向量检索，
     返回与 query 语义最相关的课程页面列表（含可直达链接）。"""
     links = navigator.match_site_links(query, top_k=4)
     if not links:
@@ -106,13 +106,13 @@ async def draft_note(topic: str, conversation_text: str = "", page_context: str 
 
 @mcp.tool()
 async def set_companion_state(mood: str, action: str = "talk", posture: str = "") -> str:
-    """控制 3D 黑猫助教『禾桔』的神态（mood: happy/curious/normal；
+    """控制 3D 奶牛猫助教『禾硙』的神态（mood: happy/curious/normal；
     action: jump/tilt_head/wag_tail/talk；posture: standing/crouching）。
     Web 场景下经 SSE 实时下发，MCP 场景返回状态确认。"""
     state = {"mood": mood, "action": action}
     if posture:
         state["posture"] = posture
-    return json.dumps({"ok": True, "state": state, "note": "Web 场景下该指令会实时驱动 3D 黑猫"}, ensure_ascii=False)
+    return json.dumps({"ok": True, "state": state, "note": "Web 场景下该指令会实时驱动 3D 奶牛猫"}, ensure_ascii=False)
 
 
 def main() -> None:

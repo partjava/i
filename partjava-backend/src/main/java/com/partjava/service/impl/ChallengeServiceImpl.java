@@ -66,8 +66,8 @@ public class ChallengeServiceImpl implements ChallengeService {
     private String aiApiKey;
     @Value("${ai.api-url:https://api.deepseek.com/v1}")
     private String aiApiUrl;
-    @Value("${ai.model:deepseek-chat}")
-    private String aiModel = "deepseek-chat";
+    @Value("${ai.model:deepseek-flash}")
+    private String aiModel = "deepseek-flash";
 
     public ChallengeServiceImpl(ChallengeMapper challengeMapper,
                                ChallengeDetailMapper challengeDetailMapper,

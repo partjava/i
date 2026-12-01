@@ -1,20 +1,22 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ConfigProvider, theme, Badge, Button, message, Spin } from 'antd';
 import {
   LayoutDashboard, Users, GraduationCap, FileText, Server
 } from 'lucide-react';
 
-import DashboardTab from './components/DashboardTab';
-import UserTab from './components/UserTab';
-import ChallengeTab from './components/ChallengeTab';
-import NoteTab from './components/NoteTab';
-import HealthModal from './components/HealthModal';
 import { getStoredUser, getAuthHeaders } from '@shared/lib/auth-client';
 import BrandLogo from '@shared/components/BrandLogo';
 import SiteFooter from '@shared/components/SiteFooter';
+
+const DashboardTab = dynamic(() => import('./components/DashboardTab'), { ssr: false });
+const UserTab = dynamic(() => import('./components/UserTab'), { ssr: false });
+const ChallengeTab = dynamic(() => import('./components/ChallengeTab'), { ssr: false });
+const NoteTab = dynamic(() => import('./components/NoteTab'), { ssr: false });
+const HealthModal = dynamic(() => import('./components/HealthModal'), { ssr: false });
 
 /** 通用 fetch 封装 */
 async function api(url: string, options?: RequestInit) {
@@ -327,17 +329,17 @@ export default function AdminDashboard() {
             },
       }}
     >
-      <div className="h-[calc(100vh-70px)] min-h-[560px] bg-surface-page text-content-primary flex flex-col font-sans relative overflow-hidden transition-colors">
+      <div className="min-h-[calc(100dvh-64px-68px)] lg:h-[calc(100vh-70px)] min-h-[560px] bg-surface-page text-content-primary flex flex-col font-sans relative overflow-hidden transition-colors">
 
-        <header className="shrink-0 border-b border-line-subtle bg-surface-raised/95 backdrop-blur px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 z-20">
+        <header className="shrink-0 border-b border-line-subtle bg-surface-raised/95 backdrop-blur px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4 z-20">
           <div className="flex items-center gap-3">
-            <BrandLogo variant="full" priority className="h-8 w-auto" />
+            <BrandLogo variant="full" priority className="h-7 sm:h-8 w-auto" />
             <span className="text-[11px] font-medium bg-brand-soft text-brand-primary px-2.5 py-0.5 rounded-full border border-line-subtle">
               管理系统
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-sm text-content-secondary">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5 text-xs sm:text-sm text-content-secondary">
             <div className="flex items-center gap-2 cursor-pointer hover:text-brand-primary transition-colors" onClick={() => setIsHealthOpen(true)}>
               <Badge status={containers.some(c => c.status !== 'RUNNING') ? 'warning' : 'processing'} />
               <span>
@@ -355,8 +357,36 @@ export default function AdminDashboard() {
           </div>
         </header>
 
+        {/* 移动端横向选项卡 (<md) */}
+        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto px-3 py-2 border-b border-line-subtle bg-surface-raised shrink-0 z-10">
+          {[
+            { key: 'dashboard', icon: <LayoutDashboard size={14} />, label: '仪表盘' },
+            { key: 'users', icon: <Users size={14} />, label: '用户' },
+            { key: 'challenges', icon: <GraduationCap size={14} />, label: '关卡' },
+            { key: 'notes', icon: <FileText size={14} />, label: '笔记' },
+          ].map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                activeTab === tab.key
+                  ? 'bg-brand-soft border border-line-strong text-brand-primary font-semibold'
+                  : 'text-content-secondary hover:bg-surface-muted'
+              }`}
+            >
+              {tab.icon}<span>{tab.label}</span>
+            </button>
+          ))}
+          <button
+            onClick={() => setIsHealthOpen(true)}
+            className="ml-auto shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-content-secondary bg-surface-muted"
+          >
+            <Server size={13} /><span>体检</span>
+          </button>
+        </div>
+
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          <aside className="w-60 border-r border-line-subtle bg-surface-raised flex flex-col p-4 gap-1.5 z-10 shrink-0 overflow-y-auto">
+          <aside className="hidden md:flex w-60 border-r border-line-subtle bg-surface-raised flex-col p-4 gap-1.5 z-10 shrink-0 overflow-y-auto">
             <span className="text-[11px] text-content-muted font-bold uppercase tracking-wider px-3 mb-1">主控制面板</span>
 
             {[
@@ -385,7 +415,7 @@ export default function AdminDashboard() {
             </div>
           </aside>
 
-          <main className="flex-1 min-w-0 overflow-y-auto p-5 sm:p-6 bg-surface-page flex flex-col z-10">
+          <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6 bg-surface-page flex flex-col z-10">
             <div className="flex-1">
             {activeTab === 'dashboard' && (
               <DashboardTab

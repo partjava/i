@@ -46,15 +46,15 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // 认证与找回密码流程
                 .requestMatchers("/api/auth/**", "/api/forgot-password/**").permitAll()
-                // 公开只读内容：笔记广场、评论、图片、统计、搜索、课程中心、题库、开源演示书架与公开用户主页
+                // 公开只读内容：笔记广场、评论、图片、统计、搜索、课程中心、自定义课程、题库、开源演示书架与公开用户主页
                 .requestMatchers(HttpMethod.GET,
                     "/api/notes/**", "/api/comments/**", "/api/images/**", "/api/stats/**",
-                    "/api/search/**", "/api/study/**", "/api/challenges/**", "/api/star-challenges/**",
+                    "/api/search/**", "/api/study/**", "/api/courses/**", "/api/challenges/**", "/api/star-challenges/**",
                     "/api/pdf-books/**", "/api/user/profile-by-id").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/api/pdf-books/**").permitAll()
                 // 极客小游戏接口允许游客体验（含开局与操作 POST）
                 .requestMatchers("/api/game/**").permitAll()
-                // AI 账号会话历史要求登录认证
+                // AI 对话账号会话历史要求登录认证
                 .requestMatchers("/api/ai/conversations/**").authenticated()
                 // AI 对话（前端悬浮助手匿名可用，Next.js middleware 已做 IP 限流）
                 .requestMatchers("/api/ai/**").permitAll()
@@ -63,7 +63,7 @@ public class SecurityConfig {
                 // 其余写操作与个人数据接口要求登录
                 .requestMatchers("/api/challenges/**", "/api/notes/**", "/api/comments/**",
                     "/api/user/**", "/api/challenge-drafts/**", "/api/execute-code/**",
-                    "/api/pdf-books/**").authenticated()
+                    "/api/pdf-books/**", "/api/courses/**").authenticated()
                 // 默认拒绝：未显式放行的路径一律需要认证（替换原 anyRequest().permitAll()）
                 .anyRequest().authenticated()
             )

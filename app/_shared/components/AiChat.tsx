@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { UserOutlined } from '@ant-design/icons';
+import { Trash2, X } from 'lucide-react';
 import StitchLogo from './StitchLogo';
 import mobileStyles from './AiChat.mobile.module.css';
 import ReactMarkdown from 'react-markdown';
@@ -15,28 +16,37 @@ import NotePreviewModal from './ai/NotePreviewModal';
 
 export default function AiChat() {
   const { isContentPage } = useStudyContentPage();
-  const pathname = usePathname();
+  const pathname = usePathname() || '';
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
 
-  // 学习内容页由右栏 AiChatPanel 承载，隐藏悬浮球
-  const likelyContentPage = !!pathname && pathname.startsWith('/study/') && pathname.split('/').length >= 5;
-  if (!mounted || isContentPage || likelyContentPage) return null;
+  // 学习内容页由右栏 AiChatPanel 承载；全屏 AI 助手页、闯关页和登录页隐藏悬浮球
+  const likelyContentPage = pathname.startsWith('/study/') && pathname.split('/').length >= 5;
+  const hiddenRoute =
+    pathname.startsWith('/tools/ai-assistant') ||
+    pathname.startsWith('/challenges') ||
+    pathname.startsWith('/auth/');
+  if (!mounted || isContentPage || likelyContentPage || hiddenRoute) return null;
 
   return <FloatingAiChat />;
 }
 
 function FloatingAiChat() {
-  const pathname = usePathname();
-  const isStudyPage = pathname ? pathname.startsWith('/study') : false;
   const ai = useAiChat();
   const [open, setOpen] = useState(false);
   const [studyRoomOpen, setStudyRoomOpen] = useState(false);
+  const [introActive, setIntroActive] = useState(false);
   useEffect(() => {
     const onVisibility = (event: Event) => setStudyRoomOpen(Boolean((event as CustomEvent<boolean>).detail));
+    const onIntroVisibility = (event: Event) => setIntroActive(Boolean((event as CustomEvent<boolean>).detail));
+    setIntroActive(document.documentElement.hasAttribute('data-hewei-intro-active'));
     window.addEventListener('study-room-visibility', onVisibility);
-    return () => window.removeEventListener('study-room-visibility', onVisibility);
+    window.addEventListener('hewei-intro-visibility', onIntroVisibility);
+    return () => {
+      window.removeEventListener('study-room-visibility', onVisibility);
+      window.removeEventListener('hewei-intro-visibility', onIntroVisibility);
+    };
   }, []);
 
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -44,12 +54,10 @@ function FloatingAiChat() {
   const draggingRef = useRef(false);
   const pendingDragRef = useRef(false);
 
-  // 获取默认展开位置：对齐顶栏搜索中岛的左侧（与第二张图一致，top: 76px）
   const getDefaultPos = () => {
     if (typeof window === 'undefined') return { x: 220, y: 76 };
     if (window.innerWidth < 768) {
-      const width = Math.min(360, window.innerWidth - 24);
-      return { x: Math.max(12, Math.floor((window.innerWidth - width) / 2)), y: 76 };
+      return { x: 12, y: Math.max(76, window.innerHeight - 520 - 96) };
     }
     const searchIsland =
       (document.querySelector('.liquid-glass-search')?.closest('.max-w-lg') as HTMLElement | null) ||
@@ -57,22 +65,22 @@ function FloatingAiChat() {
       (document.querySelector('.liquid-glass-search') as HTMLElement | null);
     if (searchIsland) {
       const rect = searchIsland.getBoundingClientRect();
-      const left = Math.max(16, Math.min(window.innerWidth - 376, Math.floor(rect.left)));
+      const left = Math.max(16, Math.min(window.innerWidth - 392, Math.floor(rect.left)));
       return { x: left, y: 76 };
     }
-    const fallbackLeft = Math.max(16, Math.min(window.innerWidth - 376, Math.floor((window.innerWidth - 360) / 2)));
+    const fallbackLeft = Math.max(16, Math.min(window.innerWidth - 392, Math.floor((window.innerWidth - 376) / 2)));
     return { x: fallbackLeft, y: 76 };
   };
 
+  // 手机端悬浮球固定避让底部导航栏与右缘「更多」按钮
   const getMobileFloatingPos = () => {
     if (typeof window === 'undefined') return { x: 20, y: 100 };
     return {
-      x: window.innerWidth - 56 - 16,
-      y: window.innerHeight - 56 - 104,
+      x: Math.max(12, window.innerWidth - 48 - 14),
+      y: Math.max(76, window.innerHeight - 48 - 88),
     };
   };
 
-  // 监听来自顶部导航栏史迪仔按钮或禾硙伴学气泡的唤起事件
   useEffect(() => {
     const handleToggle = (ev: Event) => {
       const customEv = ev as CustomEvent<{ prompt?: string; forceOpen?: boolean }>;
@@ -95,6 +103,7 @@ function FloatingAiChat() {
     window.addEventListener('toggle-ai-chat', handleToggle);
     return () => window.removeEventListener('toggle-ai-chat', handleToggle);
   }, [ai]);
+
   const dragStartPosRef = useRef({ x: 0, y: 0 });
   const dragStartRef = useRef<{ mx: number; my: number; ox: number; oy: number }>({ mx: 0, my: 0, ox: 0, oy: 0 });
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -116,25 +125,6 @@ function FloatingAiChat() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [ai.messages, open]);
-
-  // 手机端尺寸自适应
-  useEffect(() => {
-    const fitMobile = () => {
-      if (window.innerWidth >= 768) return;
-      const width = Math.min(open ? 360 : 56, window.innerWidth - 24);
-      const height = open ? Math.min(480, window.innerHeight - 180) : 56;
-      setPos(previous => ({
-        x: Math.max(12, Math.min(previous?.x ?? Math.floor((window.innerWidth - width) / 2), window.innerWidth - width - 12)),
-        y: Math.max(76, Math.min(previous?.y ?? 76, window.innerHeight - height - 104)),
-      }));
-    };
-    if (open) {
-      fitMobile();
-      window.addEventListener('resize', fitMobile);
-      return () => window.removeEventListener('resize', fitMobile);
-    }
-  }, [open]);
-
 
   useEffect(() => {
     const onMove = (e: any) => {
@@ -176,9 +166,10 @@ function FloatingAiChat() {
       }
       const { mx: startMx, my: startMy, ox, oy } = dragStartRef.current;
       const mobile = window.innerWidth < 768;
+      if (mobile && open) return;
       const rect = containerRef.current?.getBoundingClientRect();
-      const nx = Math.max(8, Math.min(window.innerWidth - (mobile ? (rect?.width || 56) + 8 : 40), ox + (mx - startMx)));
-      const ny = Math.max(8, Math.min(window.innerHeight - (mobile ? (rect?.height || 56) + 96 : 40), oy + (my - startMy)));
+      const nx = Math.max(8, Math.min(window.innerWidth - (mobile ? (rect?.width || 48) + 8 : 40), ox + (mx - startMx)));
+      const ny = Math.max(8, Math.min(window.innerHeight - (mobile ? (rect?.height || 48) + 88 : 40), oy + (my - startMy)));
       setPos({ x: nx, y: ny });
     };
 
@@ -198,7 +189,7 @@ function FloatingAiChat() {
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('touchend', onUp);
     };
-  }, []);
+  }, [open]);
 
   const startDrag = (clientX: number, clientY: number) => {
     pendingDragRef.current = true;
@@ -206,60 +197,56 @@ function FloatingAiChat() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       ai.sendMessage();
     }
   };
 
-  if (studyRoomOpen) return null;
+  if (studyRoomOpen || introActive) return null;
 
   const isDesktop = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
-  // 桌面端在未打开时不渲染任何浮动节点，彻底杜绝右下角残留或露出的问题
   if (!open && isDesktop) return null;
 
   const activePos = pos || (open ? getDefaultPos() : getMobileFloatingPos());
 
   const panel = (
-      <div
-        ref={containerRef}
-        style={{
-          position: 'fixed',
-          zIndex: 2147483647,
-          left: activePos.x,
-          top: activePos.y,
-          width: open ? 360 : 56,
-          height: open ? 480 : 56,
-        }}
-      >
+    <div
+      ref={containerRef}
+      className={`${mobileStyles.chatShell} ${open ? mobileStyles.chatShellOpen : ''}`}
+      style={{
+        left: activePos.x,
+        top: activePos.y,
+      }}
+    >
       {!open && (
-        <div className="md:hidden" style={{ position: 'relative' }}>
+        <div className="md:hidden relative">
           {showHint && (
-            <div style={{
-              position: 'absolute', bottom: 64, right: 0, width: 180,
-              background: '#1f2937', color: '#fff', borderRadius: 10,
-              padding: '10px 14px', fontSize: 13, lineHeight: 1.5,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
-              animation: 'aiHintFade 0.4s ease',
-              zIndex: 11001,
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <StitchLogo size={20} />
-                <span style={{ fontWeight: 600 }}>AI 学习助手</span>
+            <div
+              className="absolute bottom-14 right-0 w-48 rounded-xl p-3 text-xs leading-relaxed shadow-xl border border-line-strong bg-surface-raised text-content-primary z-[11001]"
+              style={{ animation: 'aiHintFade 0.4s ease' }}
+            >
+              <div className="flex items-center gap-2 mb-1.5">
+                <StitchLogo size={18} />
+                <span className="font-semibold">禾硙 AI 助手</span>
               </div>
-              <div style={{ color: '#d1d5db', fontSize: 12, lineHeight: 1.6 }}>
+              <div className="text-content-secondary text-[11px] leading-relaxed">
                 💬 问我任何编程问题<br />
                 📝 对话总结 → 创建笔记<br />
                 📄 识别当前页面内容
               </div>
               <button
+                type="button"
                 onClick={() => { setShowHint(false); localStorage.setItem('ai_hint_dismissed', '1'); }}
-                style={{ marginTop: 6, background: 'rgba(255,255,255,0.1)', border: 'none', color: '#9ca3af', fontSize: 11, padding: '3px 8px', borderRadius: 4, cursor: 'pointer' }}
-              >知道了</button>
+                className="mt-2 px-2 py-0.5 rounded bg-surface-muted text-content-muted text-[11px]"
+              >
+                知道了
+              </button>
             </div>
           )}
 
           <button
+            type="button"
             onClick={() => { setOpen(true); setShowHint(false); localStorage.setItem('ai_hint_dismissed', '1'); }}
             aria-label="打开AI助手"
             onMouseDown={(e) => startDrag(e.clientX, e.clientY)}
@@ -267,116 +254,157 @@ function FloatingAiChat() {
               const t = e.touches[0];
               startDrag(t.clientX, t.clientY);
             }}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              background: 'radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.22) 55%, rgba(186, 230, 253, 0.32) 100%)',
-              backdropFilter: 'blur(16px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-              border: '1.5px solid rgba(255, 255, 255, 0.85)',
-              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12), inset 0 2px 4px rgba(255, 255, 255, 0.95), inset 0 -2px 6px rgba(56, 189, 248, 0.25)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            className={`${mobileStyles.launcherBtn} flex items-center justify-center shadow-lg border border-line-strong bg-surface-raised/90 backdrop-blur-md`}
           >
-            <StitchLogo size={36} />
+            <StitchLogo size={30} />
           </button>
         </div>
       )}
 
       {open && (
-        <div
-          className={mobileStyles.panel}
-          style={{ width: 360, height: 480, borderRadius: 12, overflow: 'hidden', boxShadow: '0 10px 40px rgba(0,0,0,0.25)', background: '#fff' }}
-        >
+        <div className={mobileStyles.chatPanel}>
+          {/* 头部（适配素笺 × 墨砚双态书院风） */}
           <div
             onMouseDown={(e) => startDrag(e.clientX, e.clientY)}
             onTouchStart={(e) => {
               const t = e.touches[0];
               startDrag(t.clientX, t.clientY);
             }}
-            style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', background: 'linear-gradient(90deg,#4f8cff,#33d2ff)', color: '#fff', cursor: 'grab' }}
+            className="flex items-center gap-1.5 px-3 py-2.5 shrink-0 cursor-grab select-none border-b border-white/10"
+            style={{ background: 'linear-gradient(90deg, #1B3B6F 0%, #192231 100%)', color: '#F2EDE4' }}
           >
-            <div style={{
-              width: 32,
-              height: 32,
-              borderRadius: 16,
-              background: 'radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.2) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.85)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <StitchLogo size={24} />
+            <div className="w-7 h-7 rounded-full bg-white/15 border border-white/30 flex items-center justify-center shrink-0">
+              <StitchLogo size={20} />
             </div>
-            <div style={{ marginLeft: 8, fontWeight: 700 }}>AI助手</div>
-            <div style={{ flex: 1 }} />
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div className="font-semibold text-sm whitespace-nowrap shrink-0">禾硙 AI 助手</div>
+            <div className="flex-1 min-w-0" />
+            <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
               <button
+                type="button"
                 onClick={() => { if (window.confirm('确定清空当前对话？')) ai.clearConversation(); }}
                 disabled={ai.loading}
                 title="清空对话"
-                style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', width: 26, height: 26, borderRadius: 6, cursor: 'pointer', fontSize: 12 }}
+                className="w-7 h-7 rounded-md bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition disabled:opacity-50 shrink-0"
               >
-                🧹
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 onClick={ai.summarizeAndCreateNote}
                 disabled={ai.loading}
                 title="总结并保存为笔记"
-                style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}
+                className="px-2 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white text-[11px] whitespace-nowrap transition disabled:opacity-50 shrink-0"
               >
-                总结并保存
+                总结
               </button>
               <button
+                type="button"
                 onClick={ai.createNoteFromConversation}
                 disabled={ai.loading}
                 title="直接保存为笔记"
-                style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}
+                className="px-2 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white text-[11px] whitespace-nowrap transition disabled:opacity-50 shrink-0"
               >
-                保存为笔记
+                存笔记
               </button>
-              <button onClick={() => { setOpen(false); setPos(null); }} style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer' }}>✕</button>
+              <button
+                type="button"
+                onClick={() => { setOpen(false); setPos(null); }}
+                aria-label="关闭AI助手"
+                className="w-7 h-7 rounded-md hover:bg-white/15 text-white flex items-center justify-center transition shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
-          <div style={{ padding: 12, height: 360, overflowY: 'auto', background: '#f7fafc' }}>
+
+          {/* 消息滚动区 */}
+          <div
+            className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5"
+            style={{ background: 'var(--surface-page)' }}
+          >
             {ai.messages.map((m) => (
-              <div key={m.id} style={{ display: 'flex', marginBottom: 10, justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
-                <div style={{ maxWidth: '78%' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6, flexDirection: m.role === 'user' ? 'row-reverse' : 'row' }}>
-                    <div style={{ width: 28, height: 28, borderRadius: 14, background: m.role === 'assistant' ? '#4f8cff' : '#6a11cb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', [m.role === 'user' ? 'marginLeft' : 'marginRight']: 8 }}>
-                      {m.role === 'assistant' ? <StitchLogo size={18} /> : <UserOutlined />}
+              <div
+                key={m.id}
+                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div className="max-w-[85%] min-w-0">
+                  <div
+                    className={`flex items-center mb-1 gap-1.5 ${
+                      m.role === 'user' ? 'flex-row-reverse' : 'flex-row'
+                    }`}
+                  >
+                    <div
+                      className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                      style={{
+                        background: m.role === 'assistant' ? 'var(--brand-primary)' : 'var(--accent-gold)',
+                        color: 'var(--content-inverse)',
+                      }}
+                    >
+                      {m.role === 'assistant' ? <StitchLogo size={16} /> : <UserOutlined style={{ fontSize: 12 }} />}
                     </div>
-                    <div style={{ fontSize: 12, color: '#666' }}>{m.role === 'assistant' ? 'AI助手' : '我'}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--content-muted)' }}>
+                      {m.role === 'assistant' ? '禾硙 AI' : '我'}
+                    </div>
                   </div>
-                  <div style={{ background: m.role === 'assistant' ? '#fff' : '#4f8cff', color: m.role === 'assistant' ? '#111' : '#fff', padding: '10px 12px', borderRadius: 8, boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
+                  <div
+                    className="px-3 py-2 rounded-xl text-[13px] leading-relaxed border"
+                    style={{
+                      background: m.role === 'assistant' ? 'var(--surface-raised)' : 'var(--brand-primary)',
+                      color: m.role === 'assistant' ? 'var(--content-primary)' : 'var(--content-inverse)',
+                      borderColor: m.role === 'assistant' ? 'var(--line-subtle)' : 'transparent',
+                      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
+                    }}
+                  >
                     {m.role === 'assistant' ? (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
-                        {m.content}
-                      </ReactMarkdown>
+                      <div className="prose dark:prose-invert prose-sm max-w-none [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:p-2.5 [&_pre]:bg-[#0E1116] [&_pre]:text-[#F2EDE4]">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+                          {m.content}
+                        </ReactMarkdown>
+                      </div>
                     ) : (
-                      <div style={{ whiteSpace: 'pre-wrap' }}>{m.content}</div>
+                      <div className="whitespace-pre-wrap break-words">{m.content}</div>
                     )}
                   </div>
                 </div>
               </div>
             ))}
+            {ai.loading && (
+              <div className="text-xs px-1" style={{ color: 'var(--content-muted)' }}>
+                AI 正在思考...
+              </div>
+            )}
             <div ref={endRef} />
           </div>
-          <div style={{ padding: 10, borderTop: '1px solid #eee', background: '#fff' }}>
-            <div style={{ display: 'flex', gap: 8 }}>
+
+          {/* 输入区 */}
+          <div
+            className="p-2.5 border-t shrink-0"
+            style={{ background: 'var(--surface-raised)', borderColor: 'var(--line-subtle)' }}
+          >
+            <div className="flex gap-2 items-center">
               <input
                 value={ai.input}
                 onChange={(e) => ai.setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="输入你的问题..."
-                style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #e6e6e6' }}
                 disabled={ai.loading}
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm border focus:outline-none"
+                style={{
+                  background: 'var(--surface-page)',
+                  color: 'var(--content-primary)',
+                  borderColor: 'var(--line-strong)',
+                }}
               />
-              <button onClick={() => ai.sendMessage()} disabled={ai.loading || !ai.input.trim()} style={{ padding: '8px 12px', borderRadius: 8, background: '#4f8cff', color: '#fff', border: 'none', cursor: 'pointer' }}>
+              <button
+                type="button"
+                onClick={() => ai.sendMessage()}
+                disabled={ai.loading || !ai.input.trim()}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold border-none cursor-pointer disabled:opacity-45 shrink-0 transition"
+                style={{
+                  background: 'var(--brand-primary)',
+                  color: 'var(--content-inverse)',
+                }}
+              >
                 发送
               </button>
             </div>
@@ -384,7 +412,6 @@ function FloatingAiChat() {
         </div>
       )}
 
-      {/* 笔记预览编辑模态 */}
       {ai.showPreview && ai.previewNote && (
         <NotePreviewModal
           note={ai.previewNote}

@@ -72,10 +72,11 @@ export interface SiteLinkResult {
   href: string;
 }
 
-// 构建全站 310+ 页面路由索引
+// 构建全站 467 页面路由索引
 export function buildAllSiteRoutes(): SiteRouteItem[] {
   const routes: SiteRouteItem[] = [
     { category: '核心功能', subject: '星际编程闯关', name: '编程挑战与题库闯关', href: '/challenges', keywords: '挑战 刷题 题库 闯关 排行榜 练习 编程题' },
+    { category: '核心功能', subject: '我的书架', name: '我的书架（私有 PDF 实体书伴读）', href: '/study/library', keywords: '书架 pdf 图书 阅读器 上传 批注 书签 文献 我的书架' },
     { category: '核心功能', subject: '在线代码沙箱', name: '多语言在线代码编辑器与3D算法推演', href: '/code/editor', keywords: '代码 编辑器 运行 编译 在线编程 沙箱 ide 3d算法 可视化' },
     { category: '核心功能', subject: '全栈知识图谱', name: '全栈知识星系图谱与进阶路线', href: '/knowledge-graph', keywords: '知识图谱 图谱 学习路线 知识库 星系 体系 导图' },
     { category: '核心功能', subject: '随堂笔记中心', name: '学习笔记广场与我的笔记', href: '/notes', keywords: '笔记 markdown 记录 总结 收藏 公开笔记' },
@@ -345,10 +346,10 @@ export const CURATED_AUTHORITIES = [
 // ============ Function Calling 工具层 ============
 
 export const TOOL_LABELS: Record<string, { label: string; desc: string }> = {
-  search_site_pages: { label: '🧭 站内课程检索', desc: 'RAG 向量检索 禾硙 310+ 站内课程页面' },
+  search_site_pages: { label: '🧭 站内课程检索', desc: 'RAG 向量检索 禾硙 467 站内课程页面' },
   web_search: { label: '🌐 联网深搜', desc: '调用搜索引擎检索并抓取权威外部资料' },
   draft_note: { label: '📝 提炼写笔记', desc: '把对话或当前页面提炼为结构化 Markdown 笔记草稿' },
-  set_companion_state: { label: '🐾 3D 神态控制', desc: '控制 3D 黑猫禾硙的情绪、动作与姿态' },
+  set_companion_state: { label: '🐾 3D 神态控制', desc: '控制 3D 奶牛猫禾硙的情绪、动作与姿态' },
 };
 
 export const TOOL_AGENT_BADGE: Record<string, string> = {
@@ -364,7 +365,7 @@ export const TOOL_SCHEMAS = [
     function: {
       name: 'search_site_pages',
       description:
-        '基于 RAG 向量检索在 禾硙 平台 310+ 个站内课程页面中找到与用户问题最语义相关的页面，返回可点击直达的课程链接列表。当用户想找学习资源、课程、教程，或问题与站内某一门课程强相关时调用。',
+        '基于 RAG 向量检索在 禾硙 平台 467 个站内课程页面中找到与用户问题最语义相关的页面，返回可点击直达的课程链接列表。当用户想找学习资源、课程、教程，或问题与站内某一门课程强相关时调用。',
       parameters: {
         type: 'object',
         properties: {
@@ -409,7 +410,7 @@ export const TOOL_SCHEMAS = [
     function: {
       name: 'set_companion_state',
       description:
-        '控制 3D 黑猫助教『禾硙』的神态与动作。当用户撸猫、夸奖、要求坐下/站起来/跳一下，或回答场景值得庆祝时调用，增强陪伴感。',
+        '控制 3D 奶牛猫助教『禾硙』的神态与动作。当用户撸猫、夸奖、要求坐下/站起来/跳一下，或回答场景值得庆祝时调用，增强陪伴感。',
       parameters: {
         type: 'object',
         properties: {

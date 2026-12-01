@@ -23,7 +23,7 @@ from agents.websearch import web_search
 TOOL_LABELS: Dict[str, Dict[str, str]] = {
     "search_site_pages": {
         "label": "🧭 站内课程检索",
-        "desc": "在 PartJava 310+ 站内页面中检索最相关的课程",
+        "desc": "在 禾硙 467 个站内课程页面中检索最相关的课程",
     },
     "web_search": {
         "label": "🌐 联网深搜",
@@ -35,7 +35,7 @@ TOOL_LABELS: Dict[str, Dict[str, str]] = {
     },
     "set_companion_state": {
         "label": "🐾 3D 神态控制",
-        "desc": "控制 3D 黑猫禾桔的情绪、动作与姿态",
+        "desc": "控制 3D 奶牛猫禾硙的情绪、动作与姿态",
     },
 }
 
@@ -46,7 +46,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "function": {
             "name": "search_site_pages",
             "description": (
-                "在 PartJava 平台 310+ 个站内课程页面中检索与用户问题最相关的页面，"
+                "在 禾硙 平台 467 个站内课程页面中检索与用户问题最相关的页面，"
                 "返回可点击直达的课程链接列表。当用户想找学习资源、课程、教程，"
                 "或问题与站内某一门课程强相关时调用。"
             ),
@@ -109,7 +109,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "function": {
             "name": "set_companion_state",
             "description": (
-                "控制 3D 黑猫助教『禾桔』的神态与动作。当用户撸猫、夸奖、"
+                "控制 3D 奶牛猫助教『禾硙』的神态与动作。当用户撸猫、夸奖、"
                 "要求坐下/站起来/跳一下，或回答场景值得庆祝时调用，增强陪伴感。"
             ),
             "parameters": {
@@ -151,7 +151,7 @@ def summarize_tool_result(name: str, result: Dict[str, Any]) -> str:
         if name == "draft_note":
             return f"已生成笔记草稿《{result.get('title', '')}》"
         if name == "set_companion_state":
-            return f"禾桔已切换神态：{result.get('state', '')}"
+            return f"禾硙已切换神态：{result.get('state', '')}"
     except Exception:
         pass
     return "执行完成"

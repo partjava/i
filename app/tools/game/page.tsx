@@ -1,29 +1,31 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import SiteFooter from '@shared/components/SiteFooter';
 import GameContainer from './components/GameContainer';
 import { useGameApi, GameStateData } from './components/useGameApi';
-import Game2048 from './components/games/Game2048';
-import TicTacToe from './components/games/TicTacToe';
-import Gomoku from './components/games/Gomoku';
-import Minesweeper from './components/games/Minesweeper';
-import Sudoku from './components/games/Sudoku';
-import Puzzle from './components/games/Puzzle';
-import Memory from './components/games/Memory';
-import Hanoi from './components/games/Hanoi';
-import ColorByNumber from './components/games/ColorByNumber';
-import Riddle from './components/games/Riddle';
-import SpotDiff from './components/games/SpotDiff';
-import WordSearch from './components/games/WordSearch';
-import PipeConnect from './components/games/PipeConnect';
-import Snake from './components/games/Snake';
-import Tetris from './components/games/Tetris';
-import Breakout from './components/games/Breakout';
-import Flappy from './components/games/Flappy';
-import Pinball from './components/games/Pinball';
-import TypingRace from './components/games/TypingRace';
-import Maze from './components/games/Maze';
+
+const Game2048 = dynamic(() => import('./components/games/Game2048'), { ssr: false });
+const TicTacToe = dynamic(() => import('./components/games/TicTacToe'), { ssr: false });
+const Gomoku = dynamic(() => import('./components/games/Gomoku'), { ssr: false });
+const Minesweeper = dynamic(() => import('./components/games/Minesweeper'), { ssr: false });
+const Sudoku = dynamic(() => import('./components/games/Sudoku'), { ssr: false });
+const Puzzle = dynamic(() => import('./components/games/Puzzle'), { ssr: false });
+const Memory = dynamic(() => import('./components/games/Memory'), { ssr: false });
+const Hanoi = dynamic(() => import('./components/games/Hanoi'), { ssr: false });
+const ColorByNumber = dynamic(() => import('./components/games/ColorByNumber'), { ssr: false });
+const Riddle = dynamic(() => import('./components/games/Riddle'), { ssr: false });
+const SpotDiff = dynamic(() => import('./components/games/SpotDiff'), { ssr: false });
+const WordSearch = dynamic(() => import('./components/games/WordSearch'), { ssr: false });
+const PipeConnect = dynamic(() => import('./components/games/PipeConnect'), { ssr: false });
+const Snake = dynamic(() => import('./components/games/Snake'), { ssr: false });
+const Tetris = dynamic(() => import('./components/games/Tetris'), { ssr: false });
+const Breakout = dynamic(() => import('./components/games/Breakout'), { ssr: false });
+const Flappy = dynamic(() => import('./components/games/Flappy'), { ssr: false });
+const Pinball = dynamic(() => import('./components/games/Pinball'), { ssr: false });
+const TypingRace = dynamic(() => import('./components/games/TypingRace'), { ssr: false });
+const Maze = dynamic(() => import('./components/games/Maze'), { ssr: false });
 
 interface GameMeta {
   type: string;
@@ -648,12 +650,16 @@ export default function GamePage() {
           color: var(--content-primary);
           border-color: rgba(212, 173, 114, 0.5);
         }
-        .cat-tab.active {
+        .cat-tab.active,
+        :global(body.dark) .cat-tab.active {
           background: var(--brand-primary);
           color: var(--content-inverse);
           font-weight: 700;
           border-color: var(--brand-primary);
           box-shadow: 0 6px 16px rgba(15, 29, 51, 0.16);
+        }
+        :global(body.dark) .cat-tab.active {
+          box-shadow: 0 6px 18px rgba(212, 173, 114, 0.25);
         }
         .cat-count {
           font-size: 11px;
@@ -664,9 +670,13 @@ export default function GamePage() {
           background: var(--surface-muted);
           color: var(--content-secondary);
         }
-        .cat-tab.active .cat-count {
-          background: rgba(255, 255, 255, 0.2);
-          color: inherit;
+        .cat-tab.active .cat-count,
+        :global(body.dark) .cat-tab.active .cat-count {
+          background: rgba(255, 255, 255, 0.22);
+          color: var(--content-inverse);
+        }
+        :global(body.dark) .cat-tab.active .cat-count {
+          background: rgba(14, 17, 22, 0.18);
         }
 
         .search-box-wrapper {

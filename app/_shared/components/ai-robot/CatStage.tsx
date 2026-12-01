@@ -72,7 +72,7 @@ const MOOD_PRESETS: Record<StageMood, { c1: number; c2: number; i1: number; i2: 
 };
 
 /**
- * 3D 舞台：温暖书房场景 + 禾硙黑猫 + 全息引线 + 灵气系统
+ * 3D 舞台：温暖书房场景 + 禾硙奶牛猫 + 全息引线 + 灵气系统
  * - A1 空闲微动作池（张望 / 轻跳 / 好奇 / 偶尔换姿势）
  * - A2 注意力状态机（看鼠标 / 看输入框 / 侧耳倾听 / 打瞌睡与惊醒）
  * - A3 摸猫反馈（悬停头部→开心；连摸三下→雀跃）
@@ -142,7 +142,7 @@ export default function CatStage(props: CatStageProps) {
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // 注入温暖书房实时 IBL 环境反射贴图（PMREM），赋予黑猫丝绒、琥珀/琉璃瞳孔清漆层与木器铜饰真实光影反射
+    // 注入温暖书房实时 IBL 环境反射贴图（PMREM），赋予奶牛猫丝绒、琥珀/琉璃瞳孔清漆层与木器铜饰真实光影反射
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
     envScene.background = new THREE.Color('#221d18');
@@ -281,7 +281,7 @@ export default function CatStage(props: CatStageProps) {
       },
       err => {
         if (disposed) return;
-        console.error('加载坐姿黑猫 GLB 失败:', err);
+        console.error('加载坐姿奶牛猫 GLB 失败:', err);
         livePropsRef.current.onModelReady?.();
       }
     );
@@ -297,7 +297,7 @@ export default function CatStage(props: CatStageProps) {
         }
       },
       undefined,
-      err => console.error('加载站起黑猫 GLB 失败:', err)
+      err => console.error('加载站起奶牛猫 GLB 失败:', err)
     );
 
     (window as any).loadRobotFromURL = (url: string) => {

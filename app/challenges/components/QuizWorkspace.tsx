@@ -31,6 +31,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
 }) => {
   const { data: session, status } = useAuth();
   const [activeTab, setActiveTab] = useState<'theory' | 'conceptual' | 'thinking'>('theory');
+  const [mobilePane, setMobilePane] = useState<'theory' | 'code' | 'ai'>('theory');
   const [levels, setLevels] = useState<SubtopicDetail[]>([]);
   const [activeLevelIndex, setActiveLevelIndex] = useState<number>(0);
   const detail = levels[activeLevelIndex] || null;
@@ -346,24 +347,47 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
       className="w-full h-full flex flex-col overflow-hidden z-10">
 
       {/* 顶部关卡选择器 */}
-      <div className="bg-[#12161F]/90 border-b border-white/10 px-6 py-4 flex items-center justify-between shrink-0 select-none">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-extrabold text-[#F2EDE4] tracking-wider">当前的闯关进度：</span>
-          <div className="flex items-center gap-2">
+      <div className="bg-[#12161F]/90 border-b border-white/10 px-3 sm:px-6 py-2.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full">
+          <span className="hidden sm:inline text-sm font-extrabold text-[#F2EDE4] tracking-wider shrink-0">当前的闯关进度：</span>
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 max-w-full">
             {levels.map((lvl, i) => (
               <button key={i} onClick={() => { if (i !== activeLevelIndex) { runRequests.current.cancel(); setIsRunning(false); setActiveLevelIndex(i); onLevelChange?.(i); } }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold tracking-wide transition flex items-center gap-1.5 border ${i === activeLevelIndex ? "bg-[#D4AD72]/18 border-[#D4AD72]/60 text-[#D4AD72] shadow-[0_0_12px_rgba(212,173,114,0.18)]" : "bg-[#181D27] border-white/10 text-slate-300 hover:border-white/20 hover:text-[#F2EDE4]"}`}>
+                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold tracking-wide transition flex items-center gap-1 border shrink-0 ${i === activeLevelIndex ? "bg-[#D4AD72]/18 border-[#D4AD72]/60 text-[#D4AD72] shadow-[0_0_12px_rgba(212,173,114,0.18)]" : "bg-[#181D27] border-white/10 text-slate-300 hover:border-white/20 hover:text-[#F2EDE4]"}`}>
                 ⭐ 第 {lvl.levelIndex} 关：{lvl.levelTitle}
               </button>
             ))}
           </div>
         </div>
-        <div className="text-[10px] text-slate-500 font-mono tracking-widest uppercase">{selectedNodeName} // STAGE {levels[0]?.stageId}</div>
+        <div className="hidden md:block text-[10px] text-slate-500 font-mono tracking-widest uppercase shrink-0">{selectedNodeName} // STAGE {levels[0]?.stageId}</div>
       </div>
 
-      {/* 三栏布局 */}
-      <div className="flex-1 flex overflow-hidden">
+      {/* 手机/平板端 3-Tab 切换栏 (<lg) */}
+      <div className="flex lg:hidden border-b border-white/10 bg-[#0E1116] shrink-0">
+        {[
+          { key: 'theory' as const, label: '📖 题干与测验' },
+          { key: 'code' as const, label: '💻 代码评测' },
+          { key: 'ai' as const, label: '✨ AI 助教' },
+        ].map((pane) => (
+          <button
+            key={pane.key}
+            type="button"
+            onClick={() => setMobilePane(pane.key)}
+            className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition ${
+              mobilePane === pane.key
+                ? 'border-[#D4AD72] text-[#D4AD72] bg-[#D4AD72]/10'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {pane.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 三栏布局（桌面端并排，移动端按 Tab 切换） */}
+      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
         <TheoryQuizPanel
+          className={mobilePane === 'theory' ? 'flex' : 'hidden lg:flex'}
           activeTab={activeTab} onTabChange={setActiveTab} detail={detail}
           isAuthenticated={status === 'authenticated'}
           selectedQuizAnswers={selectedQuizAnswers} showQuizExplains={showQuizExplains}
@@ -373,6 +397,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
           onSubmitThinking={handleSubmitThinking} aiLoading={aiLoading}
         />
         <CodeEditorPanel
+          className={mobilePane === 'code' ? 'flex' : 'hidden lg:flex'}
           codeValue={codeValue}
           onCodeChange={(val) => {
             setCodeValue(val);
@@ -388,6 +413,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
           challengeId={detail?.id} onRunCode={handleRunCode}
         />
         <AiTutorPanel
+          className={mobilePane === 'ai' ? 'flex' : 'hidden lg:flex'}
           messages={aiChatMessages} loading={aiLoading}
           inputValue={userChatInput} onInputChange={setUserChatInput}
           onSend={handleSendChat}

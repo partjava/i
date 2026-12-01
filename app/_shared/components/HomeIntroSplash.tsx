@@ -2752,12 +2752,13 @@ export default function HomeIntroSplash({ mode, onFinish }: HomeIntroSplashProps
 
       {/* Minimalist Story Timeline HUD */}
       <div
-        className={`fixed left-1/2 bottom-4 sm:bottom-6 -translate-x-1/2 z-[124] flex flex-col items-center gap-1.5 px-4 py-2.5 rounded-2xl border backdrop-blur-xl text-center transition-colors ${
+        data-intro-timeline
+        className={`fixed left-1/2 bottom-4 sm:bottom-6 -translate-x-1/2 z-[124] flex flex-col items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl border backdrop-blur-xl text-center transition-colors ${
           isDark
             ? 'border-slate-200/15 bg-slate-950/75 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
             : 'border-white/80 bg-white/75 shadow-[0_10px_28px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.9)]'
         }`}
-        style={{ width: 'min(94vw, 610px)' }}
+        style={{ width: 'min(94vw, 610px)', paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span
@@ -2879,7 +2880,9 @@ export default function HomeIntroSplash({ mode, onFinish }: HomeIntroSplashProps
         type="button"
         data-intro-skip
         onClick={triggerExit}
-        className={`fixed right-4 sm:right-7 bottom-4 sm:bottom-6 z-[126] rounded-full px-4 py-2 text-xs sm:text-[13px] font-medium border backdrop-blur-md transition ${
+        className={`fixed right-4 sm:right-7 ${
+          mode === 'replay' ? 'top-20 sm:top-auto' : 'top-4 sm:top-auto'
+        } sm:bottom-6 z-[126] rounded-full px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-[13px] font-medium border backdrop-blur-md transition ${
           isDark
             ? 'text-slate-200 border-slate-200/25 bg-slate-900/75 hover:bg-amber-400/20 hover:border-amber-300/65 hover:text-white'
             : 'text-slate-700 border-white/80 bg-white/80 shadow-[0_8px_22px_rgba(15,23,42,0.08)] hover:bg-amber-50 hover:border-amber-500/50 hover:text-slate-950'

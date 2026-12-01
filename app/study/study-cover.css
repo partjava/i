@@ -4,12 +4,15 @@
    ================================================================ */
 
 [data-book-cover='true'] ~ div {
-  background: var(--book-paper-bg, #F8F7F4) !important;
+  background: transparent !important;
   transition: background-color 0.25s ease;
 }
 
 /* 后续卡片容器美化（覆盖原有的 bg-white rounded-xl shadow-md） */
-[data-book-cover='true'] ~ div :is(.bg-white.rounded-xl, .bg-white.rounded-lg, div[style*='paperCard']) {
+[data-book-cover='true'] ~ div :is(.bg-white.rounded-xl, .bg-white.rounded-lg, div[style*='paperCard'], div[style*='paperBg']) {
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-radius: 20px !important;
   border: 1px solid rgba(15, 29, 51, 0.08) !important;
   box-shadow: 0 8px 28px rgba(15, 29, 51, 0.05), 0 1px 4px rgba(15, 29, 51, 0.03) !important;
@@ -37,18 +40,20 @@
   font-weight: 500;
 }
 
-/* 暗夜模式统一和谐适配（保留书脊/目录对比度，外底转沉稳暗夜曜石） */
+/* 暗夜模式统一和谐适配（保留书脊/目录对比度，外底透出全局流光） */
 body.dark [data-book-cover='true'] {
-  background: radial-gradient(circle at 25% 0%, rgba(212, 173, 114, 0.08) 0%, transparent 45%), #0D1117 !important;
+  background: radial-gradient(circle at 25% 0%, rgba(212, 173, 114, 0.08) 0%, transparent 45%) !important;
 }
 
 body.dark [data-book-cover='true'] ~ div {
-  background: #0D1117 !important;
+  background: transparent !important;
   color: #E2E8F0 !important;
 }
 
-body.dark [data-book-cover='true'] ~ div :is(.bg-white, div[style*='paperCard']) {
-  background: #151921 !important;
+body.dark [data-book-cover='true'] ~ div :is(.bg-white, div[style*='paperCard'], div[style*='paperBg']) {
+  background: rgba(21, 25, 33, 0.82) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-color: rgba(255, 255, 255, 0.09) !important;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
 }

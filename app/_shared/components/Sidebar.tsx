@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, createContext, useContext } from 'react';
+import { useState, useEffect, useMemo, useRef, createContext, useContext } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@shared/hooks/useAuth';
 import { usePathname } from 'next/navigation';
@@ -22,6 +22,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getAuthHeaders } from '@shared/lib/auth-client';
+import {
+  fetchCustomCategories,
+  fetchCustomCourses,
+  mergeCustomCoursesIntoNavigation,
+  type CustomCourseCategory,
+  type CustomCourseSummary,
+} from '@shared/lib/custom-courses';
 import { navigationItems, NavigationItems, NavigationItem } from '../data/navigation';
 
 // 创建侧边栏上下文
@@ -174,6 +181,33 @@ export default function Sidebar() {
   const { status: authStatus } = useAuth();
   const [recentPdfBooks, setRecentPdfBooks] = useState<Array<{ id: number; title: string; lastPage: number; pageCount: number; isDemo?: boolean }>>([]);
   const [bookshelfOpen, setBookshelfOpen] = useState(false);
+  const [customCourses, setCustomCourses] = useState<CustomCourseSummary[]>([]);
+  const [customCategories, setCustomCategories] = useState<CustomCourseCategory[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadCourses = () => {
+      Promise.all([
+        fetchCustomCourses().catch(() => []),
+        fetchCustomCategories().catch(() => []),
+      ]).then(([list, cats]) => {
+        if (cancelled) return;
+        if (Array.isArray(list)) setCustomCourses(list);
+        if (Array.isArray(cats)) setCustomCategories(cats);
+      });
+    };
+    loadCourses();
+    window.addEventListener('custom-courses-updated', loadCourses);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('custom-courses-updated', loadCourses);
+    };
+  }, [authStatus]);
+
+  const mergedNavigationItems = useMemo(
+    () => mergeCustomCoursesIntoNavigation(navigationItems, customCourses, customCategories),
+    [customCourses, customCategories]
+  );
 
   useEffect(() => {
     if (authStatus === 'loading') return;
@@ -311,11 +345,18 @@ export default function Sidebar() {
     if (pathname.startsWith('/study/')) {
       let found = false;
 
-      Object.entries(navigationItems).forEach(([category, items]) => {
+      Object.entries(mergedNavigationItems).forEach(([category, items]) => {
         if (found) return;
 
         items.forEach((item) => {
           if (found) return;
+
+          if (item.href && pathname === item.href) {
+            setExpandedCategory(category);
+            setExpandedItem(item.name);
+            found = true;
+            return;
+          }
 
           if (item.subitems && item.subitems.length > 0) {
             const firstHref = item.subitems[0].href;
@@ -331,7 +372,7 @@ export default function Sidebar() {
         });
       });
     }
-  }, [pathname]);
+  }, [pathname, mergedNavigationItems]);
 
   // 自动滚动到高亮项
   useEffect(() => {
@@ -459,7 +500,7 @@ export default function Sidebar() {
 
           {/* 导航内容 */}
           <nav data-sidebar-nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-            {Object.entries(navigationItems).map(([category, items]: [string, NavigationItem[]]) => {
+            {Object.entries(mergedNavigationItems).map(([category, items]: [string, NavigationItem[]]) => {
               const catOpen = expandedCategory === category;
               const { Icon, color } = categoryIcon(category);
               return (
@@ -494,10 +535,44 @@ export default function Sidebar() {
                   <div className={`grid transition-all duration-300 ${catOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
                     <div className="overflow-hidden">
                       <div data-sidebar-branch className="ml-5 pl-4 border-l-2 border-white/10 space-y-0.5 my-1 max-h-60 overflow-y-auto pr-1">
-                        {items.map((item: NavigationItem) => {
+                        {items.length === 0 ? (
+                          <Link
+                            href={`/study/manage?category=${encodeURIComponent(category)}`}
+                            onClick={handleLinkClick}
+                            className="block px-2.5 py-1.5 text-xs rounded-lg text-gray-500 hover:bg-white/50 hover:text-gray-900"
+                          >
+                            + 暂无课程 · 去添加
+                          </Link>
+                        ) : (
+                          items.map((item: NavigationItem) => {
                           const itemOpen = expandedItem === item.name;
+                          const itemKey = `${item.href || item.code}-${item.name}`;
+                          if ((!item.subitems || item.subitems.length === 0) && item.href) {
+                            const directActive = pathname === item.href;
+                            return (
+                              <Link
+                                key={itemKey}
+                                data-sidebar-node
+                                aria-current={directActive ? 'page' : undefined}
+                                href={item.href}
+                                onClick={handleLinkClick}
+                                className={`flex items-center justify-between px-2.5 py-1.5 text-sm rounded-lg transition-colors ${
+                                  directActive
+                                    ? 'bg-white/80 text-gray-900 font-semibold'
+                                    : 'text-gray-500 hover:bg-white/50 hover:text-gray-900'
+                                }`}
+                              >
+                                <span className="truncate">{item.name}</span>
+                                {item.isCustom && (
+                                  <span className="text-[10px] px-1 rounded bg-[#D4AD72]/20 text-[#9A7234] shrink-0">
+                                    自建
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          }
                           return (
-                            <div key={item.code}>
+                            <div key={itemKey}>
                               <button
                                 onClick={() => toggleItem(item.name)}
                                 data-sidebar-node
@@ -511,7 +586,7 @@ export default function Sidebar() {
                                   if (el) itemRefs.current[item.name] = el;
                                 }}
                               >
-                                <span>{item.name}</span>
+                                <span className="truncate">{item.name}</span>
                                 {item.subitems && item.subitems.length > 0 && (
                                   <svg
                                     className={`w-3 h-3 transition-transform duration-300 ${itemOpen ? 'rotate-90' : ''}`}
@@ -531,7 +606,7 @@ export default function Sidebar() {
                                         const active = pathname === sub.href;
                                         return (
                                           <Link
-                                            key={sub.name}
+                                            key={sub.href}
                                             data-sidebar-node
                                             aria-current={active ? 'page' : undefined}
                                             href={sub.href}
@@ -556,7 +631,8 @@ export default function Sidebar() {
                               )}
                             </div>
                           );
-                        })}
+                        })
+                        )}
                       </div>
                     </div>
                   </div>

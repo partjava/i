@@ -1,7 +1,7 @@
 """
 【站内领航与页面伴读 (Site Navigator)】
 职责：
-1. 自动解析 `app/_shared/data/navigation.ts`，构建全站 310+ 学习页面与功能页路由知识库；
+1. 自动解析 `app/_shared/data/navigation.ts`，构建全站 467 学习页面与功能页路由知识库；
 2. 根据用户提问检索最匹配的站内页面（返回可直接点击跳转的 `siteLinks` 胶囊列表）；
 3. 结合前端传来的 `pageContext`（当前打开页面的标题、路径与正文），用 `deepseek-flash`（1M 上下文）精准伴读答疑。
 """
@@ -18,9 +18,10 @@ class SiteNavigator:
         self._load_routes()
 
     def _load_routes(self) -> None:
-        """从 navigation.ts 动态解析全站 310+ 课程路由，并补充核心功能页路由"""
+        """从 navigation.ts 动态解析全站 467 课程路由，并补充核心功能页路由"""
         core_routes = [
             {"category": "核心功能", "subject": "星际编程闯关", "name": "编程挑战与题库闯关", "href": "/challenges", "keywords": "挑战 刷题 题库 闯关 排行榜 练习 编程题"},
+            {"category": "核心功能", "subject": "我的书架", "name": "我的书架（私有 PDF 实体书伴读）", "href": "/study/library", "keywords": "书架 pdf 图书 阅读器 上传 批注 书签 文献 我的书架"},
             {"category": "核心功能", "subject": "在线代码沙箱", "name": "多语言在线代码编辑器", "href": "/code/editor", "keywords": "代码 编辑器 运行 编译 在线编程 沙箱 IDE"},
             {"category": "核心功能", "subject": "随堂笔记中心", "name": "学习笔记广场与我的笔记", "href": "/notes", "keywords": "笔记 markdown 记录 总结 收藏 公开笔记"},
             {"category": "核心功能", "subject": "3D算法可视化", "name": "3D 交互式算法与数据结构可视化实验室", "href": "/study/computer/ds/basic", "keywords": "3d算法 可视化 红黑树 排序 图论 链表 二叉树 动画"},

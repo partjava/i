@@ -50,12 +50,13 @@ interface TheoryQuizPanelProps {
   onThinkingChange: (val: string) => void;
   onSubmitThinking: () => void;
   aiLoading: boolean;
+  className?: string;
 }
 
 export function TheoryQuizPanel({
   activeTab, onTabChange, detail, isAuthenticated,
   selectedQuizAnswers, showQuizExplains, onSelectQuiz, onToggleExplain,
-  thinkingAnswer, onThinkingChange, onSubmitThinking, aiLoading
+  thinkingAnswer, onThinkingChange, onSubmitThinking, aiLoading, className = ''
 }: TheoryQuizPanelProps) {
   if (!detail) return null;
 
@@ -66,7 +67,7 @@ export function TheoryQuizPanel({
   );
 
   return (
-    <div className="w-[30%] border-r border-slate-900 bg-slate-950/70 backdrop-blur-md flex flex-col overflow-hidden">
+    <div className={`w-full lg:w-[30%] flex-1 lg:flex-none min-h-0 lg:border-r border-slate-900 bg-slate-950/70 backdrop-blur-md flex flex-col overflow-hidden ${className}`}>
       {/* 游客提示 */}
       {!isAuthenticated && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center gap-2 text-amber-400 text-[10px] tracking-wide shrink-0">

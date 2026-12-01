@@ -74,6 +74,20 @@ export default function HomeIntroSplashHost() {
     return () => window.removeEventListener(REPLAY_INTRO_EVENT, onReplay);
   }, []);
 
+  // 同步开场动画激活态给底部栏与 AI 悬浮球，避免首屏动画期间透底或遮挡
+  useEffect(() => {
+    const active = Boolean(activeMode);
+    if (active) {
+      document.documentElement.setAttribute('data-hewei-intro-active', '1');
+    } else {
+      document.documentElement.removeAttribute('data-hewei-intro-active');
+    }
+    window.dispatchEvent(new CustomEvent('hewei-intro-visibility', { detail: active }));
+    return () => {
+      document.documentElement.removeAttribute('data-hewei-intro-active');
+    };
+  }, [activeMode]);
+
   const handleFinish = useCallback(() => {
     setActiveMode(null);
   }, []);

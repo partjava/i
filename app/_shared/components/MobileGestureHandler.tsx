@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSidebar } from './Sidebar';
-import { useRouter } from 'next/navigation';
 
 interface TouchPoint {
   x: number;
@@ -14,170 +13,124 @@ interface MobileGestureHandlerProps {
   children: React.ReactNode;
 }
 
+function isInteractiveOrScrollableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'canvas, .monaco-editor, .overflow-x-auto, pre, code, input, textarea, select, [contenteditable="true"], [data-no-gesture], [data-physical-book-shell]'
+    )
+  );
+}
+
 export default function MobileGestureHandler({ children }: MobileGestureHandlerProps) {
   const { isOpen, setIsOpen } = useSidebar();
-  const router = useRouter();
-  const [touchStart, setTouchStart] = useState<TouchPoint | null>(null);
-  const [touchEnd, setTouchEnd] = useState<TouchPoint | null>(null);
-  const [lastTap, setLastTap] = useState<number>(0);
+  const touchStartRef = useRef<TouchPoint | null>(null);
+  const touchEndRef = useRef<TouchPoint | null>(null);
+  const isOpenRef = useRef(isOpen);
   const [showHint, setShowHint] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  isOpenRef.current = isOpen;
 
   useEffect(() => {
     setShowHint(!localStorage.getItem('gesture-hint-shown'));
   }, []);
 
-  // 手势配置
-  const minSwipeDistance = 50;
-  const maxVerticalOffset = 100;
-  const maxSwipeTime = 300;
-  const doubleTapDelay = 300;
-
-  const handleTouchStart = (e: TouchEvent) => {
-    const touch = e.touches[0];
-    const now = Date.now();
-    
-    setTouchStart({
-      x: touch.clientX,
-      y: touch.clientY,
-      timestamp: now
-    });
-    setTouchEnd(null);
-
-    // 检测双击
-    if (now - lastTap < doubleTapDelay) {
-      handleDoubleTap(touch.clientX, touch.clientY);
-      setLastTap(0);
-    } else {
-      setLastTap(now);
-    }
-  };
-
-  const handleTouchMove = (e: TouchEvent) => {
-    if (!touchStart) return;
-    
-    const touch = e.touches[0];
-    setTouchEnd({
-      x: touch.clientX,
-      y: touch.clientY,
-      timestamp: Date.now()
-    });
-
-    // 如果正在滑动侧边栏，阻止默认滚动
-    const deltaX = touch.clientX - touchStart.x;
-    if (Math.abs(deltaX) > 10 && touchStart.x < 50) {
-      e.preventDefault();
-    }
-  };
-
-  const handleTouchEnd = () => {
-    if (!touchStart || !touchEnd) return;
-
-    const deltaX = touchEnd.x - touchStart.x;
-    const deltaY = touchEnd.y - touchStart.y;
-    const absDeltaX = Math.abs(deltaX);
-    const absDeltaY = Math.abs(deltaY);
-    const deltaTime = touchEnd.timestamp - touchStart.timestamp;
-
-    // 检查是否是有效的水平滑动
-    const isValidHorizontalSwipe = 
-      absDeltaX > minSwipeDistance && 
-      absDeltaY < maxVerticalOffset && 
-      deltaTime < maxSwipeTime;
-
-    // 检查是否是有效的垂直滑动
-    const isValidVerticalSwipe = 
-      absDeltaY > minSwipeDistance && 
-      absDeltaX < maxVerticalOffset && 
-      deltaTime < maxSwipeTime;
-
-    if (isValidHorizontalSwipe) {
-      // 从左边缘向右滑动 - 打开侧边栏
-      if (deltaX > 0 && touchStart.x < 50 && !isOpen) {
-        setIsOpen(true);
-        vibrate(15);
-      }
-      // 向左滑动 - 关闭侧边栏或返回
-      else if (deltaX < 0) {
-        if (isOpen) {
-          setIsOpen(false);
-          vibrate(10);
-        } else if (absDeltaX > 100) {
-          // 大幅度左滑 - 返回上一页
-          router.back();
-          vibrate(10);
-        }
-      }
-      // 向右滑动 - 返回上一页
-      else if (deltaX > 0 && touchStart.x > 50 && absDeltaX > 100) {
-        router.back();
-        vibrate(10);
-      }
-    }
-
-    // 垂直滑动 - 刷新页面
-    if (isValidVerticalSwipe && deltaY > 0 && touchStart.y < 100) {
-      // 下拉刷新（可选功能）
-      // window.location.reload();
-    }
-
-    setTouchStart(null);
-    setTouchEnd(null);
-  };
-
-  const handleDoubleTap = (x: number, y: number) => {
-    // 双击顶部 - 滚动到顶部
-    if (y < 100) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      vibrate(10);
-    }
-  };
-
-  const vibrate = (duration: number) => {
-    if (navigator.vibrate) {
-      navigator.vibrate(duration);
-    }
-  };
-
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container || typeof window === 'undefined' || window.innerWidth >= 1024) return;
 
-    // 只在移动端添加触摸事件
-    if (window.innerWidth < 1024) {
-      container.addEventListener('touchstart', handleTouchStart, { passive: false });
-      container.addEventListener('touchmove', handleTouchMove, { passive: false });
-      container.addEventListener('touchend', handleTouchEnd, { passive: true });
-    }
+    const minSwipeDistance = 65;
+    const maxVerticalOffset = 45;
+    const maxSwipeTime = 350;
 
-    return () => {
-      if (container) {
-        container.removeEventListener('touchstart', handleTouchStart);
-        container.removeEventListener('touchmove', handleTouchMove);
-        container.removeEventListener('touchend', handleTouchEnd);
+    const vibrate = (duration: number) => {
+      if (navigator.vibrate) navigator.vibrate(duration);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || isInteractiveOrScrollableTarget(e.target)) {
+        touchStartRef.current = null;
+        touchEndRef.current = null;
+        return;
+      }
+      const touch = e.touches[0];
+      touchStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        timestamp: Date.now(),
+      };
+      touchEndRef.current = null;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const start = touchStartRef.current;
+      if (!start || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      touchEndRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        timestamp: Date.now(),
+      };
+    };
+
+    const handleTouchEnd = () => {
+      const start = touchStartRef.current;
+      const end = touchEndRef.current;
+      touchStartRef.current = null;
+      touchEndRef.current = null;
+      if (!start || !end) return;
+
+      const deltaX = end.x - start.x;
+      const deltaY = end.y - start.y;
+      const deltaTime = end.timestamp - start.timestamp;
+
+      const isValidHorizontalSwipe =
+        Math.abs(deltaX) > minSwipeDistance &&
+        Math.abs(deltaY) < maxVerticalOffset &&
+        deltaTime < maxSwipeTime;
+
+      if (!isValidHorizontalSwipe) return;
+
+      // 仅响应左边缘右滑打开侧边栏，或侧边栏打开时左滑关闭，不抢占 3D/代码/书籍区域手势
+      if (deltaX > 0 && start.x < 30 && !isOpenRef.current) {
+        setIsOpen(true);
+        vibrate(15);
+      } else if (deltaX < 0 && isOpenRef.current) {
+        setIsOpen(false);
+        vibrate(10);
       }
     };
-  }, [touchStart, touchEnd, isOpen, lastTap]);
+
+    container.addEventListener('touchstart', handleTouchStart, { passive: true });
+    container.addEventListener('touchmove', handleTouchMove, { passive: true });
+    container.addEventListener('touchend', handleTouchEnd, { passive: true });
+
+    return () => {
+      container.removeEventListener('touchstart', handleTouchStart);
+      container.removeEventListener('touchmove', handleTouchMove);
+      container.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [setIsOpen]);
 
   return (
     <div ref={containerRef} className="h-full w-full">
       {children}
-      
-      {/* 手势提示（首次访问时显示） */}
+
       {showHint && (
-        <div className="fixed bottom-20 left-0 right-0 mx-4 p-4 bg-blue-600 text-white rounded-lg shadow-lg z-40 lg:hidden animate-bounce">
-          <div className="text-sm font-medium mb-2">💡 手势提示</div>
-          <div className="text-xs space-y-1">
-            <div>• 从左边缘右滑：打开菜单</div>
-            <div>• 右滑：返回上一页</div>
-            <div>• 双击顶部：回到顶部</div>
+        <div className="fixed bottom-24 left-0 right-0 mx-4 p-4 bg-surface-raised border border-line-strong text-content-primary rounded-xl shadow-xl z-40 lg:hidden">
+          <div className="text-sm font-semibold mb-1.5">💡 手势提示</div>
+          <div className="text-xs text-content-secondary space-y-1">
+            <div>• 从屏幕最左边缘向右轻滑：打开导航菜单</div>
+            <div>• 向左轻滑：收起导航菜单</div>
           </div>
           <button
+            type="button"
             onClick={() => {
               localStorage.setItem('gesture-hint-shown', 'true');
               setShowHint(false);
             }}
-            className="mt-2 text-xs underline"
+            className="mt-2.5 text-xs font-medium text-brand-primary underline"
           >
             知道了
           </button>
@@ -185,4 +138,4 @@ export default function MobileGestureHandler({ children }: MobileGestureHandlerP
       )}
     </div>
   );
-} 
+}

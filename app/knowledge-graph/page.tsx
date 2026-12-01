@@ -630,11 +630,11 @@ export default function GlobalKnowledgeGraphPage() {
     masteryMap[selectedNode?.id] || 'locked';
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-surface-page text-content-primary relative overflow-hidden py-4 sm:py-5 transition-colors flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-hidden py-4 sm:py-5 transition-colors flex flex-col">
       <div className="flex-1 w-full relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6">
         {/* 顶部 Hero 标题与统计总览 */}
         <div className="text-center pt-1 pb-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-surface-raised border border-line-subtle text-brand-primary text-xs font-mono font-semibold mb-3 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle text-brand-primary text-xs font-mono font-semibold mb-3 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-[#D4AD72]" />
             <span>FULL-STACK KNOWLEDGE GALAXY · INTERACTIVE GRAPH</span>
           </div>
@@ -652,21 +652,21 @@ export default function GlobalKnowledgeGraphPage() {
 
           {/* 顶部统计小卡片 */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 mt-4 text-xs">
-            <div className="px-3.5 py-1.5 rounded-xl bg-surface-raised border border-line-subtle shadow-sm flex items-center gap-2">
+            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
               <Layers className="w-4 h-4 text-brand-primary" />
               <span className="text-content-secondary">收录学科/章节:</span>
               <strong className="font-mono text-content-primary">
                 {stats.totalSubjects} 门 / {stats.totalChapters} 节
               </strong>
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-surface-raised border border-line-subtle shadow-sm flex items-center gap-2">
+            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               <span className="text-content-secondary">已点亮掌握:</span>
               <strong className="font-mono text-emerald-500">
                 {stats.masteredCount} 节点
               </strong>
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-surface-raised border border-line-subtle shadow-sm flex items-center gap-2">
+            <div className="px-3.5 py-1.5 rounded-xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex items-center gap-2">
               <Flame className="w-4 h-4 text-[#D4AD72]" />
               <span className="text-content-secondary">正在攻克:</span>
               <strong className="font-mono text-[#D4AD72]">
@@ -677,7 +677,7 @@ export default function GlobalKnowledgeGraphPage() {
         </div>
 
         {/* 视图模式切换 + 领域筛选 + 节点快速检索条（桌面单行紧凑布局） */}
-        <div className="p-2 sm:p-2.5 rounded-2xl bg-surface-raised border border-line-subtle shadow-sm flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+        <div className="p-2 sm:p-2.5 rounded-2xl bg-white/80 dark:bg-[#151921]/80 backdrop-blur-md border border-line-subtle shadow-sm flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
           {/* 3种图谱模式切换 */}
           <div className="inline-flex p-0.5 rounded-xl bg-surface-muted border border-line-subtle shrink-0">
             <button

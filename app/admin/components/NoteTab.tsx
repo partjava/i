@@ -53,7 +53,7 @@ export default function NoteTab({ notes, users, onDeleteNote, onToggleNotePublic
     <Card
       title={<span className="text-slate-200 font-bold">📝 全站随堂笔记内容与分享合规性审核</span>}
       extra={
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Input
             prefix={<SearchOutlined />}
             placeholder="搜索标题/内容/作者/ID..."
@@ -61,7 +61,7 @@ export default function NoteTab({ notes, users, onDeleteNote, onToggleNotePublic
             onChange={e => setSearch(e.target.value)}
             allowClear
             size="small"
-            className="w-56"
+            className="w-36 sm:w-56"
           />
           {onRefresh && (
             <button onClick={onRefresh} className="text-xs text-brand-primary bg-brand-soft hover:bg-surface-muted border border-line-subtle px-3 py-1 rounded-lg transition-colors">
@@ -76,6 +76,7 @@ export default function NoteTab({ notes, users, onDeleteNote, onToggleNotePublic
       <Table
         dataSource={filteredNotes}
         rowKey="id"
+        scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 8 }}
         columns={[
           { title: '笔记ID', dataIndex: 'id', key: 'id', width: 60, render: (val: number) => <span className="font-mono text-brand-primary">#{val}</span> },
