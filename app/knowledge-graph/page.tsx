@@ -23,6 +23,11 @@ import {
 import { emitPetCompanionEvent } from '../_shared/lib/pet-companion-bus';
 import { navigationItems } from '../_shared/data/navigation';
 import {
+  getLinkedAtlasMilestoneForGraphNode,
+  getMilestoneSpec,
+} from '../_shared/data/atlas';
+import { AtlasCardLabTile } from '../_shared/components/atlas/AtlasLiveLab';
+import {
   Network,
   Compass,
   Sparkles,
@@ -72,6 +77,17 @@ export default function GlobalKnowledgeGraphPage() {
   const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>(
     DEFAULT_MASTERY_SEED
   );
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      setIsDark(document.body.classList.contains('dark'));
+    };
+    syncTheme();
+    const obs = new MutationObserver(syncTheme);
+    obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
 
   // Load persisted mastery progress (local + remote sync) & optional mode/domain/subject URL filters
   useEffect(() => {
@@ -651,7 +667,7 @@ export default function GlobalKnowledgeGraphPage() {
     masteryMap[selectedNode?.id] || 'locked';
 
   return (
-    <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-hidden py-4 sm:py-5 transition-colors flex flex-col">
+    <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-x-clip py-4 sm:py-5 transition-colors flex flex-col">
       <div className="flex-1 w-full relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
         {/* 顶部横向玻璃顶栏：品牌标题与星系核心统计 */}
         <header className="rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -749,7 +765,7 @@ export default function GlobalKnowledgeGraphPage() {
               className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/40 hover:bg-[#D4AD72]/25 transition inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>演进图鉴 96</span>
+              <span>IT 发展 120</span>
             </Link>
           </div>
 
@@ -864,26 +880,21 @@ export default function GlobalKnowledgeGraphPage() {
                 onSelectNodeId={setSelectedNodeId}
                 onSetMastery={handleSetMastery}
                 classicListView={
-                  <div className="space-y-5">
+                  <div className="space-y-4">
                     {CURATED_ROADMAPS.map((track) => (
                       <div
                         key={track.id}
-                        className="rounded-2xl p-5 border shadow-xl text-white"
-                        style={{
-                          background:
-                            'linear-gradient(165deg, #0b1120 0%, #111c33 100%)',
-                          borderColor: 'rgba(99, 102, 241, 0.28)',
-                        }}
+                        className="rounded-2xl p-4 sm:p-5 border border-line-subtle dark:border-indigo-500/30 shadow-sm dark:shadow-xl bg-white/90 dark:bg-[#0e172e]/95 backdrop-blur-md text-content-primary"
                       >
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-white/10">
-                          <span className="text-2xl w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center">
+                        <div className="flex items-center gap-3 mb-3.5 pb-3 border-b border-black/10 dark:border-white/10">
+                          <span className="text-2xl w-10 h-10 rounded-xl bg-brand-soft dark:bg-white/10 flex items-center justify-center shrink-0">
                             {track.icon}
                           </span>
                           <div>
-                            <h2 className="text-base sm:text-lg font-bold text-white">
+                            <h2 className="text-base sm:text-lg font-bold text-content-primary">
                               {track.title}
                             </h2>
-                            <p className="text-xs text-slate-400 mt-0.5">
+                            <p className="text-xs text-content-secondary mt-0.5">
                               {track.subtitle}
                             </p>
                           </div>
@@ -898,22 +909,22 @@ export default function GlobalKnowledgeGraphPage() {
                                 onClick={() => setSelectedNodeId(st.nodeId)}
                                 className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                                   selectedNode?.id === st.nodeId
-                                    ? 'bg-indigo-600/25 border-sky-400 shadow-lg'
-                                    : 'bg-white/[0.04] border-white/10 hover:border-indigo-400/40'
+                                    ? 'bg-brand-soft/80 dark:bg-indigo-600/25 border-brand-primary dark:border-sky-400 shadow-md ring-1 ring-brand-primary/20'
+                                    : 'bg-surface-muted/75 dark:bg-white/[0.04] border-line-subtle dark:border-white/10 hover:border-[#D4AD72]/60 dark:hover:border-indigo-400/40'
                                 }`}
                               >
                                 <div>
                                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-brand-primary/10 dark:bg-indigo-500/20 text-brand-primary dark:text-indigo-200 border border-brand-primary/20 dark:border-indigo-400/30">
                                       {st.tag}
                                     </span>
                                     <span
                                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                         status === 'mastered'
-                                          ? 'bg-emerald-500/20 text-emerald-300'
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                           : status === 'learning'
-                                          ? 'bg-amber-500/20 text-amber-300'
-                                          : 'bg-slate-800 text-slate-400'
+                                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                          : 'bg-surface-muted text-content-muted dark:bg-slate-800 dark:text-slate-400'
                                       }`}
                                     >
                                       {status === 'mastered'
@@ -923,19 +934,19 @@ export default function GlobalKnowledgeGraphPage() {
                                         : '待解锁'}
                                     </span>
                                   </div>
-                                  <h3 className="text-sm font-bold text-white mb-1">
+                                  <h3 className="text-sm font-bold text-content-primary mb-1">
                                     {st.name}
                                   </h3>
-                                  <p className="text-xs text-slate-300/90 leading-relaxed">
+                                  <p className="text-xs text-content-secondary leading-relaxed">
                                     {st.desc}
                                   </p>
                                 </div>
 
-                                <div className="mt-3 pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                                <div className="mt-3 pt-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-[11px]">
                                   <Link
                                     href={st.href}
                                     onClick={(e) => e.stopPropagation()}
-                                    className="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1"
+                                    className="text-brand-primary dark:text-sky-400 hover:underline font-semibold flex items-center gap-1"
                                   >
                                     <span>进入章节学习</span>
                                     <ArrowRight className="w-3 h-3" />
@@ -949,7 +960,7 @@ export default function GlobalKnowledgeGraphPage() {
                                         status === 'mastered' ? 'learning' : 'mastered'
                                       );
                                     }}
-                                    className="text-emerald-300 hover:underline"
+                                    className="text-emerald-700 dark:text-emerald-300 font-medium hover:underline"
                                   >
                                     {status === 'mastered' ? '设为学习中' : '标记已掌握'}
                                   </button>
@@ -1161,47 +1172,38 @@ export default function GlobalKnowledgeGraphPage() {
             )}
           </div>
 
-          {/* 右侧：节点深度透视与行动舱 (Node Inspector Studio) */}
-          <div className="lg:col-span-4 space-y-4">
-            <div
-              className="rounded-3xl p-5 sm:p-6 border shadow-2xl text-slate-100 space-y-4.5 transition-all"
-              style={{
-                background:
-                  'linear-gradient(165deg, #0e172e 0%, #091022 60%, #050914 100%)',
-                borderColor: 'rgba(99, 102, 241, 0.35)',
-                boxShadow:
-                  '0 20px 45px rgba(2, 6, 23, 0.6), inset 0 0 40px rgba(99, 102, 241, 0.05)',
-              }}
-            >
+          {/* 右侧：节点深度透视与行动舱 (Node Inspector Studio — 桌面端独立吸顶锁定 + 深浅双态自适应) */}
+          <div className="lg:col-span-4 lg:sticky lg:top-[84px] lg:self-start lg:max-h-[calc(100vh-100px)] lg:overflow-y-auto lg:overscroll-contain space-y-4">
+            <div className="rounded-3xl p-5 sm:p-6 border border-line-subtle dark:border-indigo-500/35 shadow-lg dark:shadow-2xl bg-white/90 dark:bg-[#0b1224]/95 backdrop-blur-md text-content-primary space-y-4 transition-all">
               {/* 顶部节点头信息 */}
-              <div className="flex items-start justify-between gap-2 pb-3.5 border-b border-white/10">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-black/10 dark:border-white/10">
                 <div>
-                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                     <span
-                      className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-sm"
+                      className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-xs"
                       style={{
-                        backgroundColor: `${DOMAIN_META[selectedNode?.domain]?.color || '#6366f1'}22`,
-                        color: DOMAIN_META[selectedNode?.domain]?.color || '#818cf8',
+                        backgroundColor: `${DOMAIN_META[selectedNode?.domain]?.color || '#6366f1'}1f`,
+                        color: DOMAIN_META[selectedNode?.domain]?.color || '#6366f1',
                         borderColor: `${DOMAIN_META[selectedNode?.domain]?.color || '#6366f1'}44`,
                       }}
                     >
                       {selectedNode?.domain}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
                       难度: {selectedNode?.difficulty}
                     </span>
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  <h2 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
                     {selectedNode?.name}
                   </h2>
                 </div>
               </div>
 
               {/* 掌握状态三档切换器 */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/75 border border-white/10 shadow-inner">
-                <div className="text-[11px] text-slate-400 mb-2 font-medium flex items-center justify-between">
+              <div className="p-3 rounded-2xl bg-surface-muted/80 dark:bg-slate-950/75 border border-line-subtle dark:border-white/10">
+                <div className="text-[11px] text-content-secondary mb-2 font-medium flex items-center justify-between">
                   <span>当前掌握状态 (本地自动保存)：</span>
-                  <span className="text-[10px] text-slate-500 font-mono">
+                  <span className="text-[10px] text-content-muted font-mono">
                     {currentMastery === 'mastered'
                       ? '已点亮星系'
                       : currentMastery === 'learning'
@@ -1217,21 +1219,21 @@ export default function GlobalKnowledgeGraphPage() {
                         label: '待学习',
                         Icon: Lock,
                         activeCls:
-                          'bg-slate-700/80 text-white border-slate-400 shadow-md',
+                          'bg-brand-primary text-content-inverse border-transparent shadow-sm dark:bg-slate-700/80 dark:border-slate-400',
                       },
                       {
                         id: 'learning',
                         label: '攻克中',
                         Icon: Flame,
                         activeCls:
-                          'bg-amber-500/20 text-[#D4AD72] border-[#D4AD72] shadow-sm',
+                          'bg-amber-500/20 text-amber-800 dark:text-[#D4AD72] border-[#D4AD72] shadow-xs',
                       },
                       {
                         id: 'mastered',
                         label: '已掌握',
                         Icon: CheckCircle2,
                         activeCls:
-                          'bg-emerald-500/20 text-emerald-300 border-emerald-400 shadow-sm',
+                          'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500 shadow-xs',
                       },
                     ] as const
                   ).map((item) => {
@@ -1246,7 +1248,7 @@ export default function GlobalKnowledgeGraphPage() {
                         className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1 ${
                           currentMastery === item.id
                             ? item.activeCls
-                            : 'bg-slate-900/60 text-slate-400 border-white/5 hover:text-slate-200 hover:bg-slate-900'
+                            : 'bg-white/75 dark:bg-slate-900/60 text-content-secondary dark:text-slate-400 border-line-subtle dark:border-white/10 hover:text-content-primary'
                         }`}
                       >
                         <StatusIcon className="w-3.5 h-3.5 shrink-0" />
@@ -1258,31 +1260,70 @@ export default function GlobalKnowledgeGraphPage() {
               </div>
 
               {/* 节点核心概述 */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/65 border border-indigo-500/25 relative overflow-hidden">
+              <div className="p-3.5 rounded-2xl bg-[#FAF7F0]/90 dark:bg-slate-950/65 border border-[#D4AD72]/40 dark:border-indigo-500/25 relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-1 h-full bg-[#D4AD72]" />
-                <div className="text-xs font-bold text-[#D4AD72] mb-1.5 flex items-center gap-1.5">
+                <div className="text-xs font-bold text-[#9A7234] dark:text-[#D4AD72] mb-1.5 flex items-center gap-1.5">
                   <Compass className="w-3.5 h-3.5" />
                   <span>知识模块定位与概述</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed pl-1">
+                <p className="text-xs text-content-secondary leading-relaxed pl-1">
                   {selectedNode?.summary}
                 </p>
               </div>
 
+              {/* 内嵌 IT 演进动态算法微缩预览窗 */}
+              {(() => {
+                const linkedAtlas = getLinkedAtlasMilestoneForGraphNode(
+                  selectedNode?.id,
+                  selectedNode?.name
+                );
+                if (!linkedAtlas) return null;
+                const linkedSpec = getMilestoneSpec(linkedAtlas);
+                return (
+                  <Link
+                    href={`/study/atlas?domain=${linkedAtlas.domain}&item=${linkedAtlas.id}`}
+                    className="group block rounded-2xl p-3 bg-surface-muted/70 dark:bg-slate-950/65 border border-line-subtle hover:border-[#D4AD72]/60 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-[#D4AD72]/20 text-[#9A7234] dark:text-[#E8CA96] text-[10px] font-mono font-bold shrink-0">
+                          {linkedSpec.tag}
+                        </span>
+                        <span className="text-xs font-bold text-content-primary truncate">
+                          {linkedAtlas.shortName}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-brand-primary dark:text-[#D4AD72] group-hover:underline shrink-0">
+                        单步算法拆解 →
+                      </span>
+                    </div>
+                    <div className="h-[64px] w-full rounded-xl bg-white dark:bg-[#0D1424] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden p-1">
+                      <AtlasCardLabTile
+                        sim={linkedSpec.sim}
+                        accent={DOMAIN_META[selectedNode?.domain]?.color || '#D4AD72'}
+                        phaseOffset={0.3}
+                        isDark={isDark}
+                        className="w-full h-full"
+                      />
+                    </div>
+                  </Link>
+                );
+              })()}
+
               {/* 核心知识点列表 */}
               {selectedNode?.keyPoints && selectedNode.keyPoints.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-content-primary flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-[#D4AD72]" />
                     <span>核心章节与关键考点</span>
                   </div>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                     {selectedNode.keyPoints.map((pt, idx) => (
                       <div
                         key={idx}
-                        className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-slate-200 flex items-center gap-2.5 hover:bg-white/[0.08] transition-colors"
+                        className="px-3 py-2 rounded-xl bg-surface-muted/70 dark:bg-white/[0.04] border border-line-subtle dark:border-white/10 text-xs text-content-primary flex items-center gap-2.5 hover:bg-brand-soft/60 dark:hover:bg-white/[0.08] transition-colors"
                       >
-                        <span className="w-5 h-5 rounded-lg bg-indigo-500/25 text-indigo-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border border-indigo-400/20">
+                        <span className="w-5 h-5 rounded-lg bg-brand-primary/10 dark:bg-indigo-500/25 text-brand-primary dark:text-indigo-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 border border-brand-primary/20 dark:border-indigo-400/20">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <span className="truncate">{pt}</span>
@@ -1301,15 +1342,15 @@ export default function GlobalKnowledgeGraphPage() {
                       selectedNode?.prerequisites?.[0] || ''
                     )
                   }
-                  className="p-3 rounded-2xl bg-slate-950/65 border border-white/10 text-left hover:border-indigo-400/40 hover:bg-slate-900/80 transition-all group"
+                  className="p-3 rounded-2xl bg-surface-muted/75 dark:bg-slate-950/65 border border-line-subtle dark:border-white/10 text-left hover:border-brand-primary/45 dark:hover:border-indigo-400/40 transition-all group"
                 >
-                  <div className="text-[10px] text-slate-400 mb-1 flex items-center justify-between">
+                  <div className="text-[10px] text-content-muted mb-1 flex items-center justify-between">
                     <span className="inline-flex items-center gap-1"><ArrowLeft className="w-3 h-3" />前置依赖基础</span>
-                    <span className="text-[9px] text-indigo-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[9px] text-brand-primary dark:text-indigo-300 opacity-0 group-hover:opacity-100 transition-opacity">
                       跳转
                     </span>
                   </div>
-                  <div className="font-semibold text-slate-200 truncate group-hover:text-sky-300 transition-colors">
+                  <div className="font-semibold text-content-primary truncate group-hover:text-brand-primary dark:group-hover:text-sky-300 transition-colors">
                     {selectedNode?.prerequisites?.[0] || '零基础可直接入门'}
                   </div>
                 </button>
@@ -1319,25 +1360,25 @@ export default function GlobalKnowledgeGraphPage() {
                   onClick={() =>
                     handleSelectNodeByName(selectedNode?.nextSteps?.[0] || '')
                   }
-                  className="p-3 rounded-2xl bg-slate-950/65 border border-white/10 text-left hover:border-indigo-400/40 hover:bg-slate-900/80 transition-all group"
+                  className="p-3 rounded-2xl bg-surface-muted/75 dark:bg-slate-950/65 border border-line-subtle dark:border-white/10 text-left hover:border-brand-primary/45 dark:hover:border-indigo-400/40 transition-all group"
                 >
-                  <div className="text-[10px] text-slate-400 mb-1 flex items-center justify-between">
+                  <div className="text-[10px] text-content-muted mb-1 flex items-center justify-between">
                     <span className="inline-flex items-center gap-1">后续进阶方向<ArrowRight className="w-3 h-3" /></span>
-                    <span className="text-[9px] text-indigo-300 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[9px] text-brand-primary dark:text-indigo-300 opacity-0 group-hover:opacity-100 transition-opacity">
                       跳转
                     </span>
                   </div>
-                  <div className="font-semibold text-sky-300 truncate group-hover:text-sky-200 transition-colors">
+                  <div className="font-semibold text-brand-primary dark:text-sky-300 truncate group-hover:opacity-90 transition-colors">
                     {selectedNode?.nextSteps?.[0] || '综合项目实战'}
                   </div>
                 </button>
               </div>
 
-              {/* 三大一键直达行动按钮（消除矢量图标 + Emoji 双重堆砌） */}
+              {/* 三大一键直达行动按钮 */}
               <div className="pt-2 space-y-2.5">
                 <Link
                   href={selectedNode?.href || '/study'}
-                  className="w-full py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm text-[#0E1116] bg-[#D4AD72] hover:bg-[#e0bd86] active:scale-[0.99] transition-all shadow-lg flex items-center justify-center gap-2"
+                  className="w-full py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm text-[#0E1116] bg-[#D4AD72] hover:bg-[#e0bd86] active:scale-[0.99] transition-all shadow-md flex items-center justify-center gap-2"
                 >
                   <BookOpen className="w-4 h-4" />
                   <span>进入《{selectedNode?.name}》课程学习</span>
@@ -1346,7 +1387,7 @@ export default function GlobalKnowledgeGraphPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     href="/code/editor"
-                    className="py-2.5 px-3 rounded-xl font-bold text-xs text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                    className="py-2.5 px-3 rounded-xl font-bold text-xs text-emerald-700 dark:text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
                   >
                     <Code2 className="w-3.5 h-3.5" />
                     <span>代码工坊演练</span>
@@ -1355,7 +1396,7 @@ export default function GlobalKnowledgeGraphPage() {
                   <button
                     type="button"
                     onClick={() => selectedNode && handleAskHeju(selectedNode)}
-                    className="py-2.5 px-3 rounded-xl font-bold text-xs text-[#D4AD72] bg-[#D4AD72]/15 hover:bg-[#D4AD72]/25 border border-[#D4AD72]/35 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                    className="py-2.5 px-3 rounded-xl font-bold text-xs text-[#9A7234] dark:text-[#D4AD72] bg-[#D4AD72]/15 hover:bg-[#D4AD72]/25 border border-[#D4AD72]/35 transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>召唤禾硙讲解</span>

@@ -6,10 +6,10 @@ import CategoryDisplay from '../_shared/components/CategoryDisplay';
 import SiteFooter from '../_shared/components/SiteFooter';
 
 const ATLAS_SHORTCUTS = [
-  { id: 'ai', label: 'AI 演进 36 篇', span: '1943–2026', icon: '🧠', accent: 'text-violet-600 dark:text-violet-300' },
-  { id: 'systems', label: '计算机系统 24', span: '1936–2024', icon: '💻', accent: 'text-sky-600 dark:text-sky-300' },
-  { id: 'distributed', label: '分布式架构 18', span: '1978–2024', icon: '🏗️', accent: 'text-emerald-600 dark:text-emerald-300' },
-  { id: 'security', label: '密码与安全 18', span: '1949–2026', icon: '🛡️', accent: 'text-amber-600 dark:text-[#E8CA96]' },
+  { id: 'ai', label: 'AI 演进 42 篇', span: '1943–2026', icon: '🧠', accent: 'text-violet-600 dark:text-violet-300' },
+  { id: 'systems', label: '计算机系统 30', span: '1936–2026', icon: '💻', accent: 'text-sky-600 dark:text-sky-300' },
+  { id: 'distributed', label: '分布式架构 24', span: '1978–2026', icon: '🏗️', accent: 'text-emerald-600 dark:text-emerald-300' },
+  { id: 'security', label: '密码与安全 24', span: '1949–2026', icon: '🛡️', accent: 'text-amber-600 dark:text-[#E8CA96]' },
 ] as const;
 
 export default function StudyPage() {
@@ -52,7 +52,7 @@ export default function StudyPage() {
                   className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl font-semibold text-xs text-[#9A7234] dark:text-[#E8CA96] bg-[#D4AD72]/15 hover:bg-[#D4AD72]/25 border border-[#D4AD72]/40 shadow-sm transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>技术演进图鉴</span>
+                  <span>IT 发展演进</span>
                 </Link>
                 <Link
                   href="/study/manage"

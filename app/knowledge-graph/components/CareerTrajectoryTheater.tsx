@@ -315,11 +315,13 @@ export default function CareerTrajectoryTheater({
   return (
     <div className="space-y-4">
       {subView === 'cards' ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="rounded-2xl overflow-hidden border border-line-subtle shadow-sm backdrop-blur-md">
             {headerBar}
           </div>
-          {classicListView}
+          <div className="lg:max-h-[calc(100vh-236px)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1.5">
+            {classicListView}
+          </div>
         </div>
       ) : (
         <div className="rounded-3xl overflow-hidden border border-line-subtle shadow-xl bg-[#FAF7F0]/95 dark:bg-[#0B1120]/95 backdrop-blur-md">

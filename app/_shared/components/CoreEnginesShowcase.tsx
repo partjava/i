@@ -184,7 +184,7 @@ export default function CoreEnginesShowcase({
         }
       `}</style>
 
-      <div className="flex items-baseline justify-between mb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-baseline gap-3">
           <h2 className="text-base sm:text-lg font-display font-bold text-content-primary tracking-tight">
             {t.heading}
@@ -193,13 +193,29 @@ export default function CoreEnginesShowcase({
             {t.sub}
           </span>
         </div>
-        <Link
-          href="/study"
-          className="text-xs font-medium text-brand-primary hover:underline inline-flex items-center gap-1 transition-transform active:scale-[0.97]"
-        >
-          <span>{t.academyLink}</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/study/atlas"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/35 hover:bg-[#D4AD72]/25 transition-all active:scale-[0.97]"
+          >
+            <span>IT 发展演进 120</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </Link>
+          <Link
+            href="/knowledge-graph?mode=roadmap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/20 transition-all active:scale-[0.97]"
+          >
+            <span>AI 跃迁航图</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </Link>
+          <Link
+            href="/study"
+            className="text-xs font-medium text-brand-primary hover:underline inline-flex items-center gap-1 transition-transform active:scale-[0.97] ml-1"
+          >
+            <span>{t.academyLink}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 lg:gap-4" onMouseLeave={schedulePreviewClose}>
