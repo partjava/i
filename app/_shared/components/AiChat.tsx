@@ -127,18 +127,20 @@ function FloatingAiChat() {
   }, [ai.messages, open]);
 
   useEffect(() => {
-    const onMove = (e: any) => {
+    const onMove = (e: MouseEvent | TouchEvent) => {
       if (!draggingRef.current) {
         if (pendingDragRef.current) {
           let mx: number;
           let my: number;
-          if (e.touches) {
+          if ('touches' in e && e.touches.length > 0) {
             e.preventDefault();
             mx = e.touches[0].clientX;
             my = e.touches[0].clientY;
+          } else if ('clientX' in e) {
+            mx = e.clientX;
+            my = e.clientY;
           } else {
-            mx = (e as MouseEvent).clientX;
-            my = (e as MouseEvent).clientY;
+            return;
           }
           const dx = mx - dragStartPosRef.current.x;
           const dy = my - dragStartPosRef.current.y;
@@ -155,14 +157,16 @@ function FloatingAiChat() {
       }
       let mx: number;
       let my: number;
-      if (e.touches) {
+      if ('touches' in e && e.touches.length > 0) {
         e.preventDefault();
         const t = e.touches[0];
         mx = t.clientX;
         my = t.clientY;
+      } else if ('clientX' in e) {
+        mx = e.clientX;
+        my = e.clientY;
       } else {
-        mx = (e as MouseEvent).clientX;
-        my = (e as MouseEvent).clientY;
+        return;
       }
       const { mx: startMx, my: startMy, ox, oy } = dragStartRef.current;
       const mobile = window.innerWidth < 768;
@@ -179,13 +183,13 @@ function FloatingAiChat() {
       document.body.style.userSelect = '';
     };
 
-    window.addEventListener('mousemove', onMove as any);
-    window.addEventListener('touchmove', onMove as any, { passive: false });
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('touchmove', onMove, { passive: false });
     window.addEventListener('mouseup', onUp);
     window.addEventListener('touchend', onUp);
     return () => {
-      window.removeEventListener('mousemove', onMove as any);
-      window.removeEventListener('touchmove', onMove as any);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('touchmove', onMove);
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('touchend', onUp);
     };

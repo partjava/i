@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button, Select, Card, Input, Alert } from 'antd';
+import { Button, Select, Input, Alert } from 'antd';
 import { PlayCircleOutlined, ClearOutlined, CodeOutlined, SaveOutlined } from '@ant-design/icons';
 
 import { useStandaloneExecution } from './useStandaloneExecution';

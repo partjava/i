@@ -1,6 +1,6 @@
 'use client';
 import {
-  SiPycharm, SiIntellijidea, SiEclipseide, SiClion, SiGoland, SiPhpstorm, SiWebstorm, SiDevdotto, SiXcode, SiAndroidstudio, SiNotepadplusplus, SiVim, SiGit, SiGithub, SiGitee, SiNodedotjs, SiPython, SiMysql, SiPostgresql, SiMongodb, SiRedis, SiSqlite, SiDbeaver, SiDocker, SiLinux, SiUbuntu, SiCentos, SiFedora, SiShell, SiMobx, SiVmware, SiVirtualbox, SiAnaconda, SiJupyter, SiTensorflow, SiPytorch, SiKeras, SiScikitlearn, SiGooglecolab, SiLeetcode, SiCodeforces, SiFigma, SiTypeorm, SiNotion, SiMarkdown, SiMdbook, SiJsfiddle, SiWireshark, SiBurpsuite, SiMamp, SiKagi, SiOpenssl, SiArduino, SiRaspberrypi, SiLogitech, SiOpenai, SiComposer, SiXampp, SiPhp, SiGo, SiCmake, SiCplusplus, SiJavascript, SiReact, SiVuedotjs, SiWebpack, SiBabel, SiTypescript, SiGradle, SiSpring, SiFlutter, SiDart, SiAltiumdesigner, SiProteus, SiMultisim, SiStmicroelectronics, SiGooglechrome, SiFirefoxbrowser, SiDedge, SiOpera, SiSafari, SiSourceforge, SiIcloud, SiWebex, SiGitlab, SiFiles, SiCoder, SiRocket, SiLightburn, SiStarz, SiQuest
+  SiPycharm, SiIntellijidea, SiEclipseide, SiClion, SiGoland, SiPhpstorm, SiWebstorm, SiDevdotto, SiXcode, SiAndroidstudio, SiNotepadplusplus, SiVim, SiGit, SiGithub, SiGitee, SiNodedotjs, SiPython, SiMysql, SiPostgresql, SiMongodb, SiRedis, SiSqlite, SiDbeaver, SiDocker, SiLinux, SiUbuntu, SiCentos, SiFedora, SiShell, SiMobx, SiVmware, SiVirtualbox, SiAnaconda, SiJupyter, SiTensorflow, SiPytorch, SiKeras, SiScikitlearn, SiGooglecolab, SiLeetcode, SiCodeforces, SiFigma, SiTypeorm, SiNotion, SiMarkdown, SiMdbook, SiJsfiddle, SiWireshark, SiBurpsuite, SiMamp, SiKagi, SiOpenssl, SiArduino, SiRaspberrypi, SiLogitech, SiOpenai, SiPhp, SiGo, SiCmake, SiCplusplus, SiJavascript, SiReact, SiVuedotjs, SiWebpack, SiBabel, SiTypescript, SiGradle, SiSpring, SiFlutter, SiDart, SiAltiumdesigner, SiProteus, SiMultisim, SiStmicroelectronics, SiWebex, SiGitlab, SiRocket, SiLightburn, SiStarz
 } from 'react-icons/si';
 import {
   SiClaude, SiGooglegemini, SiPerplexity, SiHuggingface, SiMistralai, SiGithubcopilot,
@@ -18,7 +18,6 @@ import { VscVscode } from 'react-icons/vsc';
 import Link from 'next/link';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { Trophy, ArrowRight, Code2, ChevronDown, ChevronUp, Users, FileText, Clock, Box, BookOpen, Wrench, Gamepad2, Search, X, Sparkles, Palette, Eye, Film, Layers, Wand2, LayoutGrid, MousePointerClick, Activity, Clapperboard, Play, Video, GraduationCap, PenTool, ShieldCheck, Blocks, ListChecks, Zap, Minimize2, Scissors, Smile } from 'lucide-react';
-import { useAuth } from '@shared/hooks/useAuth';
 import SanctuaryHero, { SanctuaryFocusTarget } from './_shared/components/sanctuary/SanctuaryHero';
 import { ALGORITHM_REGISTRY } from './_shared/components/visualizer/registry';
 import { navigationItems } from './_shared/data/navigation';
@@ -567,7 +566,6 @@ const brandColors: { [key: string]: string } = {  'VS Code': '#007ACC',
 };
 
 export default function Home() {
-  const { data: session, status } = useAuth();
   const { collapsed } = useSidebar();
   const locale = useLocale();
   const t = UI_DICT[locale].home;
@@ -587,7 +585,6 @@ export default function Home() {
       window.removeEventListener('partjava-settings-change', syncDark);
     };
   }, []);
-  const [achievementProgress, setAchievementProgress] = useState<{ earned: number; total: number } | null>(null);
   const [platformStats, setPlatformStats] = useState<{
     users: number | null;
     notes: number | null;
@@ -667,10 +664,19 @@ export default function Home() {
 
   useEffect(() => {
     if (!resizing) return;
-    const onMove = (e: any) => {
-      const x = e.touches ? e.touches[0].clientX : (e as MouseEvent).clientX;
-      const y = e.touches ? e.touches[0].clientY : (e as MouseEvent).clientY;
-      if (e.touches) e.preventDefault();
+    const onMove = (e: MouseEvent | TouchEvent) => {
+      let x: number;
+      let y: number;
+      if ('touches' in e && e.touches.length > 0) {
+        e.preventDefault();
+        x = e.touches[0].clientX;
+        y = e.touches[0].clientY;
+      } else if ('clientX' in e) {
+        x = e.clientX;
+        y = e.clientY;
+      } else {
+        return;
+      }
       const g = resizeStart.current;
       const nk = Math.min(Math.max(g.k + Math.round((x - g.x) / 146), 1), 10);
       const nr = Math.min(Math.max(g.r + Math.round((y - g.y) / 146), 1), 8);
@@ -690,35 +696,16 @@ export default function Home() {
     };
     const onUp = () => setResizing(null);
     window.addEventListener('mousemove', onMove);
-    window.addEventListener('touchmove', onMove as any, { passive: false });
+    window.addEventListener('touchmove', onMove, { passive: false });
     window.addEventListener('mouseup', onUp);
     window.addEventListener('touchend', onUp);
     return () => {
       window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('touchmove', onMove as any);
+      window.removeEventListener('touchmove', onMove);
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('touchend', onUp);
     };
   }, [resizing, collapsed]);
-
-
-  // 加载成就进度
-  useEffect(() => {
-    if (status === 'authenticated' && session?.user) {
-      fetch('/api/user/stats', { credentials: 'include' })
-        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-        .then(json => {
-          const data = json.data ?? json;
-          if (data?.achievements) {
-            setAchievementProgress({
-              earned: Number(data.achievements.earned ?? 0),
-              total: Number(data.achievements.total || 10),
-            });
-          }
-        })
-        .catch(err => console.warn('获取成就数据失败:', err.message));
-    }
-  }, [status, session]);
 
   // 过滤软件列表（支持关键词检索与分类胶囊速跳）
   const filteredSoftware = useMemo(() => {
@@ -767,7 +754,14 @@ export default function Home() {
     const maxFitS = Math.floor((cw - 3 * FOLDER_PAD - (targetCols - 3) * ITEM_GAP - 2 * GAP_X - 8) / targetCols);
     const S = cw >= 960 ? Math.min(136, Math.max(96, maxFitS)) : 136;
     const skyline: number[] = new Array(cells).fill(0);
-    const placed: any[] = [];
+    const placed: Array<{
+      group: (typeof groupedSoftware)[number];
+      cfg: { k: number; r: number; S: number; ITEM_GAP: number };
+      x: number;
+      y: number;
+      w: number;
+      folderH: number;
+    }> = [];
     let height = 0;
     for (const group of filteredSoftware) {
       const cfg = activeFolderConfigs[group.group] || activeDefaultSizes[group.group] || { k: 4, r: 2 };
@@ -1342,7 +1336,7 @@ export default function Home() {
                           gap: `${cfg.ITEM_GAP}px`,
                         }}
                       >
-                        {visibleItems.map((item: any) => {
+                        {visibleItems.map((item) => {
                           const Icon = item.icon;
                           const color = brandColors[item.name] || '#3B82F6';
                           return (

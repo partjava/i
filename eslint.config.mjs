@@ -21,9 +21,23 @@ const eslintConfig = [
       ".claude/**",
       "partjava-backend/**",
       "partjava-ai/**",
+      "scripts/convert_java.js",
+      "public/sanctuary/js/**",
     ],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    files: [
+      "**/*.cjs",
+      "next.config.js",
+      "tailwind.config.js",
+      "ecosystem.config.js",
+      "scripts/*.js",
+    ],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 ];
 
 export default eslintConfig;

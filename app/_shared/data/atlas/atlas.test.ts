@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import katex from 'katex';
 import {
@@ -16,6 +18,42 @@ import {
   CAREER_TRACKS,
   getTrackProgressSummary,
 } from '../career-trajectory';
+import { navigationItems } from '../navigation';
+
+const SEEDED_AGENT_COURSE_CHAPTERS = new Set([
+  'prompt-structured-output',
+  'context-engineering',
+  'rag-hybrid-retrieval',
+  'function-calling-mcp',
+  'multi-agent-orchestration',
+  'evals-harness-security',
+]);
+
+function studyRouteExists(href: string): boolean {
+  const clean = href.split('?')[0].split('#')[0];
+  if (!clean.startsWith('/study/')) return false;
+
+  const repoRoot = process.cwd();
+  if (clean.startsWith('/study/course/')) {
+    const parts = clean.split('/').filter(Boolean);
+    if (parts.length === 3) {
+      return fs.existsSync(path.join(repoRoot, 'app/study/course/[slug]/page.tsx'));
+    }
+    if (parts.length === 4) {
+      const hasTemplate = fs.existsSync(
+        path.join(repoRoot, 'app/study/course/[slug]/[chapterSlug]/page.tsx')
+      );
+      if (!hasTemplate) return false;
+      if (parts[2] === 'ai-native-agent-engineering') {
+        return SEEDED_AGENT_COURSE_CHAPTERS.has(parts[3]);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  return fs.existsSync(path.join(repoRoot, 'app', clean, 'page.tsx'));
+}
 
 describe('Unolgy Atlas & Career Trajectory integrity', () => {
   it('contains exact milestone counts across all 4 domains (120 total · 2026 edition)', () => {
@@ -31,6 +69,7 @@ describe('Unolgy Atlas & Career Trajectory integrity', () => {
 
     for (const domain of ATLAS_DOMAINS) {
       const eraIds = new Set(domain.eras.map((e) => e.id));
+      let prevStartYear = -Infinity;
       domain.milestones.forEach((m, idx) => {
         expect(seenIds.has(m.id)).toBe(false);
         seenIds.add(m.id);
@@ -39,7 +78,16 @@ describe('Unolgy Atlas & Career Trajectory integrity', () => {
         expect(m.index).toBe(idx + 1);
         expect(eraIds.has(m.eraId)).toBe(true);
         expect(m.studyHref.startsWith('/study/')).toBe(true);
+        expect(studyRouteExists(m.studyHref), `Broken Atlas studyHref for ${m.id}: ${m.studyHref}`).toBe(true);
         expect(m.breakthroughs.length).toBeGreaterThanOrEqual(2);
+
+        const startYear = Number.parseInt(m.year.slice(0, 4), 10);
+        expect(Number.isFinite(startYear), `Invalid start year for ${m.id}: ${m.year}`).toBe(true);
+        expect(
+          startYear,
+          `Out-of-order year in ${domain.id}: ${m.id} (${m.year}) follows startYear=${prevStartYear}`
+        ).toBeGreaterThanOrEqual(prevStartYear);
+        prevStartYear = startYear;
       });
     }
 
@@ -124,6 +172,20 @@ describe('Unolgy Atlas & Career Trajectory integrity', () => {
 
     for (const node of CAREER_NODES) {
       expect(node.studyHref.startsWith('/study/')).toBe(true);
+      expect(studyRouteExists(node.studyHref), `Broken career studyHref for ${node.id}: ${node.studyHref}`).toBe(true);
+    }
+
+    for (const items of Object.values(navigationItems)) {
+      for (const item of items) {
+        if (item.href?.startsWith('/study/')) {
+          expect(studyRouteExists(item.href), `Broken navigation item href: ${item.href}`).toBe(true);
+        }
+        for (const sub of item.subitems ?? []) {
+          if (sub.href.startsWith('/study/')) {
+            expect(studyRouteExists(sub.href), `Broken navigation subitem href: ${sub.href}`).toBe(true);
+          }
+        }
+      }
     }
   });
 });

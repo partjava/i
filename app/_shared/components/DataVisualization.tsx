@@ -7,13 +7,44 @@ import { FullscreenOutlined, FullscreenExitOutlined } from '@ant-design/icons';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
+interface DailyStat {
+  date: string;
+  studyTime?: number;
+  notes?: number;
+}
+
+interface CategoryStat {
+  category: string;
+  count: number;
+}
+
+interface VisualizationStats {
+  dailyStats?: DailyStat[];
+  categoryStats?: CategoryStat[];
+  notes?: {
+    total?: number;
+    public?: number;
+  };
+  learning?: {
+    studyDays?: number;
+    categoriesStudied?: number;
+  };
+}
+
+interface AxisTooltipParam {
+  axisValue?: string;
+  marker?: string;
+  seriesName?: string;
+  value?: number | string;
+}
+
 interface DataVisualizationProps {
-  stats: any;
-  isGuest: boolean;
+  stats: VisualizationStats;
+  isGuest?: boolean;
   hideFullscreenButton?: boolean;
 }
 
-export default function DataVisualization({ stats, isGuest, hideFullscreenButton = false }: DataVisualizationProps) {
+export default function DataVisualization({ stats, hideFullscreenButton = false }: DataVisualizationProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -31,7 +62,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
     
     // 如果有每日统计数据，直接使用
     if (stats.dailyStats && Array.isArray(stats.dailyStats) && stats.dailyStats.length > 0) {
-      return stats.dailyStats.map((item: any) => {
+      return stats.dailyStats.map((item) => {
         // 格式化日期显示（防御时区偏移）
         let dayLabel = '';
         if (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(item.date)) {
@@ -63,7 +94,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
   const generateCategoryData = () => {
     // 如果有真实的分类统计数据，使用它
     if (stats.categoryStats && Array.isArray(stats.categoryStats) && stats.categoryStats.length > 0) {
-      return stats.categoryStats.map((item: any) => ({
+      return stats.categoryStats.map((item) => ({
         name: item.category,
         value: item.count
       }));
@@ -132,11 +163,12 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
       backgroundColor: isDark ? 'rgba(21, 25, 33, 0.95)' : 'rgba(255, 255, 255, 0.96)',
       borderColor: isDark ? 'rgba(212, 173, 114, 0.30)' : 'rgba(27, 59, 111, 0.14)',
       textStyle: { color: isDark ? '#F2EDE4' : '#0F1D33' },
-      formatter: (params: any) => {
-        let result = `${params[0].axisValue}<br/>`;
-        params.forEach((param: any) => {
+      formatter: (params: AxisTooltipParam[]) => {
+        if (!Array.isArray(params) || params.length === 0) return '';
+        let result = `${params[0].axisValue ?? ''}<br/>`;
+        params.forEach((param) => {
           const unit = param.seriesName === '学习时长' ? '分钟' : '篇';
-          result += `${param.marker}${param.seriesName}: ${param.value}${unit}<br/>`;
+          result += `${param.marker ?? ''}${param.seriesName ?? ''}: ${param.value ?? 0}${unit}<br/>`;
         });
         return result;
       }
@@ -156,7 +188,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: weeklyData.map((d: any) => d.date),
+      data: weeklyData.map((d) => d.date),
       axisLabel: { color: isDark ? '#9BA7B8' : '#64748B' },
       axisLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.16)' : '#cbd5e1' } }
     },
@@ -197,7 +229,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
         type: 'line',
         smooth: true,
         symbolSize: 6,
-        data: weeklyData.map((d: any) => d.studyTime),
+        data: weeklyData.map((d) => d.studyTime),
         lineStyle: { width: 2.5, color: isDark ? '#60A5FA' : '#1B3B6F' },
         areaStyle: {
           color: {
@@ -216,7 +248,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
         type: 'bar',
         yAxisIndex: 1,
         barMaxWidth: 16,
-        data: weeklyData.map((d: any) => d.notes),
+        data: weeklyData.map((d) => d.notes),
         itemStyle: { 
           color: '#D4AD72',
           borderRadius: [5, 5, 0, 0]
@@ -238,7 +270,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
       textStyle: { color: isDark ? '#F2EDE4' : '#0F1D33' }
     },
     radar: {
-      indicator: skillData.map((s: any) => ({ name: s.skill, max: 100 })),
+      indicator: skillData.map((s) => ({ name: s.skill, max: 100 })),
       axisName: { color: isDark ? '#C5CBD6' : '#475569', fontSize: 12 },
       splitLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.10)' : '#e2e8f0' } },
       axisLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.12)' : '#cbd5e1' } },
@@ -255,7 +287,7 @@ export default function DataVisualization({ stats, isGuest, hideFullscreenButton
         type: 'radar',
         data: [
           {
-            value: skillData.map((s: any) => s.level),
+            value: skillData.map((s) => s.level),
             name: '技能水平',
             areaStyle: { color: isDark ? 'rgba(212, 173, 114, 0.28)' : 'rgba(27, 59, 111, 0.22)' },
             itemStyle: { color: isDark ? '#D4AD72' : '#1B3B6F' },

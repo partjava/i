@@ -65,6 +65,37 @@ function saveAffection(rec: AffectionRecord) {
   } catch {}
 }
 
+interface NotePreviewData {
+  title?: string;
+  content?: string;
+  category?: string;
+  technology?: string;
+  subcategory?: string;
+  tags?: string[] | string;
+  isPublic?: boolean;
+}
+
+interface SpeechRecognitionResultEvent {
+  resultIndex: number;
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+};
+
 export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -114,7 +145,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const stageMoodRevertRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // ===== 笔记弹窗 =====
-  const [previewNote, setPreviewNote] = useState<any>(null);
+  const [previewNote, setPreviewNote] = useState<NotePreviewData | null>(null);
   const [showNotePreview, setShowNotePreview] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [savedNoteTip, setSavedNoteTip] = useState<string | null>(null);
@@ -154,7 +185,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const [searchStatusText, setSearchStatusText] = useState<string | null>(null);
   const [micListening, setMicListening] = useState(false);
   const [ttsOn, setTtsOn] = useState(false);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const notifyErrorRef = useRef<((msg: string) => void) | null>(null);
 
   // ===== 端云协同：端侧语义缓存 =====
@@ -303,7 +334,8 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
   const toggleMic = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const SpeechRecognitionCtor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const speechWindow = window as SpeechRecognitionWindow;
+    const SpeechRecognitionCtor = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
     if (!SpeechRecognitionCtor) {
       notifyErrorRef.current?.('当前浏览器不支持语音识别，推荐使用 Chrome / Edge');
       return;
@@ -316,7 +348,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     recognition.lang = 'zh-CN';
     recognition.interimResults = true;
     recognition.continuous = false;
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event) => {
       let transcript = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         transcript += event.results[i][0].transcript;
@@ -472,7 +504,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   };
 
   // ===== 笔记保存 =====
-  const handleDirectSaveNote = async (noteData: any) => {
+  const handleDirectSaveNote = async (noteData: NotePreviewData | null) => {
     if (!noteData || savingNote) return;
     setSavingNote(true);
     setSavedNoteTip(null);
@@ -502,8 +534,9 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       setSavedNoteTip('已保存到我的笔记。');
       setShowNotePreview(false);
       bumpAffection(2);
-    } catch (err: any) {
-      notifyError(`保存笔记失败：${err?.message || '请检查登录状态'}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '请检查登录状态';
+      notifyError(`保存笔记失败：${message}`);
     } finally {
       setSavingNote(false);
     }

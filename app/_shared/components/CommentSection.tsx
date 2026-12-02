@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
 
 interface Comment {
@@ -19,7 +19,7 @@ interface CommentSectionProps {
   isPublic?: boolean;
 }
 
-export default function CommentSection({ noteId, isPublic = false }: CommentSectionProps) {
+export default function CommentSection({ noteId }: CommentSectionProps) {
   const { data: session } = useAuth();
   const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState('');
@@ -29,7 +29,7 @@ export default function CommentSection({ noteId, isPublic = false }: CommentSect
   const [commentLikes, setCommentLikes] = useState<{[key: number]: {liked: boolean, count: number}}>({});
 
   // 获取评论
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
     try {
       const response = await fetch(`/api/comments?noteId=${noteId}`);
       if (response.ok) {
@@ -43,11 +43,11 @@ export default function CommentSection({ noteId, isPublic = false }: CommentSect
     } finally {
       setLoading(false);
     }
-  };
+  }, [noteId]);
 
   useEffect(() => {
     fetchComments();
-  }, [noteId]);
+  }, [fetchComments]);
 
   // 发布评论
   const handleSubmitComment = async (e: React.FormEvent) => {

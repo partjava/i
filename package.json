@@ -10,7 +10,6 @@
     "dev": "next dev -H 0.0.0.0",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "lint:next": "next lint",
     "rag:index": "node scripts/build-rag-index.mjs",
     "start": "next start",
     "start:standalone": "node .next/standalone/server.js",

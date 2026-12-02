@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@shared/hooks/useAuth';
-import { Input, Dropdown, Card, Tag, Spin, Empty, Button, message } from 'antd';
+import { Input, Dropdown, Tag, Spin, Empty, Button, message } from 'antd';
+import type { InputRef } from 'antd';
 import { 
   SearchOutlined, 
   BookOutlined, 
@@ -27,14 +28,6 @@ interface SearchResult {
   score: number;
 }
 
-interface SearchResponse {
-  success: boolean;
-  results: SearchResult[];
-  total: number;
-  query: string;
-  suggestions: string[];
-}
-
 interface SearchHistoryItem {
   id: string;
   query: string;
@@ -45,9 +38,17 @@ interface SearchHistoryItem {
   updatedAt: string;
 }
 
-interface SearchHistoryResponse {
-  success: boolean;
-  history: SearchHistoryItem[];
+interface RawSearchNote {
+  id: string | number;
+  title: string;
+  content?: string;
+  category?: string;
+}
+
+interface RawSearchChallenge {
+  id: string | number;
+  title: string;
+  topicName?: string;
 }
 
 interface GlobalSearchProps {
@@ -73,7 +74,7 @@ export default function GlobalSearch({
   
   const { data: session } = useAuth();
   const router = useRouter();
-  const searchRef = useRef<any>(null);
+  const searchRef = useRef<InputRef | null>(null);
   const debounceRef = useRef<NodeJS.Timeout>();
 
   // 加载搜索历史与全局快捷键 (Ctrl+K / Cmd+K)
@@ -99,34 +100,8 @@ export default function GlobalSearch({
     };
   }, []);
 
-  useEffect(() => {
-    if (session?.user?.email) {
-      loadSearchHistory();
-    } else {
-      // 未登录用户使用本地存储
-      const localHistory = localStorage.getItem('search_history');
-      if (localHistory) {
-        try {
-          const parsed = JSON.parse(localHistory);
-          const formatted = parsed.map((item: string, index: number) => ({
-            id: `local_${index}`,
-            query: item,
-            searchType: 'all',
-            category: '',
-            resultCount: 0,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }));
-          setSearchHistory(formatted);
-        } catch (error) {
-          console.error('加载本地搜索历史失败:', error);
-        }
-      }
-    }
-  }, [session]);
-
   // 加载服务器端搜索历史
-  const loadSearchHistory = async () => {
+  const loadSearchHistory = useCallback(async () => {
     if (!session?.user?.email) return;
     
     setHistoryLoading(true);
@@ -177,7 +152,33 @@ export default function GlobalSearch({
     } finally {
       setHistoryLoading(false);
     }
-  };
+  }, [session?.user?.email]);
+
+  useEffect(() => {
+    if (session?.user?.email) {
+      loadSearchHistory();
+    } else {
+      // 未登录用户使用本地存储
+      const localHistory = localStorage.getItem('search_history');
+      if (localHistory) {
+        try {
+          const parsed = JSON.parse(localHistory);
+          const formatted = parsed.map((item: string, index: number) => ({
+            id: `local_${index}`,
+            query: item,
+            searchType: 'all',
+            category: '',
+            resultCount: 0,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          }));
+          setSearchHistory(formatted);
+        } catch (error) {
+          console.error('加载本地搜索历史失败:', error);
+        }
+      }
+    }
+  }, [session?.user?.email, loadSearchHistory]);
 
   // 保存搜索历史
   const saveToHistory = async (searchQuery: string, resultCount: number = 0) => {
@@ -193,7 +194,7 @@ export default function GlobalSearch({
       query: item,
       searchType: 'all',
       category: '',
-      resultCount: 0,
+      resultCount: index === 0 ? resultCount : 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }));
@@ -232,10 +233,10 @@ export default function GlobalSearch({
 
       if (json.success && json.data) {
         const items: SearchResult[] = [];
-        (json.data.notes || []).forEach((note: any) => {
+        (json.data.notes || []).forEach((note: RawSearchNote) => {
           items.push({ id: String(note.id), title: note.title, description: (note.content || '').slice(0, 120), category: note.category || '', type: 'note', path: `/notes/${note.id}`, score: 0.9 });
         });
-        (json.data.challenges || []).forEach((ch: any) => {
+        (json.data.challenges || []).forEach((ch: RawSearchChallenge) => {
           items.push({ id: String(ch.id), title: ch.title, description: ch.topicName || '', category: ch.topicName || '', type: 'course', path: '/challenges', score: 0.8 });
         });
         setResults(items.slice(0, 6));
@@ -374,7 +375,7 @@ export default function GlobalSearch({
                   className="p-2 hover:bg-gray-50 cursor-pointer rounded text-center text-sm text-blue-600"
                   onClick={() => handleSearch(query)}
                 >
-                  查看所有 "{query}" 的搜索结果 →
+                  查看所有 &ldquo;{query}&rdquo; 的搜索结果 →
                 </div>
               </div>
             </div>

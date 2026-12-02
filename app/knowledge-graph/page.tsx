@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import type { EChartsInstance } from 'echarts-for-react';
 import Link from 'next/link';
 import BrandLogo from '../_shared/components/BrandLogo';
 import SiteFooter from '../_shared/components/SiteFooter';
@@ -56,6 +57,19 @@ const CareerTrajectoryTheater = dynamic(() => import('./components/CareerTraject
   ssr: false,
 });
 
+interface EChartsNodePayload {
+  id?: string;
+  name?: string;
+  depth?: number;
+  value?: string;
+}
+
+interface EChartsEventParam {
+  name?: string;
+  dataType?: string;
+  data?: EChartsNodePayload;
+}
+
 export default function GlobalKnowledgeGraphPage() {
   const [viewMode, setViewMode] = useState<'force' | 'radial' | 'roadmap'>('radial');
   const [radial3D, setRadial3D] = useState<boolean>(true);
@@ -71,7 +85,7 @@ export default function GlobalKnowledgeGraphPage() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('subj_数据结构与算法');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const echartsInstanceRef = useRef<any>(null);
+  const echartsInstanceRef = useRef<EChartsInstance | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
 
   const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>(
@@ -171,8 +185,9 @@ export default function GlobalKnowledgeGraphPage() {
     const inst = echartsInstanceRef.current;
     if (!inst) return;
     const opt = inst.getOption();
-    if (!opt || !opt.series || !opt.series[0]) return;
-    const currentZoom = opt.series[0].zoom || 1;
+    const series = Array.isArray(opt?.series) ? (opt.series as Array<{ zoom?: number }>) : undefined;
+    if (!series || !series[0]) return;
+    const currentZoom = series[0].zoom || 1;
     const nextZoom = direction === 'in' ? Math.min(3.5, currentZoom * 1.25) : Math.max(0.35, currentZoom / 1.25);
     inst.setOption({
       series: [{ zoom: nextZoom }],
@@ -190,7 +205,7 @@ export default function GlobalKnowledgeGraphPage() {
       series: [
         {
           zoom: 1,
-          center: null,
+          center: undefined,
         },
       ],
     });
@@ -387,9 +402,9 @@ export default function GlobalKnowledgeGraphPage() {
           borderColor: 'rgba(99, 102, 241, 0.5)',
           padding: [10, 14],
           textStyle: { color: '#f8fafc', fontSize: 12 },
-          formatter: (params: any) => {
+          formatter: (params: EChartsEventParam) => {
             const data = params.data;
-            if (!data) return params.name;
+            if (!data) return params.name ?? '';
             const depth = data.depth ?? 2;
             const isSubj = String(data.id || '').startsWith('subj_');
             const depthLabel =
@@ -417,7 +432,7 @@ export default function GlobalKnowledgeGraphPage() {
             left: '11%',
             right: '11%',
             symbol: 'emptyCircle',
-            symbolSize: (_rawVal: any, params: any) => {
+            symbolSize: (_rawVal: unknown, params: EChartsEventParam) => {
               const depth = params?.data?.depth ?? 2;
               if (depth === 0) return 22;
               if (depth === 1) return 15;
@@ -583,10 +598,10 @@ export default function GlobalKnowledgeGraphPage() {
         borderColor: 'rgba(56, 189, 248, 0.4)',
         padding: [10, 14],
         textStyle: { color: '#f8fafc', fontSize: 12 },
-        formatter: (params: any) => {
+        formatter: (params: EChartsEventParam) => {
           if (params.dataType === 'node') {
-            const node = graphData.nodes.find((item) => item.id === params.data.id);
-            if (!node) return params.name;
+            const node = graphData.nodes.find((item) => item.id === params.data?.id);
+            if (!node) return params.name ?? '';
             return `<div style="max-width:260px;white-space:normal;line-height:1.6;">
               <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;font-size:13px;">${node.name}</div>
               <div style="font-size:11px;color:#cbd5e1;margin-bottom:4px;">领域：${node.domain} · 难度：${node.difficulty}</div>
@@ -633,7 +648,7 @@ export default function GlobalKnowledgeGraphPage() {
     };
   }, [viewMode, graphData, domainFilter, selectedNode, masteryMap, radialExpandAll, expandedRadialSubject, selectedNodeId]);
 
-  const handleChartNodeClick = (params: any) => {
+  const handleChartNodeClick = (params: EChartsEventParam) => {
     const id = params?.data?.id;
     if (id) {
       if (graphData.nodes.some((n) => n.id === id)) {
@@ -1159,7 +1174,7 @@ export default function GlobalKnowledgeGraphPage() {
                     <ReactECharts
                       option={chartOption}
                       style={{ height: '100%', width: '100%' }}
-                      onChartReady={(instance: any) => {
+                      onChartReady={(instance: EChartsInstance) => {
                         echartsInstanceRef.current = instance;
                       }}
                       onEvents={{
