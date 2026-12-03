@@ -7,6 +7,7 @@ interface MistGlassSpotlightProps {
   variant?: 'hero' | 'header';
   forceDark?: boolean;
   fullBleed?: boolean;
+  allowOverflow?: boolean;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export default function MistGlassSpotlight({
   variant = 'hero',
   forceDark = false,
   fullBleed = false,
+  allowOverflow = false,
   className = '',
 }: MistGlassSpotlightProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -168,56 +170,61 @@ export default function MistGlassSpotlight({
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden ${className}`}
+      className={`relative ${allowOverflow ? '' : 'overflow-hidden'} ${className}`}
       style={surfaceStyle}
     >
-      {/* Volumetric mist-blue orbs */}
       <div
-        ref={orbARef}
         aria-hidden="true"
-        className="pointer-events-none absolute rounded-full"
-        style={{
-          width: variant === 'hero' ? '320px' : '260px',
-          height: variant === 'hero' ? '320px' : '260px',
-          left: '35%',
-          top: '42%',
-          transform: 'translate(-50%, -50%)',
-          background: effectiveDark
-            ? 'radial-gradient(circle, rgba(125, 211, 252, 0.34) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 74%)'
-            : 'radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(125, 211, 252, 0.12) 48%, transparent 74%)',
-          filter: 'blur(20px)',
-          willChange: 'left, top',
-        }}
-      />
-      <div
-        ref={orbBRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute rounded-full"
-        style={{
-          width: '220px',
-          height: '220px',
-          left: '74%',
-          top: '65%',
-          transform: 'translate(-50%, -50%)',
-          background: effectiveDark
-            ? 'radial-gradient(circle, rgba(147, 197, 253, 0.26) 0%, transparent 72%)'
-            : 'radial-gradient(circle, rgba(147, 197, 253, 0.2) 0%, transparent 72%)',
-          filter: 'blur(24px)',
-          willChange: 'left, top',
-        }}
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        {/* Volumetric mist-blue orbs */}
+        <div
+          ref={orbARef}
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-full"
+          style={{
+            width: variant === 'hero' ? '320px' : '260px',
+            height: variant === 'hero' ? '320px' : '260px',
+            left: '35%',
+            top: '42%',
+            transform: 'translate(-50%, -50%)',
+            background: effectiveDark
+              ? 'radial-gradient(circle, rgba(125, 211, 252, 0.34) 0%, rgba(56, 189, 248, 0.14) 45%, transparent 74%)'
+              : 'radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(125, 211, 252, 0.12) 48%, transparent 74%)',
+            filter: 'blur(20px)',
+            willChange: 'left, top',
+          }}
+        />
+        <div
+          ref={orbBRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-full"
+          style={{
+            width: '220px',
+            height: '220px',
+            left: '74%',
+            top: '65%',
+            transform: 'translate(-50%, -50%)',
+            background: effectiveDark
+              ? 'radial-gradient(circle, rgba(147, 197, 253, 0.26) 0%, transparent 72%)'
+              : 'radial-gradient(circle, rgba(147, 197, 253, 0.2) 0%, transparent 72%)',
+            filter: 'blur(24px)',
+            willChange: 'left, top',
+          }}
+        />
 
-      {/* Specular glare mask tracking cursor */}
-      <div
-        ref={specularRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit]"
-        style={{
-          background: effectiveDark
-            ? 'radial-gradient(280px circle at var(--mx, 35%) var(--my, 42%), rgba(224, 242, 254, 0.22) 0%, rgba(125, 211, 252, 0.08) 42%, transparent 72%)'
-            : 'radial-gradient(280px circle at var(--mx, 35%) var(--my, 42%), rgba(255, 255, 255, 0.72) 0%, rgba(125, 211, 252, 0.14) 44%, transparent 72%)',
-        }}
-      />
+        {/* Specular glare mask tracking cursor */}
+        <div
+          ref={specularRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit]"
+          style={{
+            background: effectiveDark
+              ? 'radial-gradient(280px circle at var(--mx, 35%) var(--my, 42%), rgba(224, 242, 254, 0.22) 0%, rgba(125, 211, 252, 0.08) 42%, transparent 72%)'
+              : 'radial-gradient(280px circle at var(--mx, 35%) var(--my, 42%), rgba(255, 255, 255, 0.72) 0%, rgba(125, 211, 252, 0.14) 44%, transparent 72%)',
+          }}
+        />
+      </div>
 
       <div className="relative z-10">{children}</div>
     </div>

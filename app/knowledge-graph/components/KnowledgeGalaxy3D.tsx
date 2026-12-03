@@ -19,7 +19,7 @@ export interface KnowledgeGalaxy3DProps {
   links: GlobalGraphLink[];
   zoomSignal: { dir: 'in' | 'out' | 'reset'; seq: number };
   onSelectNode: (nodeId: string) => void;
-  height?: number;
+  height?: number | '100%';
 }
 
 interface GalaxyNodeMeta {
@@ -56,6 +56,42 @@ function makeGlowTexture(hex: string): THREE.CanvasTexture {
   return tex;
 }
 
+function makeStarTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.28, 'rgba(224, 242, 254, 0.85)');
+  grad.addColorStop(0.6, 'rgba(147, 197, 253, 0.25)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeNebulaTexture(hex: string): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, `${hex}44`);
+  grad.addColorStop(0.35, `${hex}22`);
+  grad.addColorStop(0.7, `${hex}08`);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function makePillLabelSprite(
   text: string,
   accentHex: string,
@@ -64,6 +100,8 @@ function makePillLabelSprite(
 ): { sprite: THREE.Sprite; baseScale: [number, number] } {
   const dpr = 2;
   const fontSize = level === 'hub' ? 28 : level === 'domain' ? 24 : level === 'subject' ? 20 : 17;
+  const dotSize = level === 'hub' ? 10 : level === 'domain' ? 9 : level === 'subject' ? 7 : 6;
+  const dotGap = level === 'topic' ? 8 : 10;
   const padX = level === 'topic' ? 14 : 18;
   const padY = level === 'topic' ? 8 : 10;
 
@@ -73,7 +111,7 @@ function makePillLabelSprite(
   const cleanText = text.length > 14 ? `${text.slice(0, 13)}…` : text;
   const tw = Math.ceil(mctx.measureText(cleanText).width);
 
-  const w = Math.max(64, tw + padX * 2);
+  const w = Math.max(76, tw + padX * 2 + dotSize + dotGap);
   const h = fontSize + padY * 2;
   const canvas = document.createElement('canvas');
   canvas.width = w * dpr;
@@ -90,18 +128,48 @@ function makePillLabelSprite(
   ctx.arcTo(0, 0, w, 0, radius);
   ctx.closePath();
 
-  ctx.fillStyle = isSelected ? 'rgba(15, 29, 51, 0.94)' : 'rgba(7, 14, 32, 0.80)';
+  const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+  if (isSelected) {
+    bgGrad.addColorStop(0, 'rgba(30, 58, 138, 0.94)');
+    bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0.96)');
+  } else {
+    bgGrad.addColorStop(0, 'rgba(15, 23, 42, 0.88)');
+    bgGrad.addColorStop(1, 'rgba(6, 12, 28, 0.84)');
+  }
+  ctx.fillStyle = bgGrad;
   ctx.fill();
 
-  ctx.lineWidth = isSelected ? 2.2 : 1.3;
-  ctx.strokeStyle = isSelected ? '#ffffff' : `${accentHex}99`;
+  ctx.lineWidth = isSelected ? 2.2 : 1.4;
+  ctx.strokeStyle = isSelected ? '#ffffff' : `${accentHex}b8`;
   ctx.stroke();
+
+  // Top frosted highlight hairline
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(radius, 1.5);
+  ctx.lineTo(w - radius, 1.5);
+  ctx.strokeStyle = isSelected ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  // Colored glowing status dot
+  const dotX = padX + dotSize / 2;
+  const dotY = h / 2;
+  ctx.save();
+  ctx.shadowColor = accentHex;
+  ctx.shadowBlur = isSelected ? 10 : 6;
+  ctx.fillStyle = isSelected ? '#ffffff' : accentHex;
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, dotSize / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   ctx.font = `${level === 'topic' ? 500 : 700} ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif`;
   ctx.fillStyle = isSelected ? '#ffffff' : level === 'topic' ? '#cbd5e1' : '#f8fafc';
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(cleanText, w / 2, h / 2 + 0.5);
+  ctx.fillText(cleanText, padX + dotSize + dotGap, h / 2 + 0.5);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.minFilter = THREE.LinearFilter;
@@ -114,7 +182,7 @@ function makePillLabelSprite(
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
-  const worldScaleFactor = level === 'hub' ? 0.088 : level === 'domain' ? 0.076 : level === 'subject' ? 0.055 : 0.042;
+  const worldScaleFactor = level === 'hub' ? 0.082 : level === 'domain' ? 0.070 : level === 'subject' ? 0.050 : 0.039;
   const sx = w * worldScaleFactor;
   const sy = h * worldScaleFactor;
   sprite.scale.set(sx, sy, 1);
@@ -151,6 +219,9 @@ export default function KnowledgeGalaxy3D({
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
 
+  const domainFilterRef = useRef(domainFilter);
+  domainFilterRef.current = domainFilter;
+
   // Respond to external HUD zoom/reset clicks
   useEffect(() => {
     const cam = cameraRef.current;
@@ -161,7 +232,7 @@ export default function KnowledgeGalaxy3D({
     flyLookAtRef.current = null;
 
     if (zoomSignal.dir === 'reset') {
-      flyTargetPosRef.current = new THREE.Vector3(0, 22, domainFilter === '全部' ? 104 : 76);
+      flyTargetPosRef.current = new THREE.Vector3(0, 22, domainFilterRef.current === '全部' ? 114 : 82);
       flyLookAtRef.current = new THREE.Vector3(0, 0, 0);
       return;
     }
@@ -187,7 +258,10 @@ export default function KnowledgeGalaxy3D({
     }
 
     const width = Math.max(320, container.clientWidth);
-    const h = Math.max(420, height);
+    const h =
+      typeof height === 'number'
+        ? Math.max(420, height)
+        : Math.max(420, container.clientHeight || 680);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -196,7 +270,7 @@ export default function KnowledgeGalaxy3D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(46, width / h, 0.5, 600);
-    camera.position.set(0, 22, domainFilter === '全部' ? 104 : 76);
+    camera.position.set(0, 22, domainFilter === '全部' ? 114 : 82);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -230,41 +304,96 @@ export default function KnowledgeGalaxy3D({
       return item;
     };
 
-    // 1. Background starfield
-    const starCount = 460;
+    // 1. Multi-color background starfield & volumetric nebulae
+    const starCount = 1500;
     const starPos = new Float32Array(starCount * 3);
+    const starColors = new Float32Array(starCount * 3);
+    const starPalette = [
+      new THREE.Color(0xe0f2fe),
+      new THREE.Color(0x93c5fd),
+      new THREE.Color(0xc4b5fd),
+      new THREE.Color(0xfde68a),
+    ];
     for (let i = 0; i < starCount; i++) {
-      const r = 95 + (i % 7) * 18;
+      const r = 95 + (i % 9) * 16;
       const theta = ((i * 137.508) % 360) * (Math.PI / 180);
       const phi = Math.acos(1 - 2 * ((i + 0.5) / starCount));
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+      const col = starPalette[i % starPalette.length];
+      starColors[i * 3] = col.r;
+      starColors[i * 3 + 1] = col.g;
+      starColors[i * 3 + 2] = col.b;
     }
+    const starTex = track(makeStarTexture());
     const starGeo = track(new THREE.BufferGeometry());
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
     const starMat = track(
-      new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.55, transparent: true, opacity: 0.45 })
+      new THREE.PointsMaterial({
+        map: starTex,
+        vertexColors: true,
+        size: 1.15,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
     );
     scene.add(new THREE.Points(starGeo, starMat));
 
-    // 2. Astrolabe orbital rings around galaxy center
-    const ringGeo1 = track(new THREE.TorusGeometry(21, 0.08, 12, 120));
+    const nebulaSpecs: Array<{ pos: [number, number, number]; color: string; scale: number; opacity: number }> = [
+      { pos: [0, 0, -14], color: '#6366f1', scale: 96, opacity: 0.28 },
+      { pos: [-28, 16, 8], color: '#0ea5e9', scale: 76, opacity: 0.24 },
+      { pos: [28, 15, 6], color: '#8b5cf6', scale: 76, opacity: 0.24 },
+      { pos: [-24, -16, -10], color: '#10b981', scale: 72, opacity: 0.22 },
+      { pos: [26, -15, -10], color: '#f59e0b', scale: 72, opacity: 0.22 },
+    ];
+    nebulaSpecs.forEach((neb) => {
+      const nTex = track(makeNebulaTexture(neb.color));
+      const nMat = track(
+        new THREE.SpriteMaterial({
+          map: nTex,
+          transparent: true,
+          opacity: neb.opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const nSprite = new THREE.Sprite(nMat);
+      nSprite.position.set(neb.pos[0], neb.pos[1], neb.pos[2]);
+      nSprite.scale.set(neb.scale, neb.scale, 1);
+      scene.add(nSprite);
+    });
+
+    // 2. Triple luminous counter-rotating astrolabe orbital rings around galaxy center
+    const ringGeo1 = track(new THREE.TorusGeometry(15, 0.08, 12, 120));
     const ringMat1 = track(
-      new THREE.MeshBasicMaterial({ color: 0x6366f1, transparent: true, opacity: 0.22 })
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.26 })
     );
     const astrolabe1 = new THREE.Mesh(ringGeo1, ringMat1);
     astrolabe1.rotation.x = Math.PI / 2.25;
     scene.add(astrolabe1);
 
-    const ringGeo2 = track(new THREE.TorusGeometry(39, 0.08, 12, 140));
+    const ringGeo2 = track(new THREE.TorusGeometry(27, 0.09, 12, 140));
     const ringMat2 = track(
-      new THREE.MeshBasicMaterial({ color: 0xd4ad72, transparent: true, opacity: 0.18 })
+      new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.24 })
     );
     const astrolabe2 = new THREE.Mesh(ringGeo2, ringMat2);
     astrolabe2.rotation.x = Math.PI / 2.4;
     astrolabe2.rotation.y = 0.28;
     scene.add(astrolabe2);
+
+    const ringGeo3 = track(new THREE.TorusGeometry(44, 0.08, 12, 160));
+    const ringMat3 = track(
+      new THREE.MeshBasicMaterial({ color: 0xd4ad72, transparent: true, opacity: 0.20 })
+    );
+    const astrolabe3 = new THREE.Mesh(ringGeo3, ringMat3);
+    astrolabe3.rotation.x = Math.PI / 2.08;
+    astrolabe3.rotation.y = -0.22;
+    scene.add(astrolabe3);
 
     // 3. Build hierarchical 3D layout
     const galaxyGroup = new THREE.Group();
@@ -273,6 +402,7 @@ export default function KnowledgeGalaxy3D({
     const nodeMetaMap = new Map<string, GalaxyNodeMeta>();
     const pickableMeshes: THREE.Mesh[] = [];
     const sphereGeoLow = track(new THREE.SphereGeometry(1, 24, 24));
+    let hubCage: THREE.Mesh | null = null;
     const glowTexCache = new Map<string, THREE.CanvasTexture>();
     const getGlow = (hex: string) => {
       if (!glowTexCache.has(hex)) glowTexCache.set(hex, track(makeGlowTexture(hex)));
@@ -323,6 +453,42 @@ export default function KnowledgeGalaxy3D({
       halo.scale.set(haloSize, haloSize, 1);
       galaxyGroup.add(halo);
 
+      // Hub geodesic wireframe cage & domain double Saturnian rings
+      if (opts.level === 'hub') {
+        const cageGeo = track(new THREE.IcosahedronGeometry(opts.radius * 1.42, 1));
+        const cageMat = track(
+          new THREE.MeshBasicMaterial({
+            color: 0xa5b4fc,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.36,
+          })
+        );
+        hubCage = new THREE.Mesh(cageGeo, cageMat);
+        hubCage.position.copy(opts.pos);
+        galaxyGroup.add(hubCage);
+      } else if (opts.level === 'domain') {
+        const saturnGeoInner = track(new THREE.TorusGeometry(opts.radius * 1.56, 0.055, 8, 56));
+        const saturnMatInner = track(
+          new THREE.MeshBasicMaterial({ color: opts.color, transparent: true, opacity: 0.55 })
+        );
+        const saturnRingInner = new THREE.Mesh(saturnGeoInner, saturnMatInner);
+        saturnRingInner.position.copy(opts.pos);
+        saturnRingInner.rotation.x = Math.PI / 2.6;
+        saturnRingInner.rotation.y = 0.32;
+        galaxyGroup.add(saturnRingInner);
+
+        const saturnGeoOuter = track(new THREE.TorusGeometry(opts.radius * 1.92, 0.035, 8, 56));
+        const saturnMatOuter = track(
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32 })
+        );
+        const saturnRingOuter = new THREE.Mesh(saturnGeoOuter, saturnMatOuter);
+        saturnRingOuter.position.copy(opts.pos);
+        saturnRingOuter.rotation.x = Math.PI / 2.6;
+        saturnRingOuter.rotation.y = 0.32;
+        galaxyGroup.add(saturnRingOuter);
+      }
+
       // Mastery / selection halo ring
       if (opts.mastery === 'mastered' || opts.mastery === 'learning' || isSelected) {
         const ringColor =
@@ -365,12 +531,23 @@ export default function KnowledgeGalaxy3D({
       });
     };
 
-    const addConnection = (from: THREE.Vector3, to: THREE.Vector3, colorHex: string, opacity: number, curved = false) => {
+    const addConnection = (
+      from: THREE.Vector3,
+      to: THREE.Vector3,
+      colorHex: string,
+      opacity: number,
+      curved = false,
+      curveLiftFactor = 0.25
+    ) => {
       let points: THREE.Vector3[];
       if (curved) {
         const mid = from.clone().add(to).multiplyScalar(0.5);
-        const lift = mid.clone().normalize().multiplyScalar(Math.max(8, from.distanceTo(to) * 0.25));
-        mid.add(lift);
+        const liftMag =
+          curveLiftFactor <= 0.12
+            ? Math.max(1.5, from.distanceTo(to) * curveLiftFactor)
+            : Math.max(8, from.distanceTo(to) * curveLiftFactor);
+        const liftDir = mid.lengthSq() > 0.01 ? mid.clone().normalize() : new THREE.Vector3(0, 1, 0);
+        mid.add(liftDir.multiplyScalar(liftMag));
         const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
         points = curve.getPoints(28);
       } else {
@@ -412,7 +589,7 @@ export default function KnowledgeGalaxy3D({
       const dColor = DOMAIN_META[dName]?.color || '#38bdf8';
       const dPos = singleDomain
         ? new THREE.Vector3(0, 0, 0)
-        : domainDirs[dName].clone().multiplyScalar(19);
+        : domainDirs[dName].clone().multiplyScalar(23);
 
       addNode({
         id: `domain_${dName}`,
@@ -426,7 +603,7 @@ export default function KnowledgeGalaxy3D({
       });
 
       if (!singleDomain) {
-        addConnection(new THREE.Vector3(0, 0, 0), dPos, dColor, 0.45, false);
+        addConnection(new THREE.Vector3(0, 0, 0), dPos, dColor, 0.52, true, 0.10);
       }
 
       // Build orthonormal basis around domain direction so subjects fan out in a spacious 3D cone
@@ -443,7 +620,7 @@ export default function KnowledgeGalaxy3D({
           // Full 360 Fibonacci spherical shell around single domain
           const phi = Math.acos(1 - (2 * (sIdx + 0.5)) / Math.max(1, subjs.length));
           const theta = Math.PI * (1 + Math.sqrt(5)) * sIdx;
-          const r = 24 + (sIdx % 2) * 3.5;
+          const r = 28 + (sIdx % 2) * 4;
           sPos = new THREE.Vector3(
             r * Math.sin(phi) * Math.cos(theta),
             r * Math.cos(phi) * 0.72,
@@ -452,9 +629,9 @@ export default function KnowledgeGalaxy3D({
         } else {
           // 3D cone cluster radiating out from each domain star
           const frac = (sIdx + 0.5) / Math.max(1, subjs.length);
-          const coneAngle = 0.36 + frac * 0.62;
+          const coneAngle = 0.42 + frac * 0.68;
           const spin = sIdx * 2.39996;
-          const shellR = 20 + (sIdx % 3) * 3.8;
+          const shellR = 22 + (sIdx % 3) * 5.0;
           const dir = axis
             .clone()
             .multiplyScalar(Math.cos(coneAngle))
@@ -476,15 +653,25 @@ export default function KnowledgeGalaxy3D({
           showLabel: true,
           mastery: masteryMap[subjId],
         });
-        addConnection(dPos, sPos, dColor, 0.34, false);
+        addConnection(dPos, sPos, dColor, 0.38, true, 0.10);
 
         // Topic satellites: render when focused or when expandAll is enabled
         const showTopicsForThis = expandAll || selectedNodeId === subjId;
         if (showTopicsForThis) {
+          const satR = singleDomain ? 7.4 : 6.4;
+          const orbitTrackGeo = track(new THREE.TorusGeometry(satR, 0.045, 8, 64));
+          const orbitTrackMat = track(
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
+          );
+          const orbitTrack = new THREE.Mesh(orbitTrackGeo, orbitTrackMat);
+          orbitTrack.position.copy(sPos);
+          orbitTrack.rotation.x = Math.PI / 2.15;
+          orbitTrack.rotation.y = 0.18;
+          galaxyGroup.add(orbitTrack);
+
           const topics = (subj.subitems || []).slice(0, 8);
           topics.forEach((t, tIdx) => {
             const ang = (tIdx / Math.max(1, topics.length)) * Math.PI * 2;
-            const satR = singleDomain ? 5.6 : 4.8;
             const tPos = sPos
               .clone()
               .add(new THREE.Vector3(Math.cos(ang) * satR, Math.sin(ang * 2) * 1.4, Math.sin(ang) * satR));
@@ -522,6 +709,18 @@ export default function KnowledgeGalaxy3D({
       const curve = new THREE.QuadraticBezierCurve3(srcMeta.pos, mid, dstMeta.pos);
       const pMat = track(new THREE.MeshBasicMaterial({ color: arcColor }));
       const pMesh = new THREE.Mesh(pulseGeo, pMat);
+      const pHaloMat = track(
+        new THREE.SpriteMaterial({
+          map: getGlow(arcColor),
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      const pHalo = new THREE.Sprite(pHaloMat);
+      pHalo.scale.set(2.2, 2.2, 1);
+      pMesh.add(pHalo);
       galaxyGroup.add(pMesh);
       arcPulses.push({ curve, mesh: pMesh, speed: 0.16 + (i % 4) * 0.03, offset: (i * 0.23) % 1 });
     });
@@ -599,9 +798,12 @@ export default function KnowledgeGalaxy3D({
     const ro = new ResizeObserver((entriesObs) => {
       const cr = entriesObs[0]?.contentRect;
       if (!cr || cr.width < 10) return;
-      camera.aspect = cr.width / h;
+      const nextW = Math.max(320, cr.width);
+      const nextH =
+        typeof height === 'number' ? Math.max(420, height) : Math.max(420, cr.height || h);
+      camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
-      renderer.setSize(cr.width, h);
+      renderer.setSize(nextW, nextH);
     });
     ro.observe(container);
 
@@ -615,6 +817,11 @@ export default function KnowledgeGalaxy3D({
 
       astrolabe1.rotation.z = elapsed * 0.05;
       astrolabe2.rotation.z = -elapsed * 0.035;
+      astrolabe3.rotation.z = elapsed * 0.025;
+      if (hubCage) {
+        hubCage.rotation.y = elapsed * 0.18;
+        hubCage.rotation.x = Math.sin(elapsed * 0.3) * 0.12;
+      }
 
       // Animate prerequisite flow particles
       for (const p of arcPulses) {
@@ -668,16 +875,28 @@ export default function KnowledgeGalaxy3D({
     };
   }, [domainFilter, selectedNodeId, masteryMap, expandAll, links, height]);
 
+  const resolvedHeightStyle = typeof height === 'number' ? { height } : undefined;
+
   if (webglError) {
     return (
-      <div className="flex items-center justify-center text-slate-300 text-sm" style={{ height }}>
+      <div
+        className={`flex items-center justify-center text-slate-300 text-sm ${
+          typeof height === 'number' ? '' : 'w-full h-full min-h-[420px]'
+        }`}
+        style={resolvedHeightStyle}
+      >
         当前浏览器环境暂不支持 WebGL 3D 渲染，请点击右上角切换至「2D 径向」视图。
       </div>
     );
   }
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height }}>
+    <div
+      className={`relative w-full overflow-hidden ${
+        typeof height === 'number' ? '' : 'h-full min-h-[420px]'
+      }`}
+      style={resolvedHeightStyle}
+    >
       <div ref={hostRef} className="w-full h-full select-none" />
 
       {hoveredInfo && (

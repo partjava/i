@@ -19,6 +19,7 @@ import {
   type CareerStageId,
 } from '@shared/data/career-trajectory';
 import type { MasteryStatus } from '@shared/lib/global-knowledge-graph';
+import type { AtlasDomainId } from '@shared/data/atlas';
 
 export interface CareerTrajectoryTheaterProps {
   masteryMap: Record<string, MasteryStatus>;
@@ -26,6 +27,8 @@ export interface CareerTrajectoryTheaterProps {
   onSelectNodeId: (nodeId: string) => void;
   onSetMastery: (nodeId: string, status: MasteryStatus) => void;
   classicListView: React.ReactNode;
+  fullHeight?: boolean;
+  onOpenAtlasItem?: (domain: AtlasDomainId, itemId: string) => void;
 }
 
 const CURVE1_PATH = 'M 126 448 C 224 382, 328 224, 430 76';
@@ -100,6 +103,8 @@ export default function CareerTrajectoryTheater({
   onSelectNodeId,
   onSetMastery,
   classicListView,
+  fullHeight = false,
+  onOpenAtlasItem,
 }: CareerTrajectoryTheaterProps) {
   const [subView, setSubView] = useState<'theater' | 'cards'>('theater');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -265,6 +270,18 @@ export default function CareerTrajectoryTheater({
   const focusedCareerNode =
     CAREER_NODES.find((n) => n.nodeId === selectedNodeId) || catTargetNode;
 
+  const parsedAtlasLink = useMemo(() => {
+    if (!focusedCareerNode.atlasHref) return null;
+    const queryPart = focusedCareerNode.atlasHref.split('?')[1] || '';
+    const sp = new URLSearchParams(queryPart);
+    const d = sp.get('domain');
+    const item = sp.get('item');
+    if (d && ['ai', 'systems', 'distributed', 'security'].includes(d) && item) {
+      return { domain: d as AtlasDomainId, item };
+    }
+    return null;
+  }, [focusedCareerNode.atlasHref]);
+
   const headerBar = (
     <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-black/10 dark:border-white/10 bg-white/75 dark:bg-[#101827]/90">
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -313,24 +330,45 @@ export default function CareerTrajectoryTheater({
   );
 
   return (
-    <div className="space-y-4">
+    <div className={fullHeight ? 'h-full flex flex-col min-h-0' : 'space-y-4'}>
       {subView === 'cards' ? (
-        <div className="space-y-3">
-          <div className="rounded-2xl overflow-hidden border border-line-subtle shadow-sm backdrop-blur-md">
+        <div className={fullHeight ? 'flex-1 min-h-0 flex flex-col gap-2.5' : 'space-y-3'}>
+          <div className="rounded-2xl overflow-hidden border border-line-subtle shadow-sm backdrop-blur-md shrink-0">
             {headerBar}
           </div>
-          <div className="lg:max-h-[calc(100vh-236px)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1.5">
+          <div
+            className={
+              fullHeight
+                ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1'
+                : 'lg:max-h-[calc(100vh-236px)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1.5'
+            }
+          >
             {classicListView}
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl overflow-hidden border border-line-subtle shadow-xl bg-[#FAF7F0]/95 dark:bg-[#0B1120]/95 backdrop-blur-md">
+        <div
+          className={`rounded-2xl overflow-hidden border border-line-subtle shadow-xl bg-[#FAF7F0]/95 dark:bg-[#0B1120]/95 backdrop-blur-md ${
+            fullHeight ? 'flex-1 min-h-0 flex flex-col' : ''
+          }`}
+        >
           {headerBar}
           {/* 核心双峰跃迁交互 SVG 画布 */}
-          <div className="relative w-full overflow-x-auto">
+          <div
+            className={
+              fullHeight
+                ? 'relative flex-1 min-h-0 flex items-center justify-center overflow-x-auto overflow-y-hidden px-2 py-1'
+                : 'relative w-full overflow-x-auto'
+            }
+          >
             <svg
               viewBox="0 0 920 510"
-              className="w-full min-w-[680px] h-auto select-none block"
+              preserveAspectRatio="xMidYMid meet"
+              className={
+                fullHeight
+                  ? 'w-full h-full max-h-full min-w-[600px] select-none block'
+                  : 'w-full min-w-[680px] h-auto select-none block'
+              }
               role="img"
               aria-label="AI 时代开发者多轨跃迁航图"
             >
@@ -720,7 +758,11 @@ export default function CareerTrajectoryTheater({
           </div>
 
           {/* 底部 15 秒故事播映控制台 */}
-          <div className="px-4 sm:px-5 py-3.5 border-t border-black/10 dark:border-white/10 bg-white/80 dark:bg-[#0E1526]/95 space-y-3">
+          <div
+            className={`px-4 sm:px-5 ${
+              fullHeight ? 'py-2.5 space-y-2 shrink-0' : 'py-3.5 space-y-3'
+            } border-t border-black/10 dark:border-white/10 bg-white/80 dark:bg-[#0E1526]/95`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {CAREER_STAGES.map((st) => {
@@ -794,15 +836,27 @@ export default function CareerTrajectoryTheater({
                     ? '✓ 已掌握'
                     : '点亮当前节点'}
                 </button>
-                {focusedCareerNode.atlasHref && (
-                  <Link
-                    href={focusedCareerNode.atlasHref}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
-                  >
-                    <Sparkles className="w-3 h-3 text-[#D4AD72]" />
-                    <span>图鉴溯源</span>
-                  </Link>
-                )}
+                {focusedCareerNode.atlasHref &&
+                  (onOpenAtlasItem && parsedAtlasLink ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenAtlasItem(parsedAtlasLink.domain, parsedAtlasLink.item)
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                    >
+                      <Sparkles className="w-3 h-3 text-[#D4AD72]" />
+                      <span>图鉴溯源</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href={focusedCareerNode.atlasHref}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                    >
+                      <Sparkles className="w-3 h-3 text-[#D4AD72]" />
+                      <span>图鉴溯源</span>
+                    </Link>
+                  ))}
                 <Link
                   href={focusedCareerNode.studyHref}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-brand-primary text-content-inverse hover:bg-brand-hover transition"
