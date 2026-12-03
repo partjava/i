@@ -68,7 +68,7 @@ export default function UserTab({ users, onToggleUserStatus, onChangeRole, onGra
 
   return (
     <Card
-      title={<span className="text-slate-200 font-bold">👥 全站用户账户及角色限制</span>}
+      title={<span className="text-content-primary font-bold">👥 全站用户账户及角色限制</span>}
       extra={
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Input

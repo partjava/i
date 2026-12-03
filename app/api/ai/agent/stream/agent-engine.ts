@@ -30,6 +30,44 @@ import {
 
 const encoder = new TextEncoder();
 
+function cleanInlineMd(raw: unknown, maxLen = 60): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[\r\n`]+/g, ' ')
+    .replace(/^#+\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '参考资料';
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned;
+}
+
+function cleanSnippetMd(raw: unknown, maxLen = 130): string {
+  const cleaned = String(raw ?? '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/^#+\s*/, '')
+    .replace(/(?:^|\s)#+\s+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned;
+}
+
+function buildCitationFallbackReply(message: string, citations: any[]): string {
+  const lead = citations.every((c: any) => c.source === 'recommended')
+    ? `实时搜索暂不可用，以下是与「${message}」相关的推荐文档，未实时读取正文：\n\n`
+    : `已为「${message}」找到 ${citations.length} 条搜索结果。摘要和已读取正文请以资料标记为准：\n\n`;
+  const items = citations
+    .map((c: any) => {
+      const title = cleanInlineMd(c.title, 60);
+      const domain = cleanInlineMd(c.domain, 40);
+      const snippet = cleanSnippetMd(c.snippet, 130);
+      return snippet
+        ? `- **[${c.index}] ${title}** · ${domain}\n  > ${snippet}`
+        : `- **[${c.index}] ${title}** · ${domain}`;
+    })
+    .join('\n');
+  return `${lead}${items}\n\n点击气泡底部的 **🌐 权威网站外链卡片** 即可直接访问官方文档！`;
+}
+
 export interface AgentRequestBody {
   message: string;
   history: Array<{ role: string; content: string }>;
@@ -130,12 +168,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
               `喵呜~ 🐾 **【笔记提炼】** 已经把对话与当前页面提炼成结构化 Markdown 笔记啦！\n\n` +
               `请点击气泡下方的 **「预览并保存」**，确认内容后再保存到我的笔记。`;
           } else if (state.citations.length > 0) {
-            replyText =
-              (state.citations.every((c: any) => c.source === 'recommended')
-                ? `实时搜索暂不可用，以下是与「${message}」相关的推荐文档，未实时读取正文：\n\n`
-                : `已为「${message}」找到 ${state.citations.length} 条搜索结果。摘要和已读取正文请以资料标记为准：\n\n`) +
-              state.citations.map((c: any) => `- **[${c.index}] ${c.title}** (\`${c.domain}\`)\n  > ${c.snippet}`).join('\n') +
-              `\n\n点击气泡底部的 **🌐 权威网站外链卡片** 即可直接访问官方文档！`;
+            replyText = buildCitationFallbackReply(message, state.citations);
           } else {
             replyText =
               `喵呜~ 我是温暖书房的 3D 像素绒毛奶牛猫 **禾硙** 🐾！关于「**${message}**」，已为你匹配了站内相关课程与知识点，快看看下方的直达胶囊吧！`;
@@ -311,12 +344,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
               `喵呜~ 🐾 **【笔记提炼】** 已经把对话与当前页面提炼成结构化 Markdown 笔记啦！\n\n` +
               `请点击气泡下方的 **「预览并保存」**，确认内容后再保存到我的笔记。`;
           } else if (state.citations.length > 0) {
-            replyText =
-              (state.citations.every((c: any) => c.source === 'recommended')
-                ? `实时搜索暂不可用，以下是与「${message}」相关的推荐文档，未实时读取正文：\n\n`
-                : `已为「${message}」找到 ${state.citations.length} 条搜索结果。摘要和已读取正文请以资料标记为准：\n\n`) +
-              state.citations.map((c: any) => `- **[${c.index}] ${c.title}** (\`${c.domain}\`)\n  > ${c.snippet}`).join('\n') +
-              `\n\n点击气泡底部的 **🌐 权威网站外链卡片** 即可直接访问官方文档！`;
+            replyText = buildCitationFallbackReply(message, state.citations);
           } else {
             replyText =
               `喵呜~ 我是温暖书房的 3D 像素绒毛奶牛猫 **禾硙** 🐾！关于「**${message}**」，已为你匹配了站内相关课程与知识点，快看看下方的直达胶囊吧！`;

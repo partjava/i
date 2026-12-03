@@ -418,8 +418,9 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   }, [spawnFlyEmojis]);
 
   useEffect(() => {
+    if (!showHistoryMode) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, showHistoryMode]);
+  }, [messages.length, showHistoryMode]);
 
   // ===== 3D 控制回调 =====
   const activatePostureModel = useCallback((targetPosture: CatPosture) => {
@@ -1089,7 +1090,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
           {archive.error && !showArchive && <div role="alert" className="absolute top-2 left-1/2 -translate-x-1/2 z-30 max-w-md px-3 py-2 rounded-lg bg-[#1C222D] border border-[#D4AD72]/40 text-[#F2EDE4] text-xs">{archive.error}</div>}
           {showArchive && <HistoryPanel
             sessions={archive.sessions} loading={archive.loading} error={archive.error} signedIn={!!account}
-            disabled={isTyping || authStatus === 'loading'} activeId={archive.activeId}
+            disabled={isTyping || authStatus === 'loading'} activeId={archive.activeId} paperTheme={paperTheme}
             onClose={() => setShowArchive(false)} onRefresh={() => { void archive.refresh(); }}
             onNew={() => { if (dispatchLock.current) return; archive.newChat(); setShowArchive(false); setShowHistoryMode(false); setShowBubble(true); }}
             onCurrent={() => { setShowArchive(false); setShowHistoryMode(true); setShowBubble(true); }}

@@ -98,8 +98,8 @@
 }
 .bubble :global(.prose) {
   color: #0F1D33;
-  font-size: 14px;
-  line-height: 1.8;
+  font-size: 13px;
+  line-height: 1.62;
   overflow-wrap: anywhere;
   --tw-prose-body: #0F1D33;
   --tw-prose-headings: #0F1D33;
@@ -110,10 +110,33 @@
   --tw-prose-code: #1B3B6F;
   --tw-prose-quotes: #475569;
 }
-.bubble :global(.prose p),
-.bubble :global(.prose li),
+.bubble :global(.prose code::before),
+.bubble :global(.prose code::after) {
+  content: none !important;
+}
+.bubble :global(.prose blockquote p::before),
+.bubble :global(.prose blockquote p::after) {
+  content: none !important;
+}
+.bubble :global(.prose p) {
+  color: inherit;
+  margin: 0.35em 0;
+}
+.bubble :global(.prose ul),
+.bubble :global(.prose ol) {
+  margin: 0.35em 0;
+  padding-left: 1.25em;
+}
+.bubble :global(.prose li) {
+  color: inherit;
+  margin: 0.2em 0;
+}
 .bubble :global(.prose blockquote) {
   color: inherit;
+  margin: 0.35em 0;
+}
+.bubble :global(.prose blockquote p) {
+  margin: 0.15em 0;
 }
 .bubble :global(.prose strong) {
   font-weight: 600;
@@ -124,6 +147,25 @@
 .bubble :global(.prose h3),
 .bubble :global(.prose h4) {
   color: inherit;
+}
+.bubble :global(.prose h1) {
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0.55em 0 0.25em;
+  font-weight: 700;
+}
+.bubble :global(.prose h2) {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0.5em 0 0.25em;
+  font-weight: 700;
+}
+.bubble :global(.prose h3),
+.bubble :global(.prose h4) {
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin: 0.45em 0 0.2em;
+  font-weight: 600;
 }
 .bubbleTitle { color: #0F1D33; }
 .bubbleBtn { color: #334155; }
@@ -454,7 +496,7 @@
   .headerActions { gap: 5px; }
   .headerActions button { padding: 4px 8px; font-size: 11px; border-radius: 7px; }
   .bubbleHeader { padding: 8px 10px; }
-  .bubble :global(.prose) { font-size: 13px; line-height: 1.65; }
+  .bubble :global(.prose) { font-size: 12.5px; line-height: 1.58; }
   .shortcuts {
     display: flex;
     flex-wrap: nowrap;

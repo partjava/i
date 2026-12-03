@@ -595,7 +595,7 @@ export default function CatStage(props: CatStageProps) {
 
       {/* 毛色逆光 & 立体/像素五官微调面板 */}
       {showTuningPanel && (
-        <div className="absolute top-3 left-3 z-20 w-72 bg-[#151921]/94 backdrop-blur-md border border-[#D4AD72]/35 rounded-xl p-3.5 text-xs text-[#F2EDE4] shadow-2xl space-y-2.5">
+        <div className="absolute top-3 left-3 z-20 w-72 bg-[#151921]/[0.94] backdrop-blur-md border border-[#D4AD72]/35 rounded-xl p-3.5 text-xs text-[#F2EDE4] shadow-2xl space-y-2.5">
           <div className="flex items-center justify-between border-b border-white/10 pb-2">
             <span className="font-semibold text-[#D4AD72]">五官与毛色微调</span>
             <button onClick={onCloseTuning} className="text-[#CBD5E1]/70 hover:text-white">✕</button>
@@ -697,7 +697,7 @@ export default function CatStage(props: CatStageProps) {
 
       {/* 加载进度覆盖层（人格化：禾硙正在醒来） */}
       {isLoading && (
-        <div className="absolute inset-0 bg-[#0E1116]/92 flex items-center justify-center backdrop-blur-sm z-20">
+        <div className="absolute inset-0 bg-[#0E1116]/[0.92] flex items-center justify-center backdrop-blur-sm z-20">
           <div className="text-center text-[#F2EDE4] max-w-sm px-4">
             <div className="text-5xl mb-5 animate-bounce">🐱</div>
             <div className="text-lg sm:text-xl font-serif font-semibold mb-4 tracking-wider text-[#F2EDE4]">

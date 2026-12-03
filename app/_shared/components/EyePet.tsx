@@ -20,9 +20,8 @@ export interface EyePetProps {
 }
 
 /**
- * 禾硙 (TsuYi) 高还原度二头身奶牛猫互动组件
- * 复刻参考图：梨形包子脸、八字白面具、金琥珀琉璃大眼（内层虹膜+大瞳孔随鼠标平滑转动）、
- * 粉嫩耳窝、花生豆立体 ω 吻部、粉鼻头、胸前 V 形白围兜与山竹白手套（输密码捂眼/明文偷看）
+ * 禾硙（Unolgy）高清矢量二头身奶牛猫互动组件
+ * 零 SVG 噪点滤镜（平滑高精度贝塞尔曲线 + 琉璃琥珀金瞳 + 鎏金项圈小铃铛 + 呼吸微动 + 捂眼偷看交互）
  */
 export default function EyePet({
   focusField = 'none',
@@ -71,7 +70,7 @@ export default function EyePet({
     let timer: ReturnType<typeof setTimeout>;
     let innerTimer: ReturnType<typeof setTimeout>;
     const blinkLoop = () => {
-      const delay = 2500 + Math.random() * 2800;
+      const delay = 2600 + Math.random() * 2800;
       timer = setTimeout(() => {
         setBlink(true);
         innerTimer = setTimeout(() => setBlink(false), 140);
@@ -90,13 +89,13 @@ export default function EyePet({
   let irisY = 0;
   if (focusField === 'account') {
     const progress = Math.min(inputLength, 22) / 22;
-    irisX = 2.5 + progress * 3.8;
-    irisY = 1.8;
+    irisX = 2.4 + progress * 3.8;
+    irisY = 1.6;
   } else if (center.x || center.y) {
     const dx = mouse.x - center.x;
     const dy = mouse.y - center.y;
     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const maxMove = 5.2;
+    const maxMove = 5.0;
     const move = (Math.min(dist, 240) / 240) * maxMove;
     irisX = (dx / dist) * move;
     irisY = (dy / dist) * move;
@@ -117,16 +116,16 @@ export default function EyePet({
     (hasError
       ? '哎呀，填写的信息好像有点小问题喵~'
       : isSuccess
-      ? '太棒啦！禾硙欢迎你来到禾硙喵 ✨'
+      ? '太棒啦！欢迎来到禾硙 Unolgy 喵 ✨'
       : isPeeking
       ? '偷偷露只眼帮你检查密码有没有输错 🫣'
       : isCoveringEyes
       ? '非礼勿视！禾硙绝不偷看你的密码喵 🙈'
       : focusField === 'account'
       ? '正在认真核对你的账号信息喵~ ✍️'
-      : '嗨！我是禾硙 TsuYi，动动鼠标看我大眼睛喵~');
+      : '嗨！我是禾硙 Unolgy，动动鼠标看我大眼睛喵~');
 
-  const scale = compact ? 0.54 : 1;
+  const scale = compact ? 0.56 : 1;
 
   return (
     <div
@@ -145,182 +144,174 @@ export default function EyePet({
       {/* 顶部互动对话气泡 */}
       {!compact && (
         <div
-          className={`mb-1.5 px-3.5 py-1 rounded-2xl text-xs font-medium shadow-sm border transition-all duration-300 flex items-center gap-1.5 ${
+          className={`mb-2 px-3.5 py-1.5 rounded-2xl text-xs font-medium shadow-sm border backdrop-blur-md transition-all duration-300 flex items-center gap-1.5 ${
             hasError
-              ? 'bg-rose-50 border-rose-200 text-rose-700'
+              ? 'bg-rose-50/95 border-rose-200 text-rose-700 dark:bg-rose-950/80 dark:border-rose-500/40 dark:text-rose-200'
               : isCoveringEyes
-              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-              : 'bg-white/95 border-slate-200/90 text-slate-700'
+              ? 'bg-indigo-50/95 border-indigo-200 text-indigo-700 dark:bg-indigo-950/80 dark:border-indigo-500/40 dark:text-indigo-200'
+              : 'bg-white/95 border-slate-200/90 text-slate-700 dark:bg-[#151921]/95 dark:border-[#D4AD72]/40 dark:text-[#F2EDE4]'
           }`}
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72] animate-pulse shrink-0" />
           <span>{bubbleText}</span>
         </div>
       )}
 
-      {/* 二头身奶牛猫「禾硙」高清矢量毛绒画布 */}
+      {/* 二头身奶牛猫「禾硙」高清 Studio 级矢量画布 */}
       <div
         className="relative transition-transform duration-300"
         style={{
           transform: bounce ? 'translateY(-11px) scale(1.03)' : 'translateY(0)',
-          filter: 'drop-shadow(0 12px 22px rgba(15, 23, 42, 0.16))',
+          filter: 'drop-shadow(0 14px 24px rgba(15, 29, 51, 0.18))',
         }}
       >
         <svg
-          width="176"
-          height="182"
-          viewBox="0 0 200 208"
+          width="180"
+          height="190"
+          viewBox="0 0 200 212"
           className="overflow-visible"
+          aria-hidden="true"
         >
           <defs>
-            {/* 边缘蓬松毛刺 SVG 滤镜（让猫耳、胖脸颊与白围兜呈现参考图的真实细密绒毛边缘，而内部100%实心无噪点！） */}
-            <filter id="hejuFluffyEdge" x="-12%" y="-12%" width="124%" height="124%">
-              <feTurbulence
-                type="fractalNoise"
-                baseFrequency="0.75"
-                numOctaves="3"
-                seed="7"
-                result="noise"
-              />
-              <feDisplacementMap
-                in="SourceGraphic"
-                in2="noise"
-                scale="3.2"
-                xChannelSelector="R"
-                yChannelSelector="G"
-              />
-            </filter>
-
-            <filter id="hejuSoftFur" x="-8%" y="-8%" width="116%" height="116%">
-              <feTurbulence
-                type="fractalNoise"
-                baseFrequency="0.9"
-                numOctaves="2"
-                seed="12"
-                result="noise"
-              />
-              <feDisplacementMap
-                in="SourceGraphic"
-                in2="noise"
-                scale="2.1"
-                xChannelSelector="R"
-                yChannelSelector="G"
-              />
-            </filter>
-
-            {/* 炭黑丝绒毛发渐变 */}
-            <radialGradient id="hejuBlackFur" cx="46%" cy="32%" r="64%">
-              <stop offset="0%" stopColor="#2b2e38" />
-              <stop offset="48%" stopColor="#181a20" />
-              <stop offset="100%" stopColor="#0d0e12" />
+            {/* 丝绒玄黑皮毛渐变（立体光泽质感） */}
+            <radialGradient id="hejuBlackCoat" cx="44%" cy="28%" r="68%">
+              <stop offset="0%" stopColor="#343B4D" />
+              <stop offset="46%" stopColor="#191D27" />
+              <stop offset="100%" stopColor="#0C0E14" />
             </radialGradient>
 
-            {/* 奶油白蓬松腮毛与下巴渐变（内部实心柔滑，底部带温暖体积阴影） */}
-            <radialGradient id="hejuCreamWhite" cx="50%" cy="38%" r="62%">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="68%" stopColor="#f4f5f7" />
-              <stop offset="92%" stopColor="#e2e5ec" />
-              <stop offset="100%" stopColor="#cfd4df" />
-            </radialGradient>
-
-            {/* 立体花生豆吻部（ω 嘴包）渐变 */}
-            <radialGradient id="hejuMuzzlePad" cx="45%" cy="35%" r="65%">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="70%" stopColor="#f3f4f6" />
-              <stop offset="100%" stopColor="#d5d9e2" />
-            </radialGradient>
-
-            {/* 粉嫩内耳渐变 */}
-            <linearGradient id="hejuInnerEar" x1="0%" y1="0%" x2="20%" y2="100%">
-              <stop offset="0%" stopColor="#f47292" />
-              <stop offset="55%" stopColor="#e05275" />
-              <stop offset="100%" stopColor="#9e2f4b" />
+            {/* 顶部高光月牙光泽 */}
+            <linearGradient id="hejuCrownSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.16)" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
             </linearGradient>
 
-            {/* 桃粉爱心鼻头渐变 */}
-            <radialGradient id="hejuPinkNose" cx="38%" cy="30%" r="68%">
-              <stop offset="0%" stopColor="#ff9ebb" />
-              <stop offset="55%" stopColor="#ec6285" />
-              <stop offset="100%" stopColor="#c83e62" />
+            {/* 奶霜白面具与胸围兜 */}
+            <radialGradient id="hejuPearlWhite" cx="50%" cy="35%" r="64%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="70%" stopColor="#F5F7FA" />
+              <stop offset="94%" stopColor="#E4E8F0" />
+              <stop offset="100%" stopColor="#D1D7E4" />
             </radialGradient>
 
-            {/* 金琥珀色虹膜径向渐变（复刻参考图暖金琥珀色外环） */}
-            <radialGradient id="hejuAmberIris" cx="50%" cy="50%" r="50%">
-              <stop offset="55%" stopColor="#b86b14" />
-              <stop offset="76%" stopColor="#f3a833" />
-              <stop offset="92%" stopColor="#fbd065" />
-              <stop offset="100%" stopColor="#783f08" />
+            {/* 粉嫩耳窝渐变 */}
+            <linearGradient id="hejuEarPink" x1="15%" y1="0%" x2="40%" y2="100%">
+              <stop offset="0%" stopColor="#FF9BB8" />
+              <stop offset="55%" stopColor="#EB6287" />
+              <stop offset="100%" stopColor="#A63455" />
+            </linearGradient>
+
+            {/* 腮红柔光 */}
+            <radialGradient id="hejuBlush" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="rgba(255, 130, 162, 0.42)" />
+              <stop offset="100%" stopColor="rgba(255, 130, 162, 0)" />
             </radialGradient>
 
-            {/* 深浓咖啡黑大瞳孔渐变 */}
-            <radialGradient id="hejuDarkPupil" cx="50%" cy="42%" r="55%">
-              <stop offset="0%" stopColor="#140b07" />
-              <stop offset="78%" stopColor="#1f110b" />
-              <stop offset="100%" stopColor="#3b2114" />
+            {/* 鎏金铃铛渐变 */}
+            <radialGradient id="hejuGoldBell" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#FFF0B8" />
+              <stop offset="45%" stopColor="#D4AD72" />
+              <stop offset="100%" stopColor="#8F672B" />
             </radialGradient>
 
-            {/* 左眼眶裁剪蒙版（确保眼珠在眼眶内部平滑转动不溢出） */}
+            {/* 桃粉鼻头 */}
+            <radialGradient id="hejuNoseGrad" cx="38%" cy="30%" r="68%">
+              <stop offset="0%" stopColor="#FFB0C8" />
+              <stop offset="55%" stopColor="#EE658A" />
+              <stop offset="100%" stopColor="#C43C61" />
+            </radialGradient>
+
+            {/* 金琥珀琉璃虹膜渐变 */}
+            <radialGradient id="hejuAmberIris" cx="50%" cy="52%" r="50%">
+              <stop offset="48%" stopColor="#B85D0B" />
+              <stop offset="74%" stopColor="#F3A62E" />
+              <stop offset="91%" stopColor="#FFE082" />
+              <stop offset="100%" stopColor="#6D3604" />
+            </radialGradient>
+
+            {/* 浓醇咖啡黑大瞳孔 */}
+            <radialGradient id="hejuPupilGrad" cx="50%" cy="40%" r="58%">
+              <stop offset="0%" stopColor="#0E0806" />
+              <stop offset="80%" stopColor="#1B100B" />
+              <stop offset="100%" stopColor="#3B2114" />
+            </radialGradient>
+
             <clipPath id="hejuLeftEyeClip">
-              <ellipse cx="67" cy="84" rx="17.5" ry="16" transform="rotate(-4 67 84)" />
+              <ellipse cx="68" cy="85" rx="17.2" ry="15.8" transform="rotate(-3.5 68 85)" />
             </clipPath>
-            {/* 右眼眶裁剪蒙版 */}
             <clipPath id="hejuRightEyeClip">
-              <ellipse cx="133" cy="84" rx="17.5" ry="16" transform="rotate(4 133 84)" />
+              <ellipse cx="132" cy="85" rx="17.2" ry="15.8" transform="rotate(3.5 132 85)" />
             </clipPath>
           </defs>
 
-          {/* 地面柔和投影 */}
-          <ellipse cx="100" cy="195" rx="54" ry="8" fill="rgba(15, 23, 42, 0.12)" />
+          {/* 地面柔和阴影 */}
+          <ellipse cx="100" cy="198" rx="52" ry="7.5" fill="rgba(15, 29, 51, 0.13)" />
 
-          {/* ================= 1. 身体与尾巴层（敦实二头身坐姿） ================= */}
-          <g>
-            {/* 右后侧毛茸茸小短尾 */}
-            <path
-              d="M 134 176 Q 162 172 158 158 Q 154 148 136 160 Z"
-              fill="#14161d"
-              filter="url(#hejuFluffyEdge)"
+          {/* ================= 1. 身体、尾巴与项圈层 ================= */}
+          <g
+            style={{
+              transformOrigin: '100px 188px',
+              animation: 'hejuBreathe 3.4s ease-in-out infinite',
+            }}
+          >
+            {/* 小短尾（带白色尾尖萌点） */}
+            <g
               style={{
-                transformOrigin: '134px 172px',
+                transformOrigin: '134px 175px',
                 animation: 'hejuTailWag 3.2s ease-in-out infinite',
               }}
-            />
+            >
+              <path
+                d="M 133 177 C 152 178, 166 168, 162 155 C 159 146, 146 149, 136 161 Z"
+                fill="url(#hejuBlackCoat)"
+              />
+              <path
+                d="M 157 151 C 161 151, 163 155, 160 160 C 156 162, 152 156, 157 151 Z"
+                fill="url(#hejuPearlWhite)"
+                opacity="0.92"
+              />
+            </g>
 
-            {/* 敦实小身体（炭黑外披肩） */}
+            {/* 圆润小身体 */}
             <path
-              d="M 62 126 C 54 148, 54 176, 58 190 L 142 190 C 146 176, 146 148, 138 126 Z"
-              fill="url(#hejuBlackFur)"
-              filter="url(#hejuFluffyEdge)"
+              d="M 62 128 C 52 150, 52 178, 59 192 Q 100 196 141 192 C 148 178, 148 150, 138 128 Z"
+              fill="url(#hejuBlackCoat)"
             />
 
-            {/* 胸前标志性心形/V形大白围兜（内部实心奶油白，边缘毛茸茸） */}
+            {/* 胸前心形珍珠白围兜 */}
             <path
-              d="M 70 128 Q 100 134 130 128 C 128 148, 115 168, 100 177 C 85 168, 72 148, 70 128 Z"
-              fill="url(#hejuCreamWhite)"
-              filter="url(#hejuSoftFur)"
+              d="M 72 132 Q 100 140 128 132 C 127 153, 114 172, 100 180 C 86 172, 73 153, 72 132 Z"
+              fill="url(#hejuPearlWhite)"
             />
 
-            {/* 后脚两侧微露的白爪尖 */}
-            <ellipse cx="62" cy="188" rx="9" ry="6" fill="url(#hejuCreamWhite)" filter="url(#hejuSoftFur)" />
-            <ellipse cx="138" cy="188" rx="9" ry="6" fill="url(#hejuCreamWhite)" filter="url(#hejuSoftFur)" />
+            {/* 两侧微露白后爪尖 */}
+            <ellipse cx="63" cy="190" rx="8.5" ry="5.5" fill="url(#hejuPearlWhite)" />
+            <ellipse cx="137" cy="190" rx="8.5" ry="5.5" fill="url(#hejuPearlWhite)" />
 
-            {/* 前腿黑色袖管（当不捂眼时自然垂立在胸前） */}
+            {/* 乖巧坐姿时垂立在胸前的黑色袖管 */}
             {!isCoveringEyes && (
               <g>
-                <path
-                  d="M 65 148 L 63 184 L 94 184 L 93 156 Z"
-                  fill="url(#hejuBlackFur)"
-                  filter="url(#hejuSoftFur)"
-                />
-                <path
-                  d="M 107 156 L 106 184 L 137 184 L 135 148 Z"
-                  fill="url(#hejuBlackFur)"
-                  filter="url(#hejuSoftFur)"
-                />
+                <path d="M 65 148 C 63 162, 63 176, 65 186 L 92 186 C 92 172, 91 160, 90 153 Z" fill="url(#hejuBlackCoat)" />
+                <path d="M 110 153 C 109 160, 108 172, 108 186 L 135 186 C 137 176, 137 162, 135 148 Z" fill="url(#hejuBlackCoat)" />
               </g>
             )}
+
+            {/* 禾硙深海蓝 × 鎏金项圈与金铃铛 */}
+            <path
+              d="M 67 128 Q 100 141 133 128 Q 134 134 131 137 Q 100 149 69 137 Q 66 134 67 128 Z"
+              fill="#1B3B6F"
+              stroke="#D4AD72"
+              strokeWidth="1.3"
+            />
+            <g transform="translate(100, 144)">
+              <circle cx="0" cy="0" r="6.8" fill="url(#hejuGoldBell)" stroke="#8F672B" strokeWidth="0.9" />
+              <circle cx="-2.1" cy="-2.2" r="1.7" fill="rgba(255,255,255,0.85)" />
+              <line x1="-4.5" y1="2.4" x2="4.5" y2="2.4" stroke="#6E4B19" strokeWidth="1.2" strokeLinecap="round" />
+              <circle cx="0" cy="2.6" r="1.3" fill="#5A3B12" />
+            </g>
           </g>
 
-          {/* ================= 2. 二头身大包子头层（随鼠标灵动歪头） ================= */}
+          {/* ================= 2. 头部轮廓、双耳、八字面具与琉璃大眼 ================= */}
           <g
             style={{
               transform: `rotate(${headTilt}deg) translate(${irisX * 0.28}px, ${irisY * 0.2}px)`,
@@ -328,376 +319,240 @@ export default function EyePet({
               transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {/* 左猫耳（外圈蓬松黑毛 + 内部粉嫩耳窝 + 耳道口细毛） */}
-            <g>
+            {/* 左耳 */}
+            <g
+              style={{
+                transformOrigin: '52px 54px',
+                animation: 'hejuEarLeft 6s ease-in-out infinite',
+              }}
+            >
               <path
-                d="M 38 68 C 28 42, 30 18, 40 14 C 50 10, 72 24, 84 40 Z"
-                fill="url(#hejuBlackFur)"
-                filter="url(#hejuFluffyEdge)"
+                d="M 39 70 C 28 45, 30 20, 41 15 C 51 11, 71 24, 83 41 Z"
+                fill="url(#hejuBlackCoat)"
               />
               <path
-                d="M 45 58 C 39 40, 41 25, 47 23 C 53 21, 67 31, 74 42 Z"
-                fill="url(#hejuInnerEar)"
+                d="M 46 58 C 40 41, 41 26, 48 23 C 54 21, 67 31, 73 42 Z"
+                fill="url(#hejuEarPink)"
               />
-              {/* 耳廓内侧深色耳毛簇 */}
               <path
-                d="M 43 56 L 52 48 M 45 60 L 56 52 M 68 38 L 60 44"
-                stroke="#181a22"
-                strokeWidth="2.2"
+                d="M 45 55 Q 51 50 56 51 M 67 39 Q 62 43 60 47"
+                stroke="#181C26"
+                strokeWidth="1.8"
                 strokeLinecap="round"
-                opacity="0.75"
+                fill="none"
+                opacity="0.7"
               />
             </g>
 
-            {/* 右猫耳 */}
-            <g>
+            {/* 右耳 */}
+            <g
+              style={{
+                transformOrigin: '148px 54px',
+                animation: 'hejuEarRight 6.4s ease-in-out infinite',
+              }}
+            >
               <path
-                d="M 162 68 C 172 42, 170 18, 160 14 C 150 10, 128 24, 116 40 Z"
-                fill="url(#hejuBlackFur)"
-                filter="url(#hejuFluffyEdge)"
+                d="M 161 70 C 172 45, 170 20, 159 15 C 149 11, 129 24, 117 41 Z"
+                fill="url(#hejuBlackCoat)"
               />
               <path
-                d="M 155 58 C 161 40, 159 25, 153 23 C 147 21, 133 31, 126 42 Z"
-                fill="url(#hejuInnerEar)"
+                d="M 154 58 C 160 41, 159 26, 152 23 C 146 21, 133 31, 127 42 Z"
+                fill="url(#hejuEarPink)"
               />
               <path
-                d="M 157 56 L 148 48 M 155 60 L 144 52 M 132 38 L 140 44"
-                stroke="#181a22"
-                strokeWidth="2.2"
+                d="M 155 55 Q 149 50 144 51 M 133 39 Q 138 43 140 47"
+                stroke="#181C26"
+                strokeWidth="1.8"
                 strokeLinecap="round"
-                opacity="0.75"
+                fill="none"
+                opacity="0.7"
               />
             </g>
 
-            {/* 梨形大包子头黑色基底（上窄下宽，双颊饱满圆润） */}
+            {/* 梨形大包子头轮廓（边缘微雕双颊绒毛弧度，纯净零锯齿） */}
             <path
-              d="M 100 30
-                 C 134 30, 156 48, 164 76
-                 C 173 106, 156 134, 100 135
-                 C 44 134, 27 106, 36 76
-                 C 44 48, 66 30, 100 30 Z"
-              fill="url(#hejuBlackFur)"
-              filter="url(#hejuFluffyEdge)"
+              d="M 100 31
+                 C 133 31, 155 48, 163 75
+                 C 168 90, 169 102, 163 113
+                 C 155 127, 132 136, 100 136
+                 C 68 136, 45 127, 37 113
+                 C 31 102, 32 90, 37 75
+                 C 45 48, 67 31, 100 31 Z"
+              fill="url(#hejuBlackCoat)"
             />
 
-            {/* 标志性「八字白面具 + 胖嘟嘟白脸颊与圆下巴」（内部实心纯白，边缘细密绒毛过渡） */}
+            {/* 头部柔和丝绒光晕 */}
+            <ellipse cx="100" cy="49" rx="44" ry="15" fill="url(#hejuCrownSheen)" />
+
+            {/* 经典八字奶霜白面具 */}
             <path
-              d="M 100 54
-                 C 104 64, 108 78, 115 88
-                 C 126 98, 146 102, 158 108
-                 C 148 126, 128 136, 100 136
-                 C 72 136, 52 126, 42 108
-                 C 54 102, 74 98, 85 88
-                 C 92 78, 96 64, 100 54 Z"
-              fill="url(#hejuCreamWhite)"
-              filter="url(#hejuSoftFur)"
+              d="M 100 50
+                 C 104 62, 108 77, 117 88
+                 C 129 97, 149 102, 159 109
+                 C 150 126, 129 136, 100 136
+                 C 71 136, 50 126, 41 109
+                 C 51 102, 71 97, 83 88
+                 C 92 77, 96 62, 100 50 Z"
+              fill="url(#hejuPearlWhite)"
             />
 
-            {/* 眉心八字白尖顶部的柔和灰白过渡绒毛 */}
-            <path
-              d="M 100 47 C 103 55, 106 66, 109 74 L 91 74 C 94 66, 97 55, 100 47 Z"
-              fill="url(#hejuCreamWhite)"
-              opacity="0.78"
-              filter="url(#hejuFluffyEdge)"
-            />
+            {/* 双颊柔粉腮红 */}
+            <ellipse cx="55" cy="103" rx="11" ry="6" fill="url(#hejuBlush)" />
+            <ellipse cx="145" cy="103" rx="11" ry="6" fill="url(#hejuBlush)" />
 
-            {/* 下巴底部的柔和体积阴影弧线（塑造圆滚滚的胖下巴立体感） */}
+            {/* 下巴立体弧线阴影 */}
             <path
-              d="M 60 122 Q 100 136 140 122"
+              d="M 65 125 Q 100 136 135 125"
               fill="none"
-              stroke="rgba(180, 188, 204, 0.45)"
-              strokeWidth="4"
+              stroke="rgba(166, 176, 196, 0.42)"
+              strokeWidth="3"
               strokeLinecap="round"
             />
 
-            {/* ================= 3. 分层可动金琥珀琉璃大眼 ================= */}
+            {/* ================= 3. 分层金琥珀琉璃大眼 ================= */}
             {isSuccess || bounce ? (
-              /* 开心弯弯月牙笑眼 ^ ^ */
               <g>
-                <path
-                  d="M 50 86 Q 67 68 84 86"
-                  fill="none"
-                  stroke="#f5b041"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 50 84 Q 67 66 84 84"
-                  fill="none"
-                  stroke="#140b07"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 116 86 Q 133 68 150 86"
-                  fill="none"
-                  stroke="#f5b041"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 116 84 Q 133 66 150 84"
-                  fill="none"
-                  stroke="#140b07"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
+                <path d="M 51 87 Q 68 69 85 87" fill="none" stroke="#F5A62E" strokeWidth="5.2" strokeLinecap="round" />
+                <path d="M 51 85 Q 68 67 85 85" fill="none" stroke="#160C07" strokeWidth="3.4" strokeLinecap="round" />
+                <path d="M 115 87 Q 132 69 149 87" fill="none" stroke="#F5A62E" strokeWidth="5.2" strokeLinecap="round" />
+                <path d="M 115 85 Q 132 67 149 85" fill="none" stroke="#160C07" strokeWidth="3.4" strokeLinecap="round" />
               </g>
             ) : (
               <g>
-                {/* ---------- 左眼 ---------- */}
+                {/* 左眼 */}
                 <g
                   style={{
                     transform: `scaleY(${blink ? 0.06 : 1})`,
-                    transformOrigin: '67px 84px',
+                    transformOrigin: '68px 85px',
                     transition: 'transform 0.08s ease',
                   }}
                 >
-                  {/* 眼眶深色外包边（浓密黑眼线） */}
-                  <ellipse
-                    cx="67"
-                    cy="84"
-                    rx="19"
-                    ry="17.5"
-                    transform="rotate(-4 67 84)"
-                    fill="#0b0c10"
-                  />
-
-                  {/* 眼眶内部裁剪区：金琥珀虹膜 + 超大深褐瞳孔 + 双高光（随鼠标平滑转动！） */}
+                  <ellipse cx="68" cy="85" rx="18.8" ry="17.2" transform="rotate(-3.5 68 85)" fill="#0B0D12" />
                   <g clipPath="url(#hejuLeftEyeClip)">
-                    {/* 暖金底衬 */}
-                    <rect x="45" y="64" width="44" height="40" fill="#d98a26" />
-
-                    {/* 随鼠标移动的虹膜与大瞳孔组 */}
+                    <rect x="46" y="65" width="44" height="40" fill="#D98A26" />
                     <g
                       style={{
                         transform: `translate(${irisX}px, ${irisY}px)`,
                         transition: 'transform 0.05s linear',
                       }}
                     >
-                      {/* 金琥珀色虹膜外环 */}
-                      <circle cx="67" cy="84" r="17" fill="url(#hejuAmberIris)" />
-                      {/* 超大深咖啡黑瞳孔（占 75%，无辜专注感的核心） */}
-                      <circle cx="67" cy="84" r="12.6" fill="url(#hejuDarkPupil)" />
-                      {/* 瞳孔底部暖棕微光反射弧 */}
+                      <circle cx="68" cy="85" r="16.8" fill="url(#hejuAmberIris)" />
+                      <circle cx="68" cy="85" r="12.2" fill="url(#hejuPupilGrad)" />
                       <path
-                        d="M 59 91 Q 67 96 75 91"
+                        d="M 60 92 Q 68 97 76 92"
                         fill="none"
-                        stroke="rgba(217, 138, 38, 0.38)"
-                        strokeWidth="2.2"
+                        stroke="rgba(243, 176, 62, 0.45)"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
-                      {/* 左上柔光窗大高光（复刻参考图弧形大高光） */}
-                      <ellipse
-                        cx="61"
-                        cy="77.5"
-                        rx="5.2"
-                        ry="3.4"
-                        transform="rotate(-28 61 77.5)"
-                        fill="rgba(255, 255, 255, 0.94)"
-                      />
-                      {/* 右上晶莹小圆点高光 */}
-                      <circle cx="73.5" cy="78.5" r="2.1" fill="rgba(255, 255, 255, 0.92)" />
+                      <ellipse cx="62" cy="78" rx="5" ry="3.2" transform="rotate(-26 62 78)" fill="rgba(255,255,255,0.96)" />
+                      <circle cx="74" cy="79.5" r="2" fill="rgba(255,255,255,0.92)" />
                     </g>
-
-                    {/* 上眼睑自然阴影压边（增加深邃立体感） */}
-                    <path
-                      d="M 46 72 Q 67 66 88 74 L 88 64 L 46 64 Z"
-                      fill="rgba(10, 12, 16, 0.32)"
-                    />
+                    <path d="M 46 73 Q 68 67 90 75 L 90 65 L 46 65 Z" fill="rgba(10, 12, 18, 0.34)" />
                   </g>
                 </g>
 
-                {/* ---------- 右眼 ---------- */}
+                {/* 右眼 */}
                 <g
                   style={{
-                    transform: `scaleY(${
-                      blink ? 0.06 : isPeeking ? 0.72 : 1
-                    })`,
-                    transformOrigin: '133px 84px',
+                    transform: `scaleY(${blink ? 0.06 : isPeeking ? 0.72 : 1})`,
+                    transformOrigin: '132px 85px',
                     transition: 'transform 0.08s ease',
                   }}
                 >
-                  {/* 眼眶深色外包边 */}
-                  <ellipse
-                    cx="133"
-                    cy="84"
-                    rx="19"
-                    ry="17.5"
-                    transform="rotate(4 133 84)"
-                    fill="#0b0c10"
-                  />
-
+                  <ellipse cx="132" cy="85" rx="18.8" ry="17.2" transform="rotate(3.5 132 85)" fill="#0B0D12" />
                   <g clipPath="url(#hejuRightEyeClip)">
-                    <rect x="111" y="64" width="44" height="40" fill="#d98a26" />
-
+                    <rect x="110" y="65" width="44" height="40" fill="#D98A26" />
                     <g
                       style={{
                         transform: `translate(${irisX}px, ${irisY}px)`,
                         transition: 'transform 0.05s linear',
                       }}
                     >
-                      <circle cx="133" cy="84" r="17" fill="url(#hejuAmberIris)" />
-                      <circle cx="133" cy="84" r="12.6" fill="url(#hejuDarkPupil)" />
+                      <circle cx="132" cy="85" r="16.8" fill="url(#hejuAmberIris)" />
+                      <circle cx="132" cy="85" r="12.2" fill="url(#hejuPupilGrad)" />
                       <path
-                        d="M 125 91 Q 133 96 141 91"
+                        d="M 124 92 Q 132 97 140 92"
                         fill="none"
-                        stroke="rgba(217, 138, 38, 0.38)"
-                        strokeWidth="2.2"
+                        stroke="rgba(243, 176, 62, 0.45)"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
-                      {/* 左上柔光窗大高光 */}
-                      <ellipse
-                        cx="127"
-                        cy="77.5"
-                        rx="5.2"
-                        ry="3.4"
-                        transform="rotate(-28 127 77.5)"
-                        fill="rgba(255, 255, 255, 0.94)"
-                      />
-                      {/* 右上晶莹小圆点高光 */}
-                      <circle cx="139.5" cy="78.5" r="2.1" fill="rgba(255, 255, 255, 0.92)" />
+                      <ellipse cx="126" cy="78" rx="5" ry="3.2" transform="rotate(-26 126 78)" fill="rgba(255,255,255,0.96)" />
+                      <circle cx="138" cy="79.5" r="2" fill="rgba(255,255,255,0.92)" />
                     </g>
-
-                    <path
-                      d="M 112 74 Q 133 66 154 72 L 154 64 L 112 64 Z"
-                      fill="rgba(10, 12, 16, 0.32)"
-                    />
+                    <path d="M 110 75 Q 132 67 154 73 L 154 65 L 110 65 Z" fill="rgba(10, 12, 18, 0.34)" />
                   </g>
                 </g>
               </g>
             )}
 
-            {/* ================= 4. 花生豆立体吻部（ω 胖嘴包）+ 粉鼻头 + 胡须 ================= */}
+            {/* ================= 4. 花生吻部 + 粉鼻头 + 胡须 ================= */}
             <g>
-              {/* ω 微笑唇线底部柔和阴影 */}
-              <path
-                d="M 81 105 Q 90 113 100 103 Q 110 113 119 105"
-                fill="none"
-                stroke="#8c92a4"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+              <ellipse cx="91" cy="100" rx="10.8" ry="7.8" transform="rotate(-7 91 100)" fill="#FFFFFF" />
+              <ellipse cx="109" cy="100" rx="10.8" ry="7.8" transform="rotate(7 109 100)" fill="#FFFFFF" />
 
-              {/* 左花生豆饱满吻部肉垫 */}
-              <ellipse
-                cx="90.5"
-                cy="99.5"
-                rx="11.5"
-                ry="8.2"
-                transform="rotate(-8 90.5 99.5)"
-                fill="url(#hejuMuzzlePad)"
-              />
-              {/* 右花生豆饱满吻部肉垫 */}
-              <ellipse
-                cx="109.5"
-                cy="99.5"
-                rx="11.5"
-                ry="8.2"
-                transform="rotate(8 109.5 99.5)"
-                fill="url(#hejuMuzzlePad)"
-              />
-
-              {/* 清晰的 ω 微笑唇线与人中 */}
               <path
-                d="M 82 103.5 Q 91 111 100 101.5 Q 109 111 118 103.5"
+                d="M 83 104 Q 91.5 111 100 102 Q 108.5 111 117 104"
                 fill="none"
-                stroke="#525866"
+                stroke="#4B5262"
                 strokeWidth="1.9"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <line
-                x1="100"
-                y1="95"
-                x2="100"
-                y2="102"
-                stroke="#525866"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
+              <line x1="100" y1="96" x2="100" y2="102.5" stroke="#4B5262" strokeWidth="1.8" strokeLinecap="round" />
 
-              {/* 报错时微微张开的小粉嘴 */}
-              {hasError && (
-                <ellipse cx="100" cy="107" rx="3.8" ry="3.2" fill="#e05275" />
-              )}
+              {hasError && <ellipse cx="100" cy="107.5" rx="3.6" ry="3" fill="#E05275" />}
 
-              {/* 桃粉立体爱心小鼻头（带高光） */}
               <path
-                d="M 93.5 91.5
-                   C 93.5 88.5, 106.5 88.5, 106.5 91.5
-                   C 106.5 94.5, 102.5 97.5, 100 98.5
-                   C 97.5 97.5, 93.5 94.5, 93.5 91.5 Z"
-                fill="url(#hejuPinkNose)"
+                d="M 94 92.2 C 94 89.2, 106 89.2, 106 92.2 C 106 95, 102.2 98, 100 98.8 C 97.8 98, 94 95, 94 92.2 Z"
+                fill="url(#hejuNoseGrad)"
               />
-              <ellipse
-                cx="98.5"
-                cy="91"
-                rx="2.6"
-                ry="1.1"
-                fill="rgba(255, 255, 255, 0.65)"
-              />
+              <ellipse cx="98.4" cy="91.6" rx="2.3" ry="1" fill="rgba(255, 255, 255, 0.72)" />
 
-              {/* 两侧晶莹微弯的三根白胡须（复刻参考图脸颊胡须） */}
               <g
                 fill="none"
-                stroke="rgba(255, 255, 255, 0.88)"
+                stroke="rgba(255, 255, 255, 0.9)"
                 strokeWidth="1.25"
                 strokeLinecap="round"
-                style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.25))' }}
+                style={{ filter: 'drop-shadow(0 1px 1.5px rgba(15,23,42,0.22))' }}
               >
-                {/* 左侧三根胡须 */}
-                <path d="M 78 96 Q 58 92 42 94" />
-                <path d="M 79 99.5 Q 58 99 40 103" />
-                <path d="M 81 103 Q 62 105 46 111" />
-                {/* 右侧三根胡须 */}
-                <path d="M 122 96 Q 142 92 158 94" />
-                <path d="M 121 99.5 Q 142 99 160 103" />
-                <path d="M 119 103 Q 138 105 154 111" />
+                <path d="M 78 96.5 Q 58 93 43 95" />
+                <path d="M 79 100 Q 59 99.5 41 103.5" />
+                <path d="M 81 103.5 Q 62 105.5 47 111" />
+                <path d="M 122 96.5 Q 142 93 157 95" />
+                <path d="M 121 100 Q 141 99.5 159 103.5" />
+                <path d="M 119 103.5 Q 138 105.5 153 111" />
               </g>
             </g>
           </g>
 
-          {/* ================= 5. 山竹白手套前爪（平时乖巧并拢，输密码时举起捂住大眼睛！） ================= */}
-          {/* 左白手套前爪 */}
+          {/* ================= 5. 山竹白手套前爪（支持捂眼与明文偷看） ================= */}
           <g
             style={{
               transform: isCoveringEyes
                 ? 'translate(-12px, -96px) rotate(22deg)'
                 : 'translate(0px, 0px) rotate(0deg)',
-              transformOrigin: '80px 185px',
+              transformOrigin: '80px 186px',
               transition: 'transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1)',
             }}
           >
-            {/* 捂眼时连带的黑色小手臂 */}
             {isCoveringEyes && (
-              <path
-                d="M 54 205 L 64 176 L 92 178 L 86 208 Z"
-                fill="url(#hejuBlackFur)"
-                filter="url(#hejuSoftFur)"
-              />
+              <path d="M 55 206 L 65 177 L 92 179 L 86 208 Z" fill="url(#hejuBlackCoat)" />
             )}
-            {/* 圆滚滚的山竹白爪 */}
-            <ellipse
-              cx="80"
-              cy="185"
-              rx="15.5"
-              ry="10.5"
-              fill="url(#hejuCreamWhite)"
-              filter="url(#hejuSoftFur)"
-            />
-            {/* 山竹脚趾分界线 */}
+            <ellipse cx="80" cy="186" rx="15" ry="10.2" fill="url(#hejuPearlWhite)" stroke="#D5DBE7" strokeWidth="0.8" />
+            {isCoveringEyes && (
+              <ellipse cx="80" cy="187" rx="4.5" ry="3.2" fill="#F8A5BC" opacity="0.65" />
+            )}
             <path
-              d="M 73 181 Q 72 188 73 193 M 80 180 Q 80 188 80 194 M 87 181 Q 88 188 87 193"
+              d="M 73.5 182 Q 72.5 188 73.5 193 M 80 181 Q 80 188 80 194 M 86.5 182 Q 87.5 188 86.5 193"
               fill="none"
-              stroke="#c4cad8"
-              strokeWidth="1.6"
+              stroke="#C5CCDA"
+              strokeWidth="1.5"
               strokeLinecap="round"
             />
           </g>
 
-          {/* 右白手套前爪（点击显示密码 isPeeking 时，右爪悄悄往右下挪开露出右眼偷看！） */}
           <g
             style={{
               transform: isCoveringEyes
@@ -705,30 +560,22 @@ export default function EyePet({
                   ? 'translate(16px, -64px) rotate(-8deg)'
                   : 'translate(12px, -96px) rotate(-22deg)'
                 : 'translate(0px, 0px) rotate(0deg)',
-              transformOrigin: '120px 185px',
+              transformOrigin: '120px 186px',
               transition: 'transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1)',
             }}
           >
             {isCoveringEyes && (
-              <path
-                d="M 114 208 L 108 178 L 136 176 L 146 205 Z"
-                fill="url(#hejuBlackFur)"
-                filter="url(#hejuSoftFur)"
-              />
+              <path d="M 114 208 L 108 179 L 135 177 L 145 206 Z" fill="url(#hejuBlackCoat)" />
             )}
-            <ellipse
-              cx="120"
-              cy="185"
-              rx="15.5"
-              ry="10.5"
-              fill="url(#hejuCreamWhite)"
-              filter="url(#hejuSoftFur)"
-            />
+            <ellipse cx="120" cy="186" rx="15" ry="10.2" fill="url(#hejuPearlWhite)" stroke="#D5DBE7" strokeWidth="0.8" />
+            {isCoveringEyes && (
+              <ellipse cx="120" cy="187" rx="4.5" ry="3.2" fill="#F8A5BC" opacity="0.65" />
+            )}
             <path
-              d="M 113 181 Q 112 188 113 193 M 120 180 Q 120 188 120 194 M 127 181 Q 128 188 127 193"
+              d="M 113.5 182 Q 112.5 188 113.5 193 M 120 181 Q 120 188 120 194 M 126.5 182 Q 127.5 188 126.5 193"
               fill="none"
-              stroke="#c4cad8"
-              strokeWidth="1.6"
+              stroke="#C5CCDA"
+              strokeWidth="1.5"
               strokeLinecap="round"
             />
           </g>
@@ -738,7 +585,21 @@ export default function EyePet({
       <style>{`
         @keyframes hejuTailWag {
           0%, 100% { transform: rotate(0deg); }
-          50% { transform: rotate(11deg); }
+          50% { transform: rotate(10deg); }
+        }
+        @keyframes hejuBreathe {
+          0%, 100% { transform: scaleY(1); }
+          50% { transform: scaleY(1.018); }
+        }
+        @keyframes hejuEarLeft {
+          0%, 88%, 100% { transform: rotate(0deg); }
+          92% { transform: rotate(-6deg); }
+          96% { transform: rotate(2deg); }
+        }
+        @keyframes hejuEarRight {
+          0%, 82%, 100% { transform: rotate(0deg); }
+          87% { transform: rotate(6deg); }
+          91% { transform: rotate(-2deg); }
         }
       `}</style>
     </div>

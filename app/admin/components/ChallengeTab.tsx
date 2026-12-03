@@ -129,7 +129,7 @@ function CaseEditorList({
   isEval?: boolean;
 }) {
   const borderCls = isEval ? 'border-amber-900/40' : 'border-slate-700';
-  const textCls = isEval ? 'text-amber-300' : '';
+  const textCls = isEval ? 'text-amber-700 dark:text-amber-300' : '';
   const prefix = isEval ? '隐藏' : '';
 
   return (
@@ -558,7 +558,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                 dataIndex: 'username',
                 width: 120,
                 render: (name: string, r: AdminSubmission) => (
-                  <span className="font-semibold text-purple-300 text-xs">
+                  <span className="font-semibold text-purple-700 dark:text-purple-300 text-xs">
                     @{name || `UID-${r.userId}`}
                   </span>
                 ),
@@ -569,8 +569,8 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                 ellipsis: true,
                 render: (_: any, r: AdminSubmission) => (
                   <div className="text-xs">
-                    <span className="font-semibold text-slate-100">{r.challengeTitle}</span>
-                    <span className="text-slate-500 ml-1.5 text-[11px]">
+                    <span className="font-semibold text-content-primary">{r.challengeTitle}</span>
+                    <span className="text-content-muted ml-1.5 text-[11px]">
                       ({r.topicName || ''} / {r.subtopicName || ''})
                     </span>
                   </div>
@@ -591,7 +591,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                 dataIndex: 'executionTime',
                 width: 80,
                 render: (v?: number) => (
-                  <span className="font-mono text-slate-400 text-xs">
+                  <span className="font-mono text-content-secondary text-xs">
                     {v !== undefined && v !== null ? `${v}ms` : '—'}
                   </span>
                 ),
@@ -601,7 +601,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                 dataIndex: 'submittedAt',
                 width: 140,
                 render: (val: string) => (
-                  <span className="text-slate-400 text-xs">
+                  <span className="text-content-secondary text-xs">
                     {val ? val.replace('T', ' ').substring(0, 19) : '—'}
                   </span>
                 ),
@@ -642,13 +642,13 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             scroll={{ x: 'max-content' }}
             pagination={false}
             columns={[
-              { title: '草稿ID', dataIndex: 'id', width: 60, render: (v: number) => <span className="font-mono text-amber-400 text-xs">D#{v}</span> },
-              { title: '标题', dataIndex: 'levelTitle', ellipsis: true, render: (t: string) => <span className="font-semibold text-amber-100 text-xs">{t}</span> },
-              { title: '阶段', dataIndex: 'stageId', width: 60, render: (v: number) => <span className="font-mono text-xs text-slate-400">S{v}</span> },
+              { title: '草稿ID', dataIndex: 'id', width: 60, render: (v: number) => <span className="font-mono text-amber-600 dark:text-amber-400 text-xs">D#{v}</span> },
+              { title: '标题', dataIndex: 'levelTitle', ellipsis: true, render: (t: string) => <span className="font-semibold text-amber-800 dark:text-amber-200 text-xs">{t}</span> },
+              { title: '阶段', dataIndex: 'stageId', width: 60, render: (v: number) => <span className="font-mono text-xs text-content-secondary">S{v}</span> },
               { title: '主题/小节', key: 'topic', width: '20%', render: (_: any, r: any) => (
-                <span className="text-slate-400 text-xs">{r.topicName || '—'} / {r.subtopicName || '—'}</span>
+                <span className="text-content-secondary text-xs">{r.topicName || '—'} / {r.subtopicName || '—'}</span>
               )},
-              { title: '出题人', dataIndex: 'userId', width: 80, render: (v: number) => <span className="text-xs text-purple-400">{getAuthorName(v, users)}</span> },
+              { title: '出题人', dataIndex: 'userId', width: 80, render: (v: number) => <span className="text-xs text-purple-700 dark:text-purple-400">{getAuthorName(v, users)}</span> },
               { title: '状态', dataIndex: 'status', width: 70, render: (v: string) => (
                 <Tag color={v === 'pending' ? 'orange' : v === 'approved' ? 'green' : 'red'} className="text-[10px]">
                   {v === 'pending' ? '待审' : v === 'approved' ? '已通过' : '已驳回'}
@@ -687,11 +687,11 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
         scroll={{ x: 'max-content' }}
         pagination={{ pageSize: 10, showTotal: (t) => `共 ${t} 道关卡` }}
         columns={[
-          { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-indigo-400 text-xs">#{v}</span> },
-          { title: '关卡标题', dataIndex: 'title', ellipsis: true, render: (t: string) => <span className="font-semibold text-slate-100 text-xs">{t}</span> },
-          { title: '阶段', dataIndex: 'stageId', width: 70, render: (v: number) => <span className="font-mono text-xs text-slate-400">S{v}</span> },
+          { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-indigo-600 dark:text-indigo-400 text-xs">#{v}</span> },
+          { title: '关卡标题', dataIndex: 'title', ellipsis: true, render: (t: string) => <span className="font-semibold text-content-primary text-xs">{t}</span> },
+          { title: '阶段', dataIndex: 'stageId', width: 70, render: (v: number) => <span className="font-mono text-xs text-content-secondary">S{v}</span> },
           { title: '主题 / 小节', key: 'topic', width: '20%', render: (_: any, r: ChallengeRecord) => (
-            <span className="text-slate-400 text-xs">{r.topicName || '—'} / {r.subtopicName || '—'}</span>
+            <span className="text-content-secondary text-xs">{r.topicName || '—'} / {r.subtopicName || '—'}</span>
           )},
           { title: '序号', dataIndex: 'levelIndex', width: 50, render: (v: number) => <span className="font-mono text-xs">{v}</span> },
           { title: '难度', dataIndex: 'difficulty', width: 60, render: (v: string) => {
@@ -738,11 +738,11 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             scroll={{ x: 'max-content' }}
             pagination={false}
             columns={[
-              { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-slate-500 text-xs">#{v}</span> },
-              { title: '标题', dataIndex: 'title', ellipsis: true, render: (t: string) => <span className="text-slate-400 text-xs">{t}</span> },
-              { title: '阶段', dataIndex: 'stageId', width: 60, render: (v: number) => <span className="text-xs text-slate-500">S{v}</span> },
+              { title: 'ID', dataIndex: 'id', width: 55, render: (v: number) => <span className="font-mono text-content-muted text-xs">#{v}</span> },
+              { title: '标题', dataIndex: 'title', ellipsis: true, render: (t: string) => <span className="font-medium text-content-primary text-xs">{t}</span> },
+              { title: '阶段', dataIndex: 'stageId', width: 60, render: (v: number) => <span className="text-xs text-content-secondary">S{v}</span> },
               { title: '主题/小节', key: 'topic', width: '25%', render: (_: any, r: ChallengeRecord) => (
-                <span className="text-slate-500 text-xs">{r.topicName} / {r.subtopicName}</span>
+                <span className="text-content-secondary text-xs">{r.topicName} / {r.subtopicName}</span>
               )},
               { title: '操作', key: 'actions', width: 80,
                 render: (_: any, record: ChallengeRecord) => (
@@ -778,7 +778,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
         confirmLoading={saving}
       >
         {editLoading && !editData ? (
-          <div className="flex items-center justify-center py-20"><Spin /><span className="ml-3 text-slate-400">加载关卡数据...</span></div>
+          <div className="flex items-center justify-center py-20"><Spin /><span className="ml-3 text-content-secondary">加载关卡数据...</span></div>
         ) : (
         <Form form={form} layout="vertical" className="mt-2">
           <Tabs items={[
@@ -813,7 +813,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                     onChange={e => setPreviewMd(e.target.value)} />
                 </Form.Item>
                 <div>
-                  <label className="block mb-2 text-xs text-slate-400">预览</label>
+                  <label className="block mb-2 text-xs text-content-secondary">预览</label>
                   <div className="rounded bg-slate-950 border border-slate-700 p-3 h-[300px] overflow-y-auto prose prose-invert prose-xs max-w-none text-slate-300">
                     <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
                       {previewMd || '*暂无内容*'}
@@ -838,12 +838,12 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                     </button>
                     <Row gutter={12}>
                       <Col span={18}>
-                        <label className="text-[10px] text-slate-400">题目 {idx + 1}</label>
+                        <label className="text-[10px] text-slate-300">题目 {idx + 1}</label>
                         <Input size="small" value={q.question}
                           onChange={e => setQuizzes(prev => prev.map((q2, i) => i === idx ? { ...q2, question: e.target.value } : q2))} />
                       </Col>
                       <Col span={6}>
-                        <label className="text-[10px] text-slate-400">正确答案索引</label>
+                        <label className="text-[10px] text-slate-300">正确答案索引</label>
                         <InputNumber size="small" min={0} max={3} value={q.correctIndex} className="w-full"
                           onChange={v => setQuizzes(prev => prev.map((q2, i) => i === idx ? { ...q2, correctIndex: v ?? 0 } : q2))} />
                       </Col>
@@ -851,7 +851,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                     <Row gutter={8} className="mt-2">
                       {q.options.map((opt, oi) => (
                         <Col span={6} key={oi}>
-                          <label className="text-[10px] text-slate-500">{String.fromCharCode(65 + oi)}</label>
+                          <label className="text-[10px] text-slate-400">{String.fromCharCode(65 + oi)}</label>
                           <Input size="small" value={opt}
                             onChange={e => setQuizzes(prev => prev.map((q2, i) => i === idx ? {
                               ...q2, options: q2.options.map((o, j) => j === oi ? e.target.value : o)
@@ -860,7 +860,7 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
                       ))}
                     </Row>
                     <div className="mt-2">
-                      <label className="text-[10px] text-slate-400">解析</label>
+                      <label className="text-[10px] text-slate-300">解析</label>
                       <Input size="small" value={q.explanation || ''}
                         onChange={e => setQuizzes(prev => prev.map((q2, i) => i === idx ? { ...q2, explanation: e.target.value } : q2))} />
                     </div>
@@ -964,9 +964,9 @@ export default function ChallengeTab({ challenges, drafts, users, onApproveDraft
             )}
 
             <div>
-              <div className="text-xs text-slate-400 font-mono mb-1.5 flex justify-between">
+              <div className="text-xs text-content-secondary font-mono mb-1.5 flex justify-between">
                 <span>提交代码 ({inspectingSub.language || 'python'})：</span>
-                <span className="text-slate-500">{inspectingSub.code?.length || 0} 字符</span>
+                <span className="text-content-muted">{inspectingSub.code?.length || 0} 字符</span>
               </div>
               <pre className="bg-[#030308] border border-slate-800 text-emerald-400 p-4 rounded-lg font-mono text-xs overflow-x-auto whitespace-pre-wrap select-all max-h-[50vh] leading-relaxed">
                 {inspectingSub.code}

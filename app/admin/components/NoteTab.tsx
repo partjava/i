@@ -51,7 +51,7 @@ export default function NoteTab({ notes, users, onDeleteNote, onToggleNotePublic
 
   return (
     <Card
-      title={<span className="text-slate-200 font-bold">📝 全站随堂笔记内容与分享合规性审核</span>}
+      title={<span className="text-content-primary font-bold">📝 全站随堂笔记内容与分享合规性审核</span>}
       extra={
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Input

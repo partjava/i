@@ -134,7 +134,7 @@ function RobotMarkdown({
         },
         blockquote({ children }: any) {
           return (
-            <blockquote className="my-2 border-l-2 border-[#D4AD72] bg-[#D4AD72]/10 rounded-r-lg px-2.5 py-1 not-italic">
+            <blockquote className="my-1.5 border-l-2 border-[#D4AD72] bg-[#D4AD72]/10 rounded-r-lg px-2.5 py-1 text-xs leading-relaxed not-italic">
               {children}
             </blockquote>
           );
@@ -186,9 +186,12 @@ export default function ChatPanel(props: ChatPanelProps) {
   return (
     <div
       ref={bubbleBoxRef}
+      data-no-gesture="true"
+      onWheel={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
       className={`${styles.bubble} absolute top-2.5 sm:top-5 ${
         bubbleSide === 'right' ? 'right-2 sm:right-5' : 'left-2 sm:left-5'
-      } z-10 w-[calc(100%-1rem)] sm:w-[420px] md:w-[460px] max-h-[calc(100%-128px)] sm:max-h-[calc(100%-148px)] flex flex-col backdrop-blur-xl rounded-2xl border transition-all duration-300`}
+      } z-10 w-[calc(100%-1rem)] sm:w-[390px] md:w-[420px] max-h-[min(62dvh,calc(100%-156px))] sm:max-h-[min(68%,calc(100%-164px))] overflow-hidden flex flex-col backdrop-blur-xl rounded-2xl border transition-all duration-300`}
     >
       {/* 顶部栏：状态灯 + 标题 + 模式按钮 */}
       <div className={styles.bubbleHeader}>
@@ -238,7 +241,10 @@ export default function ChatPanel(props: ChatPanelProps) {
       </div>
 
       {/* 内容区 */}
-      <div className={`flex-1 overflow-y-auto p-3.5 space-y-3 text-xs sm:text-sm custom-scrollbar ${styles.bubbleBody}`}>
+      <div
+        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 space-y-2.5 text-xs sm:text-[13px] custom-scrollbar ${styles.bubbleBody}`}
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         {!showHistoryMode ? (
           <>
             {/* 用户问题胶囊 */}
