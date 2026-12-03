@@ -1,6 +1,7 @@
 package com.partjava.controller;
 
 import com.partjava.common.api.ApiResponse;
+import com.partjava.common.util.VipAccessUtils;
 import com.partjava.dto.JudgementResult;
 import com.partjava.dto.request.ChallengeSubmitReq;
 import com.partjava.dto.request.ThinkingEvaluateReq;
@@ -9,9 +10,11 @@ import com.partjava.dto.response.ChallengeProgressResp;
 import com.partjava.dto.response.ThinkingEvaluateResp;
 import com.partjava.entity.Challenge;
 import com.partjava.entity.ChallengeDraft;
+import com.partjava.entity.User;
 import com.partjava.entity.UserChallengeRecord;
 import com.partjava.repository.ChallengeMapper;
 import com.partjava.repository.UserChallengeRecordMapper;
+import com.partjava.repository.UserMapper;
 import com.partjava.service.ChallengeService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.springframework.web.bind.annotation.*;
@@ -29,11 +32,17 @@ public class ChallengeController {
     private final ChallengeService challengeService;
     private final ChallengeMapper challengeMapper;
     private final UserChallengeRecordMapper userChallengeRecordMapper;
+    private final UserMapper userMapper;
 
-    public ChallengeController(ChallengeService challengeService, ChallengeMapper challengeMapper, UserChallengeRecordMapper userChallengeRecordMapper) {
+    public ChallengeController(
+            ChallengeService challengeService,
+            ChallengeMapper challengeMapper,
+            UserChallengeRecordMapper userChallengeRecordMapper,
+            UserMapper userMapper) {
         this.challengeService = challengeService;
         this.challengeMapper = challengeMapper;
         this.userChallengeRecordMapper = userChallengeRecordMapper;
+        this.userMapper = userMapper;
     }
 
     private Integer getUserIdOrFallback(Integer userId) {
@@ -371,8 +380,13 @@ public class ChallengeController {
     public ApiResponse<Void> createDraft(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody ChallengeDraft draft) {
-        Integer activeUserId = getUserIdOrFallback(userId);
-        challengeService.createDraft(activeUserId, draft);
+        if (userId == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录后再提交出题草稿");
+        }
+        User currentUser = userMapper.selectById(userId.longValue());
+        VipAccessUtils.requireVipLevel(currentUser, 2, "自主创作并投稿星图闯关关卡");
+        challengeService.createDraft(userId, draft);
         return ApiResponse.success("草稿已提交，等待管理员审核");
     }
 }

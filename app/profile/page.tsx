@@ -1,51 +1,59 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { compressAvatar, readProfileResponse, saveProfileAvatar, getAchievementSummary } from './profile-client';
 import styles from './page.module.css';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@shared/providers/UserProvider';
-import { 
-  Card, 
-  Input, 
-  Button, 
-  Form, 
-  Avatar, 
+import { getEffectiveVipLevel, getVipTierLabel, openVipModal } from '@shared/lib/vip-tiers';
+import {
+  Input,
+  Button,
+  Form,
+  Avatar,
   Progress,
-  Timeline,
-  Tag,
-  Row, 
-  Col, 
+  Row,
+  Col,
   Space,
   Typography,
   Divider,
   Select,
   message
 } from 'antd';
-import { 
-  UserOutlined, 
-  EditOutlined, 
-  BookOutlined, 
-  TrophyOutlined, 
-  CalendarOutlined,
+import {
+  UserOutlined,
+  EditOutlined,
   GithubOutlined,
   GlobalOutlined,
   EnvironmentOutlined,
-  HeartOutlined,
-  CommentOutlined,
-  FireOutlined,
-  ClockCircleOutlined,
-  BarChartOutlined,
-  FullscreenOutlined,
-  FullscreenExitOutlined
 } from '@ant-design/icons';
 import LearningHeatmap from '@shared/components/LearningHeatmap';
 import DataVisualization from '@shared/components/DataVisualization';
 import SiteFooter from '@shared/components/SiteFooter';
-import AchievementCard from '@shared/components/AchievementCard';
 import EyePet from '@shared/components/EyePet';
-import { ShieldCheck, ArrowUpRight, Layers } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  Calendar,
+  Clock,
+  Crown,
+  Download,
+  Edit3,
+  Flame,
+  Heart,
+  Layers,
+  LogOut,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
 import AchievementsSection from './components/AchievementsSection';
 import RecentActivityTimeline from './components/RecentActivityTimeline';
 import PersonalTrajectoryCard from './components/PersonalTrajectoryCard';
@@ -99,7 +107,7 @@ type UserStats = UnifiedUserStats;
 export default function ProfilePage() {
   const { data: session, status, update, signOut } = useAuth();
   const router = useRouter();
-  const { refreshUser, updateUser } = useUser();
+  const { user, refreshUser, updateUser } = useUser();
   const [form] = Form.useForm();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [profileForm, setProfileForm] = useState<ProfileFormData>({
@@ -125,6 +133,51 @@ export default function ProfilePage() {
   const [achievements, setAchievements] = useState<AchievementType[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
+
+  const effectiveVipLevel = getEffectiveVipLevel(
+    user ?? {
+      role: session?.user?.role,
+    }
+  );
+
+  const handleExportData = async () => {
+    if (isGuest) {
+      router.push('/auth/login?callbackUrl=/profile');
+      return;
+    }
+    if (effectiveVipLevel < 1) {
+      openVipModal('全量导出个人学习记录、笔记与挑战档案 JSON（体验 VIP 及以上专属）');
+      return;
+    }
+    try {
+      message.loading({ content: '正在打包导出学习档案...', key: 'export_data' });
+      const res = await fetch('/api/user/export-data', { cache: 'no-store' });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        if (res.status === 403) {
+          message.destroy('export_data');
+          openVipModal(errJson?.message || '全量导出个人学习数据需要【体验 VIP】及以上会员');
+          return;
+        }
+        throw new Error(errJson?.message || '导出失败');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `partjava-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      message.success({ content: '学习档案已导出为 JSON 文件', key: 'export_data' });
+    } catch (err) {
+      message.error({
+        content: err instanceof Error ? err.message : '导出失败，请稍后重试',
+        key: 'export_data',
+      });
+    }
+  };
   const [showAllAch, setShowAllAch] = useState(false);
   const [showTotalMinutes, setShowTotalMinutes] = useState(false);
   const [activeTab, setActiveTab] = useState<'analytics' | 'achievements' | 'activity' | 'all'>('analytics');
@@ -769,18 +822,18 @@ export default function ProfilePage() {
 
   if (status === 'loading' || (statsLoading && !isGuest)) {
     return (
-      <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-3`}>
+      <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-5 sm:pt-6`}>
         <div className={styles.shell}>
           <div className="space-y-5 animate-pulse">
-            <div className="h-64 rounded-[20px] bg-slate-200/80 dark:bg-[#151921] border border-slate-200/60 dark:border-white/10" />
+            <div className="h-64 rounded-3xl bg-slate-200/80 dark:bg-[#151921] border border-line-subtle" />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-32 rounded-[18px] bg-slate-200/75 dark:bg-[#151921] border border-slate-200/60 dark:border-white/10" />
+                <div key={i} className="h-32 rounded-2xl bg-slate-200/75 dark:bg-[#151921] border border-line-subtle" />
               ))}
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-              <div className="xl:col-span-5 h-80 rounded-[20px] bg-slate-200/75 dark:bg-[#151921] border border-slate-200/60 dark:border-white/10" />
-              <div className="xl:col-span-7 h-80 rounded-[20px] bg-slate-200/75 dark:bg-[#151921] border border-slate-200/60 dark:border-white/10" />
+              <div className="xl:col-span-5 h-80 rounded-2xl bg-slate-200/75 dark:bg-[#151921] border border-line-subtle" />
+              <div className="xl:col-span-7 h-80 rounded-2xl bg-slate-200/75 dark:bg-[#151921] border border-line-subtle" />
             </div>
           </div>
         </div>
@@ -790,43 +843,61 @@ export default function ProfilePage() {
 
 
   return (
-    <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-3 flex flex-col`}>
+    <div className={`${styles.page} min-h-[calc(100vh-70px)] bg-transparent pt-5 sm:pt-6 flex flex-col`}>
       <div className="flex-1 w-full">
       <div className={styles.shell}>
-      {/* 未登录提示胶囊（轻盈融入主容器，避免双层深蓝砖块堆叠） */}
+      {/* 未登录演示态引导条（素笺磨砂质地 + 完整登录/注册/VIP直达，顶部呼吸留白充足） */}
       {isGuest && (
-        <div className={`${styles.revealItem} mb-4 rounded-2xl border border-[#1B3B6F]/15 dark:border-[#D4AD72]/25 bg-[#1B3B6F]/[0.05] dark:bg-[#D4AD72]/[0.08] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3`}>
+        <div className={`${styles.revealItem} mb-5 rounded-2xl border border-line-subtle dark:border-[#D4AD72]/30 bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md shadow-sm px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/15 text-[#1B3B6F] dark:text-[#D4AD72] flex items-center justify-center shrink-0">
-              <BarChartOutlined className="text-base" />
+            <div className="w-10 h-10 rounded-xl bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/15 text-[#1B3B6F] dark:text-[#D4AD72] flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="font-semibold text-sm text-[#0F1D33] dark:text-[#F2EDE4] mb-0">
-                {(stats?.notes?.total || 0) > 0 ? '平台数据总览' : '功能演示'}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mb-0">
-                {(stats?.notes?.total || 0) > 0 
-                  ? '展示所有用户的学习数据汇总 · 登录后即可查看您的个人学习统计'
-                  : '当前为示例数据，展示平台的学习追踪与分析功能 · 注册登录后记录个人学习历程'
-                }
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-bold text-sm text-content-primary mb-0">
+                  {(stats?.notes?.total || 0) > 0 ? '平台数据总览（访客预览）' : '禾硙学习驾驶舱 · 功能演示'}
+                </p>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/35">
+                  演示数据预览
+                </span>
+              </div>
+              <p className="text-xs text-content-secondary mt-0.5 mb-0">
+                {(stats?.notes?.total || 0) > 0
+                  ? '展示全站脱敏学习数据汇总 · 登录后自动切换为您的专属学习热力图、笔记与成就档案'
+                  : '当前为示例学习指标 · 注册登录后实时追踪编码时长、热力图、成就勋章与 VIP 权益容量'}
               </p>
             </div>
           </div>
-          <Button 
-            type="primary"
-            size="middle"
-            onClick={() => router.push('/auth/login')}
-            style={{ backgroundColor: '#1B3B6F', borderColor: 'rgba(212, 173, 114, 0.45)' }}
-            className="rounded-xl font-semibold px-5 text-white hover:opacity-95 shrink-0"
-          >
-            立即登录
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/vip"
+              className="px-3.5 py-2 rounded-xl border border-line-subtle bg-surface-muted/80 hover:border-[#D4AD72]/55 text-xs font-semibold text-content-primary inline-flex items-center gap-1.5 transition-[border-color,transform] duration-150 active:scale-[0.97]"
+            >
+              <Crown className="w-3.5 h-3.5 text-[#D4AD72]" />
+              <span>了解三阶会员权益</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => router.push('/auth/register')}
+              className="px-4 py-2 rounded-xl border border-line-subtle bg-white dark:bg-white/10 hover:bg-surface-muted text-xs font-semibold text-content-primary transition-[background-color,transform] duration-150 active:scale-[0.97]"
+            >
+              免费注册
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/auth/login?callbackUrl=/profile')}
+              className="px-5 py-2 rounded-xl font-semibold text-xs text-white bg-[#1B3B6F] hover:bg-[#234987] border border-[#D4AD72]/40 shadow-sm transition-[background-color,transform] duration-150 active:scale-[0.97]"
+            >
+              立即登录
+            </button>
+          </div>
         </div>
       )}
 
-        {/* 主要个人信息卡片 - 深墨青质感名片（1A） */}
-        <Card 
-          className={`${styles.hero} ${styles.revealItem} mb-6 border-0 overflow-hidden`}
+        {/* 主要个人信息卡片 - 深墨青 Bento 主驾驶舱 */}
+        <section
+          className={`${styles.hero} ${styles.revealItem} mb-6 rounded-3xl p-6 sm:p-8`}
           style={{
             background: 'linear-gradient(135deg, #0D1B30 0%, #16315D 58%, #1B3B6F 100%)',
             color: 'white'
@@ -838,7 +909,7 @@ export default function ProfilePage() {
               {/* 头像区域 */}
               <div className={styles.avatar}>
                 <div className="relative inline-block">
-                  <div className="w-30 h-30 sm:w-32 sm:h-32 mx-auto mb-4 rounded-full border-[3px] border-[#D4AD72]/75 ring-4 ring-white/10 shadow-2xl overflow-hidden bg-[#0F1D33]/60">
+                  <div className="w-28 h-28 sm:w-32 sm:h-32 mx-auto mb-4 rounded-full border-[3px] border-[#D4AD72]/75 ring-4 ring-white/10 shadow-2xl overflow-hidden bg-[#0F1D33]/60">
                     <Avatar
                       size={120}
                       style={{ backgroundColor: 'transparent' }}
@@ -873,7 +944,7 @@ export default function ProfilePage() {
               
               {/* 用户信息 */}
               <div className={styles.details}>
-                <div className="flex items-center justify-center gap-3 mb-1.5">
+                <div className="flex items-center justify-center lg:justify-start gap-3 mb-1.5 flex-wrap">
                   <Title level={1} className="mb-0" style={{ color: '#F7F4EE', margin: 0, fontSize: '2.25rem' }}>
                     {profileForm.name || session?.user?.name || '未设置用户名'}
                   </Title>
@@ -891,38 +962,43 @@ export default function ProfilePage() {
 
                 {/* 登录账户展示 */}
                 {profileForm.username && (
-                  <div className="text-[#D4AD72] font-mono text-sm opacity-95 mb-2.5 flex items-center justify-center gap-0.5 font-semibold">
+                  <div className="text-[#D4AD72] font-mono text-sm opacity-95 mb-2.5 flex items-center justify-center lg:justify-start gap-0.5 font-semibold">
                     <span>@</span>
                     <span>{profileForm.username}</span>
                   </div>
                 )}
 
-                {/* VIP 会员徽章 */}
-                {profileForm.vip && profileForm.vipLevel && profileForm.vipLevel > 0 && (() => {
-                  const badges = [
-                    null,
-                    { emoji: '👑', label: '体验会员', color: 'from-[#B88E52] to-[#D4AD72]', glow: 'shadow-amber-500/30' },
-                    { emoji: '🌟', label: '进阶会员', color: 'from-[#6366F1] to-[#38BDF8]', glow: 'shadow-indigo-500/30' },
-                    { emoji: '🔥', label: '永久共创者', color: 'from-[#D4AD72] via-[#F59E0B] to-[#E07A5F]', glow: 'shadow-amber-500/35' },
-                  ];
-                  const badge = badges[profileForm.vipLevel];
-                  const expireText = profileForm.vipLevel === 3
-                    ? '永久有效'
-                    : profileForm.vipExpireTime
-                      ? `有效至 ${new Date(profileForm.vipExpireTime).toLocaleDateString('zh-CN')}`
-                      : '';
-                  return badge ? (
-                    <div className="flex flex-wrap items-center gap-2 mb-2.5">
-                      <div className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r ${badge.color} shadow-md ${badge.glow} text-white text-xs font-bold`}>
-                        <span>{badge.emoji}</span>
-                        <span>{badge.label}</span>
-                      </div>
-                      {expireText && (
-                        <span className="text-xs text-slate-300/80">{expireText}</span>
-                      )}
-                    </div>
-                  ) : null;
-                })()}
+                {/* VIP 会员徽章 & 直达会员中心入口 */}
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 mb-3">
+                  {effectiveVipLevel > 0 ? (
+                    <>
+                      <Link
+                        href="/vip"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#B88E52] via-[#D4AD72] to-[#E8CA96] text-[#0F1D33] text-xs font-bold shadow-md hover:opacity-95 transition-[opacity,transform] duration-150 active:scale-[0.97]"
+                      >
+                        <Crown className="w-3.5 h-3.5" />
+                        <span>{getVipTierLabel(effectiveVipLevel)}</span>
+                      </Link>
+                      <span className="text-xs text-slate-300/85 font-mono">
+                        {effectiveVipLevel === 3
+                          ? '永久有效'
+                          : profileForm.vipExpireTime
+                          ? `有效至 ${new Date(profileForm.vipExpireTime).toLocaleDateString('zh-CN')}`
+                          : '权益生效中'}
+                      </span>
+                    </>
+                  ) : (
+                    !isGuest && (
+                      <Link
+                        href="/vip"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-[#D4AD72]/20 border border-[#D4AD72]/40 text-[#F6DFAF] text-xs font-semibold transition-[background-color,transform] duration-150 active:scale-[0.97]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#D4AD72]" />
+                        <span>免费学员 · 升级解锁个人 PDF 导入与深度 AI</span>
+                      </Link>
+                    )
+                  )}
+                </div>
                 
                 {/* 职位和公司 */}
                 {(profileForm.jobTitle || profileForm.company) && (
@@ -940,47 +1016,44 @@ export default function ProfilePage() {
                 )}
                 
                 {profileForm.bio && (
-                  <Paragraph className="mb-6 text-sm sm:text-[15px] max-w-2xl mx-auto leading-relaxed" style={{ color: 'rgba(236, 241, 248, 0.86)' }}>
+                  <Paragraph className="mb-5 text-sm sm:text-[15px] max-w-2xl leading-relaxed" style={{ color: 'rgba(236, 241, 248, 0.86)' }}>
                     {profileForm.bio}
                   </Paragraph>
                 )}
 
                 {/* 个人信息标签 */}
-                <div className="flex flex-wrap justify-center gap-2.5 mb-5">
+                <div className="flex flex-wrap justify-center lg:justify-start gap-2 mb-5">
                   {profileForm.location && (
-                    <Tag 
-                      icon={<EnvironmentOutlined />} 
-                      style={{ backgroundColor: 'rgba(255, 255, 255, 0.11)', color: '#F2EDE4', borderColor: 'rgba(255, 255, 255, 0.22)', padding: '4px 12px', height: 'auto', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      className="text-xs sm:text-sm m-0"
-                    >
-                      {profileForm.location}
-                    </Tag>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm bg-white/10 text-[#F2EDE4] border border-white/20">
+                      <MapPin className="w-3.5 h-3.5 text-[#D4AD72]" />
+                      <span>{profileForm.location}</span>
+                    </span>
                   )}
                   {profileForm.github && (
-                    <Tag 
-                      icon={<GithubOutlined />} 
-                      style={{ backgroundColor: 'rgba(255, 255, 255, 0.11)', color: '#F2EDE4', borderColor: 'rgba(255, 255, 255, 0.22)', padding: '4px 12px', height: 'auto', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      className="text-xs sm:text-sm cursor-pointer hover:bg-white/20 transition-colors m-0"
+                    <button
+                      type="button"
                       onClick={() => window.open(`https://github.com/${profileForm.github}`, '_blank')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm bg-white/10 hover:bg-white/20 text-[#F2EDE4] border border-white/20 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                     >
-                      {profileForm.github}
-                    </Tag>
+                      <GithubOutlined />
+                      <span>{profileForm.github}</span>
+                    </button>
                   )}
                   {profileForm.website && (
-                    <Tag 
-                      icon={<GlobalOutlined />} 
-                      style={{ backgroundColor: 'rgba(255, 255, 255, 0.11)', color: '#F2EDE4', borderColor: 'rgba(255, 255, 255, 0.22)', padding: '4px 12px', height: 'auto', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      className="text-xs sm:text-sm cursor-pointer hover:bg-white/20 transition-colors m-0"
+                    <button
+                      type="button"
                       onClick={() => window.open(profileForm.website, '_blank')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm bg-white/10 hover:bg-white/20 text-[#F2EDE4] border border-white/20 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                     >
-                      个人网站
-                    </Tag>
+                      <GlobalOutlined />
+                      <span>个人网站</span>
+                    </button>
                   )}
                 </div>
                 
-                {/* 技能标签（统一磨砂质感胶囊，收束彩虹杂色） */}
+                {/* 技能标签 */}
                 {profileForm.skills && profileForm.skills.length > 0 && (
-                  <div className="flex flex-wrap justify-center gap-1.5 mb-5">
+                  <div className="flex flex-wrap justify-center lg:justify-start gap-1.5 mb-5">
                     {profileForm.skills.map((skill: string, index: number) => (
                       <span
                         key={index}
@@ -994,52 +1067,56 @@ export default function ProfilePage() {
 
                 {/* 操作按钮 */}
                 {!isGuest && (
-                  <Space size="middle" wrap>
-                    <Button 
-                      type="default"
-                      size="large"
-                      icon={<EditOutlined />}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
                       disabled={saving || uploading || refreshing}
                       onClick={() => {
                         if (editMode) form.setFieldsValue(profileForm);
                         setEditMode(!editMode);
                       }}
-                      style={{ backgroundColor: editMode ? '#D4AD72' : 'rgba(255, 255, 255, 0.14)', color: editMode ? '#0F1D33' : '#ffffff', borderColor: editMode ? '#D4AD72' : 'rgba(255, 255, 255, 0.24)' }}
-                      className="hover:opacity-95 px-5 py-2 h-auto font-medium"
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-[background-color,transform] duration-150 active:scale-[0.97] ${
+                        editMode
+                          ? 'bg-[#D4AD72] text-[#0F1D33] border-[#D4AD72]'
+                          : 'bg-white/14 hover:bg-white/20 text-white border-white/25'
+                      }`}
                     >
-                      {editMode ? '收起编辑' : '编辑资料'}
-                    </Button>
-                    <Button 
-                      type="default"
-                      size="large"
-                      icon={<svg viewBox="0 0 24 24" className="w-4 h-4 inline-block" fill="none" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                      </svg>}
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{editMode ? '收起编辑' : '编辑资料'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => refreshData(true)}
-                      loading={refreshing}
-                      disabled={editMode || saving || uploading}
-                      style={{ backgroundColor: 'rgba(212, 173, 114, 0.18)', color: '#F6DFAF', borderColor: 'rgba(212, 173, 114, 0.35)' }}
-                      className="hover:bg-[#D4AD72]/30 px-5 py-2 h-auto font-medium"
+                      disabled={editMode || saving || uploading || refreshing}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#D4AD72]/18 hover:bg-[#D4AD72]/28 text-[#F6DFAF] border border-[#D4AD72]/35 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                     >
-                      刷新数据
-                    </Button>
-                    <Button 
-                      danger 
-                      size="large"
+                      <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                      <span>刷新数据</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportData()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 hover:bg-white/18 text-[#F7F4EE] border border-white/20 transition-[background-color,transform] duration-150 active:scale-[0.97]"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#D4AD72]" />
+                      <span>导出学习档案 JSON</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleSignOut}
-                      style={{ backgroundColor: 'rgba(239, 68, 68, 0.16)', color: '#FCA5A5', borderColor: 'rgba(239, 68, 68, 0.32)' }}
-                      className="hover:bg-red-500/25 hover:text-red-200 px-5 py-2 h-auto font-medium"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-500/18 hover:bg-rose-500/28 text-rose-200 border border-rose-500/35 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                     >
-                      退出登录
-                    </Button>
-                  </Space>
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>退出登录</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* 右侧：禾硙灵宠伴学互动舞台（通透磨砂玻璃舱，自然融入名片，不再惨白贴纸） */}
+            {/* 右侧：禾硙灵宠伴学互动舞台 */}
             <div className="hidden lg:flex flex-col items-center justify-center flex-shrink-0 self-center my-auto">
-              <div className="relative flex flex-col items-center justify-center bg-white/[0.08] backdrop-blur-md pt-9 pb-3 px-5 rounded-3xl border border-white/[0.18] shadow-[0_14px_38px_rgba(6,13,26,0.34)] hover:border-[#D4AD72]/45 transition-all select-none">
+              <div className="relative flex flex-col items-center justify-center bg-white/[0.08] backdrop-blur-md pt-9 pb-3 px-5 rounded-3xl border border-white/[0.18] shadow-[0_14px_38px_rgba(6,13,26,0.34)] hover:border-[#D4AD72]/45 transition-[border-color] duration-200 select-none">
                 <div className="absolute top-3 left-4 flex items-center gap-1.5 text-[11px] font-mono text-[#F2EDE4]/85">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                   <span>禾硙伴学守卫中</span>
@@ -1056,24 +1133,21 @@ export default function ProfilePage() {
             </div>
           </div>
           </div>
-        </Card>
+        </section>
 
-        {/* 编辑资料嵌入式面板（展开时保留下方全部学习统计，不再割裂隐藏） */}
+        {/* 编辑资料嵌入式面板 */}
         {editMode && !isGuest && (
-          <Card 
-            title={
-              <div className="flex items-center justify-between">
-                <div className="flex items-center text-lg font-semibold">
-                  <EditOutlined className="mr-2.5 text-[#1B3B6F] dark:text-[#D4AD72]" />
-                  <span>编辑个人资料</span>
-                </div>
-                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                  修改后即时同步全站个人名片
-                </span>
+          <section className={`${styles.revealItem} mb-6 rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle shadow-sm overflow-hidden`}>
+            <div className="px-6 py-4 border-b border-line-subtle flex items-center justify-between">
+              <div className="flex items-center gap-2 text-base font-bold text-content-primary">
+                <Edit3 className="w-4 h-4 text-[#1B3B6F] dark:text-[#D4AD72]" />
+                <span>编辑个人资料</span>
               </div>
-            }
-            className={`${styles.revealItem} mb-6 border-0`}
-          >
+              <span className="text-xs text-content-muted">
+                修改后即时同步全站个人名片
+              </span>
+            </div>
+            <div className="p-6">
             <Form
               form={form}
               layout="vertical"
@@ -1209,7 +1283,8 @@ export default function ProfilePage() {
                 </Space>
               </Form.Item>
             </Form>
-          </Card>
+            </div>
+          </section>
         )}
 
         {/* 主体 Bento 数据与洞察工作台 */}
@@ -1217,99 +1292,98 @@ export default function ProfilePage() {
             {/* 4 张高信息密度 KPI 指标卡 */}
             {!statsLoading && stats && (
               <div className={`${styles.metrics} ${styles.revealItem} grid grid-cols-2 lg:grid-cols-4 gap-4`} style={{ animationDelay: '40ms' }}>
-                <Card 
-                  className={`border-0 ${!isGuest ? 'cursor-pointer' : ''}`}
+                <div
+                  className={`rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle p-5 shadow-sm transition-[border-color,transform,box-shadow] duration-150 ${!isGuest ? 'cursor-pointer hover:border-[#D4AD72]/55 hover:-translate-y-0.5 active:scale-[0.98]' : ''}`}
                   onClick={() => !isGuest && router.push('/notes')}
                 >
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">笔记总数</span>
+                    <span className="text-xs font-medium text-content-muted">笔记总数</span>
                     <span className="w-8 h-8 rounded-xl bg-[#1B3B6F]/10 dark:bg-sky-500/15 text-[#1B3B6F] dark:text-sky-300 flex items-center justify-center">
-                      <BookOutlined />
+                      <BookOpen className="w-4 h-4" />
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-slate-900 dark:text-[#F2EDE4] tabular-nums mb-2">
+                  <div className="text-3xl font-bold text-content-primary font-mono tabular-nums mb-2">
                     {stats?.notes?.total || 0}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-content-muted tabular-nums">
                     <span>公开 {stats?.notes?.public || 0} · 私密 {stats?.notes?.private || 0}</span>
                     {!isGuest && <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />}
                   </div>
-                </Card>
+                </div>
 
-                <Card 
-                  className={`border-0 ${!isGuest ? 'cursor-pointer' : ''}`}
+                <div
+                  className={`rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle p-5 shadow-sm transition-[border-color,transform,box-shadow] duration-150 ${!isGuest ? 'cursor-pointer hover:border-[#D4AD72]/55 hover:-translate-y-0.5 active:scale-[0.98]' : ''}`}
                   onClick={() => !isGuest && router.push('/study')}
                 >
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">学习天数</span>
+                    <span className="text-xs font-medium text-content-muted">学习天数</span>
                     <span className="w-8 h-8 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
-                      <CalendarOutlined />
+                      <Calendar className="w-4 h-4" />
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-300 tabular-nums mb-2">
+                  <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-300 font-mono tabular-nums mb-2">
                     {stats?.learning?.studyDaysTotal || 0}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-content-muted tabular-nums">
                     <span>累计学习 {formatStudyTime(stats?.learning?.totalStudyTime || 0)}</span>
                     {!isGuest && <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />}
                   </div>
-                </Card>
+                </div>
 
-                <Card 
-                  className={`border-0 ${!isGuest ? 'cursor-pointer' : ''}`}
+                <div
+                  className={`rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle p-5 shadow-sm transition-[border-color,transform,box-shadow] duration-150 ${!isGuest ? 'cursor-pointer hover:border-[#D4AD72]/55 hover:-translate-y-0.5 active:scale-[0.98]' : ''}`}
                   onClick={() => !isGuest && router.push('/profile/bookmarks?tab=received')}
                 >
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">获得点赞</span>
+                    <span className="text-xs font-medium text-content-muted">获得点赞</span>
                     <span className="w-8 h-8 rounded-xl bg-rose-500/10 dark:bg-rose-500/15 text-rose-500 dark:text-rose-300 flex items-center justify-center">
-                      <HeartOutlined />
+                      <Heart className="w-4 h-4" />
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-rose-600 dark:text-rose-300 tabular-nums mb-2">
+                  <div className="text-3xl font-bold text-rose-600 dark:text-rose-300 font-mono tabular-nums mb-2">
                     {stats?.engagement?.likesReceived || 0}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-content-muted tabular-nums">
                     <span>收到评论 {stats?.engagement?.commentsReceived || 0} 条</span>
                     {!isGuest && <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />}
                   </div>
-                </Card>
+                </div>
 
-                <Card 
-                  className={`border-0 ${!isGuest ? 'cursor-pointer' : ''}`}
+                <div
+                  className={`rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle p-5 shadow-sm transition-[border-color,transform,box-shadow] duration-150 ${!isGuest ? 'cursor-pointer hover:border-[#D4AD72]/55 hover:-translate-y-0.5 active:scale-[0.98]' : ''}`}
                   onClick={() => !isGuest && router.push('/study')}
                 >
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">技术栈</span>
+                    <span className="text-xs font-medium text-content-muted">技术栈</span>
                     <span className="w-8 h-8 rounded-xl bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] flex items-center justify-center">
-                      <FireOutlined />
+                      <Flame className="w-4 h-4" />
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-[#9A7234] dark:text-[#E8CA96] tabular-nums mb-2">
+                  <div className="text-3xl font-bold text-[#9A7234] dark:text-[#E8CA96] font-mono tabular-nums mb-2">
                     {stats?.learning?.technologiesStudied || 0}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-content-muted tabular-nums">
                     <span>覆盖 {stats?.learning?.categoriesStudied || 0} 大知识领域</span>
                     {!isGuest && <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />}
                   </div>
-                </Card>
+                </div>
               </div>
             )}
 
             {/* 学习进度 */}
             {!statsLoading && stats && (
-              <Card 
-                title={
-                  <div className="flex items-center text-lg font-semibold">
-                    <BarChartOutlined className="mr-2.5 text-[#1B3B6F] dark:text-[#D4AD72]" />
-                    <span>学习进度</span>
-                  </div>
-                }
-                className={`${styles.learning} ${styles.revealItem}`}
+              <section
+                className={`${styles.learning} ${styles.revealItem} rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle shadow-sm overflow-hidden`}
                 style={{ animationDelay: '80ms' }}
               >
+                <div className="px-6 py-4 border-b border-line-subtle flex items-center text-base font-bold text-content-primary">
+                  <BarChart3 className="w-4 h-4 mr-2.5 text-[#1B3B6F] dark:text-[#D4AD72]" />
+                  <span>学习进度</span>
+                </div>
+                <div className="p-5 sm:p-6">
                 <Row gutter={[14, 14]}>
                   <Col xs={12} sm={12}>
-                    <div className="text-center p-3.5 bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/10 rounded-2xl">
+                    <div className="text-center p-3.5 bg-surface-muted/75 dark:bg-white/[0.03] border border-line-subtle rounded-2xl">
                       <Progress
                         type="circle"
                         percent={Math.min(100, ((stats?.notes?.public || 0) / Math.max(1, stats?.notes?.total || 1)) * 100)}
@@ -1321,11 +1395,11 @@ export default function ProfilePage() {
                         strokeWidth={7}
                         size={96}
                       />
-                      <p className="mt-2.5 text-sm font-semibold text-slate-800 dark:text-[#F2EDE4] mb-0">公开笔记</p>
+                      <p className="mt-2.5 text-sm font-semibold text-content-primary mb-0">公开笔记</p>
                     </div>
                   </Col>
                   <Col xs={12} sm={12}>
-                    <div className="text-center p-3.5 bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/10 rounded-2xl">
+                    <div className="text-center p-3.5 bg-surface-muted/75 dark:bg-white/[0.03] border border-line-subtle rounded-2xl">
                       <Progress
                         type="circle"
                         percent={Math.min(100, (stats?.learning?.categoriesStudied || 0) * 10)}
@@ -1337,7 +1411,7 @@ export default function ProfilePage() {
                         strokeWidth={7}
                         size={96}
                       />
-                      <p className="mt-2.5 text-sm font-semibold text-slate-800 dark:text-[#F2EDE4] mb-0">学习领域</p>
+                      <p className="mt-2.5 text-sm font-semibold text-content-primary mb-0">学习领域</p>
                     </div>
                   </Col>
                 </Row>
@@ -1345,24 +1419,24 @@ export default function ProfilePage() {
                 <Divider style={{ margin: '14px 0' }} />
 
                 <Row gutter={[12, 12]}>
-                  {/* 左侧长方形卡片：总学习时间（点击切换分钟/小时，定时自动恢复） */}
+                  {/* 左侧长方形卡片：总学习时间 */}
                   <Col xs={24} sm={12}>
                     <div 
-                      className="group relative p-3.5 bg-slate-50/90 dark:bg-white/[0.03] rounded-2xl flex items-center gap-3 cursor-pointer border border-slate-200/75 dark:border-white/10 hover:border-[#D4AD72]/50 transition-all duration-200 select-none h-full"
+                      className="group relative p-3.5 bg-surface-muted/75 dark:bg-white/[0.03] rounded-2xl flex items-center gap-3 cursor-pointer border border-line-subtle hover:border-[#D4AD72]/50 transition-[border-color,transform] duration-150 active:scale-[0.98] select-none h-full"
                       onClick={handleToggleStudyTime}
                       title="点击切换显示格式（小时/纯分钟）"
                     >
-                      <div className="w-9 h-9 rounded-xl bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/15 flex items-center justify-center text-[#1B3B6F] dark:text-[#D4AD72] text-base flex-shrink-0 group-hover:scale-105 transition-transform">
-                        <ClockCircleOutlined />
+                      <div className="w-9 h-9 rounded-xl bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/15 flex items-center justify-center text-[#1B3B6F] dark:text-[#D4AD72] flex-shrink-0 group-hover:scale-105 transition-transform">
+                        <Clock className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">总学习时间</span>
+                          <span className="text-xs text-content-muted whitespace-nowrap">总学习时间</span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/20 text-[#1B3B6F] dark:text-[#E8CA96] font-medium whitespace-nowrap">
                             {showTotalMinutes ? '纯分钟' : '切分钟'}
                           </span>
                         </div>
-                        <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-[#F2EDE4] whitespace-nowrap tracking-tight tabular-nums">
+                        <div className="text-base sm:text-lg font-bold text-content-primary whitespace-nowrap tracking-tight font-mono tabular-nums">
                           {showTotalMinutes 
                             ? `${getSafeStudyMinutes(stats?.learning?.totalStudyTime).toLocaleString()} 分钟`
                             : formatStudyTime(stats?.learning?.totalStudyTime || 0)}
@@ -1371,83 +1445,81 @@ export default function ProfilePage() {
                     </div>
                   </Col>
 
-                  {/* 右侧长方形卡片：收藏与点赞合并（点击直达对应标签页） */}
+                  {/* 右侧长方形卡片：收藏与点赞 */}
                   <Col xs={24} sm={12}>
-                    <div className="p-2 bg-slate-50/90 dark:bg-white/[0.03] rounded-2xl flex items-center justify-around border border-slate-200/75 dark:border-white/10 select-none h-full gap-1">
-                      {/* 我的收藏 */}
+                    <div className="p-2 bg-surface-muted/75 dark:bg-white/[0.03] rounded-2xl flex items-center justify-around border border-line-subtle select-none h-full gap-1">
                       <div
-                        className={`group flex items-center gap-2 flex-1 justify-center min-w-0 py-1.5 px-2 rounded-xl transition-all ${
-                          !isGuest ? 'cursor-pointer hover:bg-white dark:hover:bg-white/[0.06]' : ''
+                        className={`group flex items-center gap-2 flex-1 justify-center min-w-0 py-1.5 px-2 rounded-xl transition-[background-color,transform] duration-150 ${
+                          !isGuest ? 'cursor-pointer hover:bg-white dark:hover:bg-white/[0.06] active:scale-[0.97]' : ''
                         }`}
                         onClick={() => !isGuest && router.push('/profile/bookmarks?tab=bookmarks')}
                         title="点击查看我的收藏"
                       >
-                        <div className="w-8 h-8 rounded-xl bg-[#D4AD72]/15 flex items-center justify-center text-[#9A7234] dark:text-[#D4AD72] text-base flex-shrink-0 group-hover:scale-105 transition-transform">
-                          <BookOutlined />
+                        <div className="w-8 h-8 rounded-xl bg-[#D4AD72]/15 flex items-center justify-center text-[#9A7234] dark:text-[#D4AD72] flex-shrink-0 group-hover:scale-105 transition-transform">
+                          <BookOpen className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-[#F2EDE4] leading-tight tabular-nums">
+                          <div className="text-base sm:text-lg font-bold text-content-primary leading-tight font-mono tabular-nums">
                             {stats?.engagement?.bookmarksReceived || 0}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">我的收藏</div>
+                          <div className="text-[11px] text-content-muted whitespace-nowrap">我的收藏</div>
                         </div>
                       </div>
 
-                      {/* 分隔线 */}
-                      <div className="h-6 w-[1px] bg-slate-200 dark:bg-white/15 flex-shrink-0" />
+                      <div className="h-6 w-[1px] bg-line-subtle flex-shrink-0" />
 
-                      {/* 获得点赞 */}
                       <div
-                        className={`group flex items-center gap-2 flex-1 justify-center min-w-0 py-1.5 px-2 rounded-xl transition-all ${
-                          !isGuest ? 'cursor-pointer hover:bg-white dark:hover:bg-white/[0.06]' : ''
+                        className={`group flex items-center gap-2 flex-1 justify-center min-w-0 py-1.5 px-2 rounded-xl transition-[background-color,transform] duration-150 ${
+                          !isGuest ? 'cursor-pointer hover:bg-white dark:hover:bg-white/[0.06] active:scale-[0.97]' : ''
                         }`}
                         onClick={() => !isGuest && router.push('/profile/bookmarks?tab=received')}
                         title="点击查看点赞中心"
                       >
-                        <div className="w-8 h-8 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 dark:text-rose-300 text-base flex-shrink-0 group-hover:scale-105 transition-transform">
-                          <HeartOutlined />
+                        <div className="w-8 h-8 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 dark:text-rose-300 flex-shrink-0 group-hover:scale-105 transition-transform">
+                          <Heart className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-[#F2EDE4] leading-tight tabular-nums">
+                          <div className="text-base sm:text-lg font-bold text-content-primary leading-tight font-mono tabular-nums">
                             {stats?.engagement?.likesReceived || 0}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">获得点赞</div>
+                          <div className="text-[11px] text-content-muted whitespace-nowrap">获得点赞</div>
                         </div>
                       </div>
                     </div>
                   </Col>
                 </Row>
-              </Card>
+                </div>
+              </section>
             )}
 
             {/* 学习热力图 */}
             {!heatmapLoading && (
-              <Card
-                title={
-                  <div className="flex items-center text-lg font-semibold">
-                    <FireOutlined className="mr-2.5 text-emerald-500" />
-                    <span>学习热力图</span>
-                  </div>
-                }
-                className={`${styles.heatmap} ${styles.revealItem}`}
+              <section
+                className={`${styles.heatmap} ${styles.revealItem} rounded-2xl bg-white/88 dark:bg-[#151921]/92 backdrop-blur-md border border-line-subtle shadow-sm overflow-hidden`}
                 style={{ animationDelay: '120ms' }}
               >
-                <LearningHeatmap
-                  data={heatmapData}
-                  year={new Date().getFullYear()}
-                  hideTitle={true}
-                  seamless={true}
-                />
-              </Card>
+                <div className="px-6 py-4 border-b border-line-subtle flex items-center text-base font-bold text-content-primary">
+                  <Flame className="w-4 h-4 mr-2.5 text-emerald-500" />
+                  <span>学习热力图</span>
+                </div>
+                <div className="p-5 sm:p-6">
+                  <LearningHeatmap
+                    data={heatmapData}
+                    year={new Date().getFullYear()}
+                    hideTitle={true}
+                    seamless={true}
+                  />
+                </div>
+              </section>
             )}
 
-            {/* 我的禾硙开发者跃迁名片（支持一键导出成长海报） */}
+            {/* 我的禾硙开发者跃迁名片 */}
             <PersonalTrajectoryCard
               displayName={profileForm.name || session?.user?.name || '禾硙学友'}
               className={`${styles.revealItem}`}
             />
 
-            {/* 下半屏分段导航工作台（2A 推荐 + 一键展开全部视图，保留全部三大板块） */}
+            {/* 下半屏分段导航工作台 */}
             {!statsLoading && stats && (
               <div className="col-span-full space-y-5 mt-1">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1459,9 +1531,9 @@ export default function ProfilePage() {
                       onClick={() => setActiveTab('analytics')}
                       className={`${styles.tabBtn} ${activeTab === 'analytics' ? styles.tabBtnActive : ''}`}
                     >
-                      <BarChartOutlined />
+                      <BarChart3 className="w-4 h-4" />
                       <span>数据洞察</span>
-                      <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/75 dark:bg-white/10 text-slate-600 dark:text-slate-300 tabular-nums">
+                      <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/75 dark:bg-white/10 text-content-secondary tabular-nums">
                         3
                       </span>
                     </button>
@@ -1472,7 +1544,7 @@ export default function ProfilePage() {
                       onClick={() => setActiveTab('achievements')}
                       className={`${styles.tabBtn} ${activeTab === 'achievements' ? styles.tabBtnActive : ''}`}
                     >
-                      <TrophyOutlined />
+                      <Trophy className="w-4 h-4" />
                       <span>成就勋章</span>
                       <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-[#D4AD72]/18 text-[#8A662E] dark:text-[#E8CA96] tabular-nums">
                         {achievementSummary.earned}/{achievementSummary.total}
@@ -1485,22 +1557,22 @@ export default function ProfilePage() {
                       onClick={() => setActiveTab('activity')}
                       className={`${styles.tabBtn} ${activeTab === 'activity' ? styles.tabBtnActive : ''}`}
                     >
-                      <CalendarOutlined />
+                      <Calendar className="w-4 h-4" />
                       <span>最近足迹</span>
-                      <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/75 dark:bg-white/10 text-slate-600 dark:text-slate-300 tabular-nums">
+                      <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/75 dark:bg-white/10 text-content-secondary tabular-nums">
                         {stats?.recentActivity?.length || 0}
                       </span>
                     </button>
                   </div>
 
-                  <div className="inline-flex items-center p-1 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#151921] shadow-sm">
+                  <div className="inline-flex items-center p-1 rounded-xl border border-line-subtle bg-white dark:bg-[#151921] shadow-sm">
                     <button
                       type="button"
                       onClick={() => setActiveTab(activeTab === 'all' ? 'analytics' : 'all')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.97] ${
                         activeTab === 'all'
                           ? 'bg-[#1B3B6F] text-white dark:bg-[#D4AD72] dark:text-[#0F1D33] shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                          : 'text-content-secondary hover:bg-surface-muted'
                       }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
@@ -1508,13 +1580,13 @@ export default function ProfilePage() {
                     </button>
                     {(activeTab === 'analytics' || activeTab === 'all') && (
                       <>
-                        <span className="h-4 w-[1px] bg-slate-200 dark:bg-white/15 mx-1" />
+                        <span className="h-4 w-[1px] bg-line-subtle mx-1" />
                         <button
                           type="button"
                           onClick={toggleFullscreen}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-[#1B3B6F] dark:hover:text-[#D4AD72] transition-all"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-content-secondary hover:bg-surface-muted hover:text-brand-primary dark:hover:text-[#D4AD72] transition-[background-color,color,transform] duration-150 active:scale-[0.97]"
                         >
-                          {isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                           <span>{isFullscreen ? '退出全屏' : '全屏展示'}</span>
                         </button>
                       </>

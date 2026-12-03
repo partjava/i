@@ -19,6 +19,7 @@ import {
   LayoutGrid,
   Gamepad2,
   Library,
+  Crown,
   type LucideIcon,
 } from 'lucide-react';
 import { getAuthHeaders } from '@shared/lib/auth-client';
@@ -164,6 +165,7 @@ const QUICK_LINKS: { label: string; desc: string; Icon: LucideIcon; href: string
   { label: '编程挑战', desc: '星图关卡闯关', Icon: Trophy, href: '/challenges' },
   { label: '我的笔记', desc: '记录与分享知识', Icon: FileText, href: '/notes' },
   { label: '极客解压室', desc: '20 款原生编程小游戏', Icon: Gamepad2, href: '/tools/game' },
+  { label: '会员权益', desc: '三档 VIP 与书架扩容', Icon: Crown, href: '/vip' },
   { label: '个人中心', desc: '成就与收藏', Icon: User, href: '/profile' },
 ];
 

@@ -20,8 +20,12 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '@shared/hooks/useAuth';
+import { useUser } from '@shared/providers/UserProvider';
+import { getEffectiveVipLevel, openVipModal } from '@shared/lib/vip-tiers';
 import {
   BUILTIN_CATEGORIES,
   COURSE_THEMES,
@@ -60,7 +64,9 @@ const DEMO_COURSE_TEMPLATE: CourseSpreadItem[] = [
 
 export default function CourseManagePage() {
   const { data: session, status } = useAuth();
+  const { user } = useUser();
   const isAdmin = session?.user?.role === 'ADMIN' || session?.user?.role === 'OWNER';
+  const canManageCustomCourses = isAdmin || getEffectiveVipLevel(user) >= 3;
 
   const [courses, setCourses] = useState<CustomCourseSummary[]>([]);
   const [customCategories, setCustomCategories] = useState<CustomCourseCategory[]>([]);
@@ -621,34 +627,75 @@ export default function CourseManagePage() {
             <button
               type="button"
               onClick={() => {
+                if (!canManageCustomCourses) {
+                  openVipModal('自建个人专属双页翻书课程与学科体系（永久共创 VIP 专属）');
+                  return;
+                }
                 setCatModalErr(null);
                 setCreatingCat(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-hover text-content-inverse shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-hover text-content-inverse shadow-sm transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer"
             >
-              <Tag className="w-3.5 h-3.5" />
+              {canManageCustomCourses ? <Tag className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
               <span>+ 新增学科</span>
             </button>
             <button
               type="button"
               onClick={() => {
+                if (!canManageCustomCourses) {
+                  openVipModal('自建个人专属双页翻书课程与学科体系（永久共创 VIP 专属）');
+                  return;
+                }
                 setCourseModalErr(null);
                 setCreatingCourse(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#1F7A5C] hover:bg-[#19644b] text-white shadow-sm transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#1F7A5C] hover:bg-[#19644b] text-white shadow-sm transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer"
             >
-              <FolderPlus className="w-4 h-4" />
+              {canManageCustomCourses ? <FolderPlus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
               <span>+ 新增课程</span>
             </button>
             <Link
               href="/study"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface-muted hover:bg-brand-soft text-content-primary border border-line-subtle transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface-muted hover:bg-brand-soft text-content-primary border border-line-subtle transition-[background-color,transform] duration-150 active:scale-[0.97]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>返回课程书院</span>
             </Link>
           </div>
         </div>
+
+        {!canManageCustomCourses && (
+          <div className="rounded-2xl border border-[#D4AD72]/45 bg-gradient-to-r from-[#0F1D33] via-[#152846] to-[#1B3B6F] text-[#F7F4EE] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#D4AD72]/20 border border-[#D4AD72]/40 flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4 text-[#E8CA96]" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold">
+                  零代码自建双页翻书课程与学科体系属于【永久共创 VIP】专属特权
+                </p>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  开通「永久共创 VIP」即可无限创建个人课程、自定义学科与专属翻书讲义，并刻名共创者荣誉墙。
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openVipModal('自建个人专属双页翻书课程与学科体系（永久共创 VIP 专属）')}
+                className="px-4 py-1.5 rounded-xl bg-[#D4AD72] hover:bg-[#e2be84] text-[#0E1116] text-xs font-bold transition-[background-color,transform] duration-150 active:scale-[0.97]"
+              >
+                立即升级解锁
+              </button>
+              <Link
+                href="/vip"
+                className="px-3 py-1.5 rounded-xl border border-white/25 text-xs font-medium text-white hover:bg-white/10 transition-colors"
+              >
+                查看权益
+              </Link>
+            </div>
+          </div>
+        )}
 
         {/* 学科总览条：展示默认4个 + MySQL新增学科 */}
         <div className="rounded-2xl bg-white/75 dark:bg-[#151921]/75 backdrop-blur-md border border-line-subtle px-4 py-3 flex flex-wrap items-center gap-2">
@@ -689,6 +736,10 @@ export default function CourseManagePage() {
           <button
             type="button"
             onClick={() => {
+              if (!canManageCustomCourses) {
+                openVipModal('自建个人专属双页翻书课程与学科体系（永久共创 VIP 专属）');
+                return;
+              }
               setCatModalErr(null);
               setCreatingCat(true);
             }}
@@ -738,6 +789,10 @@ export default function CourseManagePage() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (!canManageCustomCourses) {
+                      openVipModal('自建个人专属双页翻书课程与学科体系（永久共创 VIP 专属）');
+                      return;
+                    }
                     setCourseModalErr(null);
                     setCreatingCourse(true);
                   }}

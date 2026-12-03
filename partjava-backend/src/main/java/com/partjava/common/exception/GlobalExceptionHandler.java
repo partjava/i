@@ -3,20 +3,30 @@ package com.partjava.common.exception;
 import com.partjava.common.api.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiResponse<Void>> handleResponseStatusException(ResponseStatusException e) {
+        String reason = (e.getReason() != null && !e.getReason().isBlank()) ? e.getReason() : "请求被拒绝";
+        log.warn("状态异常 [{}]: {}", e.getStatusCode(), reason);
+        return ResponseEntity.status(e.getStatusCode()).body(ApiResponse.error(reason));
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public ApiResponse<Void> handleAccessDeniedException(AccessDeniedException e) {
-        log.warn("访问拒绝: {}", e.getMessage());
-        return ApiResponse.error("权限不足，拒绝访问");
+        String msg = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : "权限不足，拒绝访问";
+        log.warn("访问拒绝: {}", msg);
+        return ApiResponse.error(msg);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

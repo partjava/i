@@ -28,6 +28,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { useLocale, UI_DICT } from '../lib/i18n';
+import { getEffectiveVipLevel } from '../lib/vip-tiers';
 import { useSidebar } from './Sidebar';
 import SettingModal from './SettingModal';
 // three.js + VRM 体积大（~1MB+），必须懒加载，避免拖累全站首屏（与 BottomNavigation 保持一致）
@@ -58,6 +59,7 @@ export default function Navbar() {
   const [showRobot, setShowRobot] = useState(false);
   const [robotPreloaded, setRobotPreloaded] = useState(false);
   const [showVip, setShowVip] = useState(false);
+  const [vipTriggerReason, setVipTriggerReason] = useState<string | undefined>(undefined);
   const [companionBubble, setCompanionBubble] = useState<PetCompanionEventDetail | null>(null);
   const [isHejuSpeaking, setIsHejuSpeaking] = useState(false);
   const [isPyiGpt, setIsPyiGpt] = useState(false);
@@ -188,9 +190,16 @@ export default function Navbar() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setStudyMenuOpen(false);
     };
+    const onOpenVipModal = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ reason?: string }>).detail;
+      setVipTriggerReason(detail?.reason);
+      setShowVip(true);
+    };
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('open-vip-modal', onOpenVipModal);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('open-vip-modal', onOpenVipModal);
       if (studyMenuTimerRef.current) clearTimeout(studyMenuTimerRef.current);
     };
   }, []);
@@ -403,7 +412,7 @@ export default function Navbar() {
       key: 'vip',
       icon: <CrownOutlined style={{ color: '#D4AD72' }} />,
       label: t.menuVip,
-      onClick: () => setShowVip(true),
+      onClick: () => router.push('/vip'),
     },
     {
       key: 'game',
@@ -1012,9 +1021,12 @@ export default function Navbar() {
       {/* 👑 VIP 会员弹窗 */}
       <VipModal
         open={showVip}
-        onClose={() => setShowVip(false)}
-        currentVipLevel={(user as { vipLevel?: number } | null | undefined)?.vipLevel || 0}
-        onActivated={() => window.location.reload()}
+        onClose={() => {
+          setShowVip(false);
+          setVipTriggerReason(undefined);
+        }}
+        currentVipLevel={getEffectiveVipLevel(user)}
+        triggerReason={vipTriggerReason}
       />
     </nav>
   );

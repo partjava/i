@@ -145,7 +145,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['Linux 系统', 'Python'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/computer/ds/basic',
-    atlasHref: '/study/atlas?domain=systems&item=sys-01-turing-machine',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-01-turing-machine',
   },
   {
     id: 'c1-linux',
@@ -163,7 +163,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['C++', 'Python'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/computer/linux/intro',
-    atlasHref: '/study/atlas?domain=systems&item=sys-19-linux',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-19-linux',
   },
   {
     id: 'c1-cpp',
@@ -181,7 +181,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['数据结构与算法', '计算机组成原理'],
     tracks: ['ai-agent', 'security-ai'],
     studyHref: '/study/computer/cpp/pointers',
-    atlasHref: '/study/atlas?domain=systems&item=sys-11-stl-cpp',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-11-stl-cpp',
   },
   {
     id: 'c1-python',
@@ -199,7 +199,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['机器学习', '提示词工程与结构化输出'],
     tracks: ['ai-agent', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/computer/python/intro',
-    atlasHref: '/study/atlas?domain=ai&item=ai-25-rag',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-25-rag',
   },
   {
     id: 'c1-java',
@@ -217,7 +217,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['数据结构与算法', 'Java EE'],
     tracks: ['java-architect', 'fullstack-ai'],
     studyHref: '/study/computer/java/thread',
-    atlasHref: '/study/atlas?domain=systems&item=sys-20-jvm',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-20-jvm',
   },
   {
     id: 'c1-ds-algo',
@@ -235,7 +235,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['操作系统', '数据库索引与事务'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/computer/ds/sort',
-    atlasHref: '/study/atlas?domain=systems&item=sys-07-quicksort',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-07-quicksort',
   },
   {
     id: 'c1-os-net',
@@ -253,7 +253,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['数据库索引与事务', '密码学与零信任'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/computer/os/memory',
-    atlasHref: '/study/atlas?domain=systems&item=sys-06-virtual-mem',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-06-virtual-mem',
   },
   {
     id: 'c1-db-sql',
@@ -271,7 +271,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['Java EE 微服务', 'RAG 与混合检索'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai'],
     studyHref: '/study/computer/sql/index-optimize',
-    atlasHref: '/study/atlas?domain=systems&item=sys-13-btree',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=systems&item=sys-13-btree',
   },
   {
     id: 'c1-frontend',
@@ -306,7 +306,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['Docker & K8s 云原生', 'AI 编程时代分水岭'],
     tracks: ['java-architect', 'fullstack-ai'],
     studyHref: '/study/se/javaee/microservice',
-    atlasHref: '/study/atlas?domain=distributed&item=dist-15-microservice',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=distributed&item=dist-15-microservice',
   },
   {
     id: 'c1-cloud-sec',
@@ -324,7 +324,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['AI 编程时代分水岭'],
     tracks: ['java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/se/cloud/container',
-    atlasHref: '/study/atlas?domain=distributed&item=dist-16-kubernetes',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=distributed&item=dist-16-kubernetes',
   },
   {
     id: 'shift-ai-era',
@@ -346,7 +346,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['提示词工程与结构化输出', '上下文工程与记忆治理'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/prompt-structured-output',
-    atlasHref: '/study/atlas?domain=ai&item=ai-32-react',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-32-react',
   },
   {
     id: 'c2-prompt',
@@ -364,7 +364,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['上下文工程与记忆治理'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/prompt-structured-output',
-    atlasHref: '/study/atlas?domain=ai&item=ai-31-cot',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-31-cot',
   },
   {
     id: 'c2-context',
@@ -399,7 +399,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['Function Calling & MCP 协议'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/rag-hybrid-retrieval',
-    atlasHref: '/study/atlas?domain=ai&item=ai-25-rag',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-25-rag',
   },
   {
     id: 'c2-mcp',
@@ -417,7 +417,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['多智能体 Plan-Act-Observe'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/function-calling-mcp',
-    atlasHref: '/study/atlas?domain=ai&item=ai-36-mcp',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-36-mcp',
   },
   {
     id: 'c2-agent',
@@ -435,7 +435,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: ['Evals 与安全运行体系工程'],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/multi-agent-orchestration',
-    atlasHref: '/study/atlas?domain=ai&item=ai-32-react',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=ai&item=ai-32-react',
   },
   {
     id: 'c2-harness',
@@ -453,7 +453,7 @@ export const CAREER_NODES: CareerNode[] = [
     nextSteps: [],
     tracks: ['ai-agent', 'java-architect', 'fullstack-ai', 'security-ai'],
     studyHref: '/study/course/ai-native-agent-engineering/evals-harness-security',
-    atlasHref: '/study/atlas?domain=security&item=sec-18-ai-governance',
+    atlasHref: '/knowledge-graph?mode=atlas&domain=security&item=sec-18-ai-governance',
   },
 ];
 

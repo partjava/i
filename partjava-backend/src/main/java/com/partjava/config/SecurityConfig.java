@@ -50,7 +50,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/api/notes/**", "/api/comments/**", "/api/images/**", "/api/stats/**",
                     "/api/search/**", "/api/study/**", "/api/courses/**", "/api/challenges/**", "/api/star-challenges/**",
-                    "/api/pdf-books/**", "/api/user/profile-by-id").permitAll()
+                    "/api/pdf-books/**", "/api/user/profile-by-id", "/api/user/vip-founders").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/api/pdf-books/**").permitAll()
                 // 极客小游戏接口允许游客体验（含开局与操作 POST）
                 .requestMatchers("/api/game/**").permitAll()

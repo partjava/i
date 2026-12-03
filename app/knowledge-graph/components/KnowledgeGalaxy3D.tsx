@@ -19,6 +19,7 @@ export interface KnowledgeGalaxy3DProps {
   links: GlobalGraphLink[];
   zoomSignal: { dir: 'in' | 'out' | 'reset'; seq: number };
   onSelectNode: (nodeId: string) => void;
+  isolateIds?: Set<string> | null;
   height?: number | '100%';
 }
 
@@ -198,6 +199,7 @@ export default function KnowledgeGalaxy3D({
   links,
   zoomSignal,
   onSelectNode,
+  isolateIds = null,
   height = 670,
 }: KnowledgeGalaxy3DProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -421,13 +423,16 @@ export default function KnowledgeGalaxy3D({
       mastery?: MasteryStatus;
     }) => {
       const isSelected = selectedNodeId === opts.id;
+      const isDimmed = Boolean(isolateIds && !isolateIds.has(opts.id));
       const mat = track(
         new THREE.MeshStandardMaterial({
           color: opts.color,
           emissive: opts.color,
-          emissiveIntensity: isSelected ? 0.85 : opts.level === 'hub' ? 0.7 : 0.42,
+          emissiveIntensity: isDimmed ? 0.12 : isSelected ? 0.85 : opts.level === 'hub' ? 0.7 : 0.42,
           roughness: 0.28,
           metalness: 0.22,
+          transparent: isDimmed,
+          opacity: isDimmed ? 0.14 : 1,
         })
       );
       const mesh = new THREE.Mesh(sphereGeoLow, mat);
@@ -442,7 +447,7 @@ export default function KnowledgeGalaxy3D({
         new THREE.SpriteMaterial({
           map: getGlow(isSelected ? '#38bdf8' : opts.color),
           transparent: true,
-          opacity: isSelected ? 0.92 : opts.level === 'topic' ? 0.48 : 0.72,
+          opacity: isDimmed ? 0.06 : isSelected ? 0.92 : opts.level === 'topic' ? 0.48 : 0.72,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
@@ -537,7 +542,8 @@ export default function KnowledgeGalaxy3D({
       colorHex: string,
       opacity: number,
       curved = false,
-      curveLiftFactor = 0.25
+      curveLiftFactor = 0.25,
+      dimmed = false
     ) => {
       let points: THREE.Vector3[];
       if (curved) {
@@ -555,7 +561,11 @@ export default function KnowledgeGalaxy3D({
       }
       const lineGeo = track(new THREE.BufferGeometry().setFromPoints(points));
       const lineMat = track(
-        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+        new THREE.LineBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: dimmed ? Math.min(opacity * 0.15, 0.08) : opacity,
+        })
       );
       galaxyGroup.add(new THREE.Line(lineGeo, lineMat));
     };
@@ -603,7 +613,10 @@ export default function KnowledgeGalaxy3D({
       });
 
       if (!singleDomain) {
-        addConnection(new THREE.Vector3(0, 0, 0), dPos, dColor, 0.52, true, 0.10);
+        const hubEdgeDimmed = Boolean(
+          isolateIds && (!isolateIds.has('hub_partjava') || !isolateIds.has(`domain_${dName}`))
+        );
+        addConnection(new THREE.Vector3(0, 0, 0), dPos, dColor, 0.52, true, 0.10, hubEdgeDimmed);
       }
 
       // Build orthonormal basis around domain direction so subjects fan out in a spacious 3D cone
@@ -653,7 +666,10 @@ export default function KnowledgeGalaxy3D({
           showLabel: true,
           mastery: masteryMap[subjId],
         });
-        addConnection(dPos, sPos, dColor, 0.38, true, 0.10);
+        const domSubjDimmed = Boolean(
+          isolateIds && (!isolateIds.has(`domain_${dName}`) || !isolateIds.has(subjId))
+        );
+        addConnection(dPos, sPos, dColor, 0.38, true, 0.10, domSubjDimmed);
 
         // Topic satellites: render when focused or when expandAll is enabled
         const showTopicsForThis = expandAll || selectedNodeId === subjId;
@@ -686,7 +702,8 @@ export default function KnowledgeGalaxy3D({
               radius: 0.55,
               showLabel: selectedNodeId === subjId || expandAll,
             });
-            addConnection(sPos, tPos, '#38bdf8', 0.42, false);
+            const topicDimmed = Boolean(isolateIds && (!isolateIds.has(subjId) || !isolateIds.has(tid)));
+            addConnection(sPos, tPos, '#38bdf8', 0.42, false, 0.25, topicDimmed);
           });
         }
       });
@@ -702,18 +719,27 @@ export default function KnowledgeGalaxy3D({
       const dstMeta = nodeMetaMap.get(lnk.target);
       if (!srcMeta || !dstMeta) return;
       const arcColor = lnk.relation === 'cross-domain' ? '#f59e0b' : '#38bdf8';
-      addConnection(srcMeta.pos, dstMeta.pos, arcColor, 0.62, true);
+      const edgeDimmed = Boolean(
+        isolateIds && (!isolateIds.has(lnk.source) || !isolateIds.has(lnk.target))
+      );
+      addConnection(srcMeta.pos, dstMeta.pos, arcColor, 0.62, true, 0.25, edgeDimmed);
 
       const mid = srcMeta.pos.clone().add(dstMeta.pos).multiplyScalar(0.5);
       mid.add(mid.clone().normalize().multiplyScalar(Math.max(8, srcMeta.pos.distanceTo(dstMeta.pos) * 0.25)));
       const curve = new THREE.QuadraticBezierCurve3(srcMeta.pos, mid, dstMeta.pos);
-      const pMat = track(new THREE.MeshBasicMaterial({ color: arcColor }));
+      const pMat = track(
+        new THREE.MeshBasicMaterial({
+          color: arcColor,
+          transparent: edgeDimmed,
+          opacity: edgeDimmed ? 0.12 : 1,
+        })
+      );
       const pMesh = new THREE.Mesh(pulseGeo, pMat);
       const pHaloMat = track(
         new THREE.SpriteMaterial({
           map: getGlow(arcColor),
           transparent: true,
-          opacity: 0.9,
+          opacity: edgeDimmed ? 0.1 : 0.9,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
@@ -847,10 +873,11 @@ export default function KnowledgeGalaxy3D({
       const camDist = camera.position.distanceTo(controls.target);
       nodeMetaMap.forEach((meta) => {
         if (!meta.labelSprite) return;
+        const labelDimmed = Boolean(isolateIds && !isolateIds.has(meta.id));
         const d = camera.position.distanceTo(meta.pos);
         const rel = THREE.MathUtils.clamp(1.28 - (d - camDist * 0.65) / Math.max(30, camDist * 0.85), 0.25, 1);
         (meta.labelSprite.material as THREE.SpriteMaterial).opacity =
-          meta.id === selectedNodeId ? 1 : rel;
+          meta.id === selectedNodeId ? 1 : labelDimmed ? 0.14 : rel;
       });
 
       renderer.render(scene, camera);
@@ -873,7 +900,7 @@ export default function KnowledgeGalaxy3D({
       renderer.dispose();
       container.innerHTML = '';
     };
-  }, [domainFilter, selectedNodeId, masteryMap, expandAll, links, height]);
+  }, [domainFilter, selectedNodeId, masteryMap, expandAll, links, height, isolateIds]);
 
   const resolvedHeightStyle = typeof height === 'number' ? { height } : undefined;
 

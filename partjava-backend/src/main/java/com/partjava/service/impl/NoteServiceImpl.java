@@ -2,6 +2,7 @@ package com.partjava.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.partjava.common.util.VipAccessUtils;
 import com.partjava.entity.Note;
 import com.partjava.entity.NoteBookmark;
 import com.partjava.entity.NoteLike;
@@ -620,11 +621,7 @@ public class NoteServiceImpl implements NoteService {
         if (user == null) {
             throw new IllegalArgumentException("当前登录账号不存在");
         }
-        boolean isVip = user.getVip() != null && user.getVip() == 1;
-        boolean hasLevel = user.getVipLevel() != null && user.getVipLevel() >= 2;
-        boolean notExpired = user.getVipExpireTime() == null || user.getVipExpireTime().isAfter(LocalDateTime.now());
-
-        if (!"ADMIN".equalsIgnoreCase(user.getRole()) && (!isVip || !hasLevel || !notExpired)) {
+        if (VipAccessUtils.getEffectiveVipLevel(user) < 2) {
             throw new AccessDeniedException("一键复用笔记属于【进阶 VIP】专属特权，请先升级会员状态");
         }
 

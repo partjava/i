@@ -49,7 +49,7 @@ export default function CodeEditorPage() {
   const [injectedLang, setInjectedLang] = useState<string>('cpp');
   const [injectedVersion, setInjectedVersion] = useState<number>(0);
 
-  // 支持通过 ?tab=visualizer&algo=... 深链接直达指定 3D 算法演示
+  // 支持通过 ?tab=visualizer&algo=... 深链接直达，或消费 AI 工作台下发的代码
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -65,6 +65,31 @@ export default function CodeEditorPage() {
         setActiveCategory('全部');
       }
     }
+
+    try {
+      const rawHandoff = sessionStorage.getItem('hewei_ai_handoff_code');
+      if (rawHandoff) {
+        sessionStorage.removeItem('hewei_ai_handoff_code');
+        const parsed = JSON.parse(rawHandoff) as { code?: string; lang?: string };
+        if (parsed?.code) {
+          const normLang = String(parsed.lang || 'cpp').toLowerCase();
+          const mappedLang =
+            normLang === 'py' || normLang === 'python3'
+              ? 'python'
+              : normLang === 'js' || normLang === 'node' || normLang === 'ts' || normLang === 'typescript'
+              ? 'javascript'
+              : normLang === 'c++' || normLang === 'cxx'
+              ? 'cpp'
+              : ['python', 'cpp', 'c', 'java', 'javascript', 'go', 'php'].includes(normLang)
+              ? normLang
+              : 'cpp';
+          setInjectedCode(parsed.code);
+          setInjectedLang(mappedLang);
+          setInjectedVersion((v) => v + 1);
+          setActiveTab('editor');
+        }
+      }
+    } catch {}
   }, []);
 
   const currentAlgorithm = getAlgorithmMeta(selectedAlgorithm);

@@ -24,6 +24,9 @@ import Composer from './ai-robot/Composer';
 import HistoryPanel from './ai-robot/HistoryPanel';
 import { useHeweiArchive } from './ai-robot/useHeweiArchive';
 import { useAuth } from '../hooks/useAuth';
+import { useUser } from '../providers/UserProvider';
+import { getAuthHeaders } from '../lib/auth-client';
+import { getEffectiveVipLevel, openVipModal } from '../lib/vip-tiers';
 import { conversationHistory, cacheScope } from './ai/conversation';
 import styles from './AI3DRobot.module.css';
 import {
@@ -160,6 +163,10 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     }
   ]);
   const { data: session, status: authStatus } = useAuth();
+  const { user: profileUser } = useUser();
+  const effectiveVipLevel = getEffectiveVipLevel(profileUser ?? session?.user);
+  const effectiveVipLevelRef = useRef(effectiveVipLevel);
+  effectiveVipLevelRef.current = effectiveVipLevel;
   const account = authStatus === 'authenticated' ? session?.user.id || null : null;
   const archive = useHeweiArchive(account, setMessages);
   const [showArchive, setShowArchive] = useState(false);
@@ -559,6 +566,11 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   ) => {
     const text = rawText.trim();
     if (!text || isTyping) return;
+    const useSearch = opts?.forceSearch ?? enableWebSearchProxyRef.current;
+    if ((useSearch || opts?.explicitAgent === 'search') && effectiveVipLevelRef.current < 1) {
+      openVipModal('AI 实时权威技术站点联网检索（体验 VIP 及以上专属）');
+      return;
+    }
     const owner = account;
     const request = new AbortController();
     requestRef.current = request;
@@ -570,8 +582,6 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     try { scope = await cacheScope(owner || 'guest', pathname, contextText, historySnapshot); } catch { /* cache unavailable */ }
     if (request.signal.aborted || accountRef.current !== owner) return;
 
-
-    const useSearch = opts?.forceSearch ?? enableWebSearchProxyRef.current;
     setShowBubble(true);
     setShowHistoryMode(false);
     setSavedNoteTip(null);
@@ -646,7 +656,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       const response = await fetch('/api/ai/agent/stream', {
         signal: request.signal,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           message: text,
           history: historySnapshot,
@@ -658,6 +668,13 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       });
 
       if (!response.ok || !response.body) {
+        if (response.status === 403) {
+          const errJson = await response.json().catch(() => null);
+          openVipModal(
+            errJson?.message || 'AI 实时权威技术站点联网检索需要【体验 VIP】及以上会员权限'
+          );
+          throw new Error(errJson?.message || '该能力需要体验 VIP 及以上会员解锁');
+        }
         throw new Error('回答服务暂时不可用，请稍后重试');
       }
 
@@ -885,7 +902,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-[2000] bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
     >
       <div
-        className={`${styles.dialog} ${paperTheme ? styles.paperTheme : ''} bg-[#0E1116] rounded-2xl shadow-2xl animate-slideUp w-full h-full max-w-6xl max-h-[95vh] flex flex-col overflow-hidden border border-[#D4AD72]/30`}
+        className={`${styles.dialog} ${paperTheme ? styles.paperTheme : ''} bg-[#0E1116] rounded-2xl shadow-2xl animate-slideUp w-full h-full max-w-6xl max-h-[92dvh] sm:max-h-[95vh] flex flex-col overflow-hidden border border-[#D4AD72]/30`}
         onDragOver={e => { e.preventDefault(); setIsDraggingOver(true); }}
         onDragLeave={e => { if (!e.relatedTarget) setIsDraggingOver(false); }}
         onDrop={handleDropGLB}
@@ -1097,8 +1114,14 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
               onSend={dispatchAgentMessage}
               onShortcut={(t, o) => dispatchAgentMessage(t, o)}
               quickActions={quickActions}
-              enableWebSearch={enableWebSearch}
-              onToggleSearch={() => setEnableWebSearch(!enableWebSearch)}
+              enableWebSearch={enableWebSearch && effectiveVipLevel >= 1}
+              onToggleSearch={() => {
+                if (!enableWebSearch && effectiveVipLevel < 1) {
+                  openVipModal('AI 实时权威技术站点联网检索（体验 VIP 及以上专属）');
+                  return;
+                }
+                setEnableWebSearch(!enableWebSearch);
+              }}
               ttsOn={ttsOn}
               onToggleTts={toggleTts}
               edgeAiOn={edgeAiOn}

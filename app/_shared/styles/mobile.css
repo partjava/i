@@ -69,7 +69,7 @@
 /* 移动端表单优化 */
 @media (max-width: 768px) {
   input, textarea, select {
-    font-size: 16px !important; /* 防止iOS自动缩放 */
+    font-size: 16px; /* 防止iOS自动缩放 */
   }
   
   .mobile-input {

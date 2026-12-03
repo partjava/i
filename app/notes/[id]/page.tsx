@@ -15,6 +15,7 @@ import NoteKnowledgeStudio from '@shared/components/NoteKnowledgeStudio';
 import { normalizeNoteMarkdown } from '@shared/lib/note-knowledge-extractor';
 import QRCode from 'qrcode';
 import { useUser } from '@shared/providers/UserProvider';
+import { getEffectiveVipLevel, openVipModal } from '@shared/lib/vip-tiers';
 import SiteFooter from '@shared/components/SiteFooter';
 import { message } from 'antd';
 import {
@@ -204,6 +205,7 @@ interface BacklinkItem {
 export default function NoteDetailPage() {
   const { data: session, status } = useAuth();
   const { user } = useUser();
+  const effectiveVipLevel = getEffectiveVipLevel(user);
   const router = useRouter();
   const params = useParams();
   const noteId = params.id as string;
@@ -261,20 +263,27 @@ export default function NoteDetailPage() {
 
   // 一键复用笔记（进阶 VIP 专属）
   const handleClone = async () => {
-    if (!session) { message.warning('请先登录'); return; }
-    if (!user?.vipLevel || user.vipLevel < 2) {
-      message.warning('🌟 该功能需要进阶 VIP（¥9.99）或以上会员，请先升级！');
+    if (!session) {
+      message.warning('请先登录后再复用笔记');
+      return;
+    }
+    if (effectiveVipLevel < 2) {
+      openVipModal('一键复用社区公开笔记到我的笔记库（进阶 VIP 专属）');
       return;
     }
     setCloning(true);
     try {
       const res = await fetch(`/api/notes/${noteId}/clone`, { method: 'POST' });
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => null);
+      if (res.status === 403) {
+        openVipModal(json?.message || '一键复用社区公开笔记需要【进阶 VIP】及以上会员');
+        return;
+      }
+      if (res.ok && json?.success && json?.data) {
         message.success('✅ 笔记已复用');
         setTimeout(() => router.push(`/notes/${json.data.id}`), 1200);
       } else {
-        message.error(json.message || '复用失败');
+        message.error(json?.message || '复用失败');
       }
     } catch {
       message.error('网络错误，请稍后再试');
@@ -916,17 +925,17 @@ export default function NoteDetailPage() {
                     onClick={handleClone}
                     disabled={cloning}
                     className={`w-full flex items-center justify-center space-x-2 px-3.5 py-2.5 rounded-lg text-sm font-medium border transition-all duration-200
-                      ${(user?.vipLevel ?? 0) >= 2
+                      ${effectiveVipLevel >= 2
                         ? 'bg-gradient-to-r from-purple-600 to-cyan-500 text-white border-transparent hover:opacity-90 hover:scale-102 shadow-md shadow-purple-500/20'
                         : 'bg-purple-50 dark:bg-purple-500/15 text-purple-400 dark:text-purple-200 border-purple-200 dark:border-purple-400/30 cursor-pointer hover:bg-purple-100 dark:hover:bg-purple-500/25'
                       }
                     `}
-                    title={(user?.vipLevel ?? 0) >= 2 ? '一键复用此笔记到我的笔记库' : '进阶 VIP 专属功能'}
+                    title={effectiveVipLevel >= 2 ? '一键复用此笔记到我的笔记库' : '进阶 VIP 专属功能'}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                     </svg>
-                    <span>{cloning ? '复用中...' : (user?.vipLevel ?? 0) >= 2 ? '🌟 一键复用' : '🌟 复用（进阶VIP）'}</span>
+                    <span>{cloning ? '复用中...' : effectiveVipLevel >= 2 ? '🌟 一键复用' : '🌟 复用（进阶VIP）'}</span>
                   </button>
                 )}
 

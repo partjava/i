@@ -449,12 +449,28 @@
 }
 
 @media (max-width: 639px) {
-  .header { padding: 12px; gap: 8px; }
-  .brand { font-size: 12px; gap: 6px; letter-spacing: 0; }
+  .header { padding: 8px 10px; gap: 6px; }
+  .brand { font-size: 12.5px; gap: 6px; letter-spacing: 0; }
   .headerActions { gap: 5px; }
-  .headerActions button { padding: 6px 8px; }
-  .shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .composer { padding: 10px; }
+  .headerActions button { padding: 4px 8px; font-size: 11px; border-radius: 7px; }
+  .bubbleHeader { padding: 8px 10px; }
+  .bubble :global(.prose) { font-size: 13px; line-height: 1.65; }
+  .shortcuts {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 5px;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+  .shortcuts::-webkit-scrollbar { display: none; }
+  .shortcuts > button {
+    padding: 4px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .composer { padding: 8px; border-radius: 14px; }
 }
 
 /* ============ 灵气系统动效 ============ */

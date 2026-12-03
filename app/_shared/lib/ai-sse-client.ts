@@ -2,6 +2,7 @@ export interface SseStreamCallbacks {
   onToken?: (text: string) => void;
   onDone?: (payload: { reply?: string; conversationId?: number }) => void;
   onError?: (message: string) => void;
+  onEvent?: (eventName: string, data: Record<string, unknown> | null) => void;
 }
 
 export interface SseStreamResult {
@@ -65,6 +66,7 @@ export async function streamSsePost(
     }
 
     const obj = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+    callbacks.onEvent?.(eventName, obj);
 
     if (eventName === 'token') {
       const chunk = obj ? String(obj.text ?? '') : String(parsed);

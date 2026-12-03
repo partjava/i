@@ -3,6 +3,7 @@ package com.partjava.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.partjava.common.api.ApiResponse;
+import com.partjava.common.util.VipAccessUtils;
 import com.partjava.dto.response.LearningStatsResp;
 import com.partjava.entity.User;
 import com.partjava.repository.UserMapper;
@@ -152,6 +153,14 @@ public class UserController {
     public ResponseEntity<byte[]> exportData() {
         try {
             User user = getCurrentUser();
+            if (VipAccessUtils.getEffectiveVipLevel(user) < 1) {
+                byte[] denied = objectMapper.writeValueAsBytes(
+                        Map.of("success", false, "message", "全量导出个人学习数据需要开通【体验 VIP】及以上会员")
+                );
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(denied);
+            }
             Long userId = user.getId();
 
             // 分步从各个表中抓取全部学员数据
@@ -282,6 +291,29 @@ public class UserController {
                 "vipLevel", newLevel,
                 "vipExpireTime", expire
         ));
+    }
+
+    // 5. 获取永久共创 VIP（vip_level = 3）真实荣誉墙名单
+    @GetMapping("/vip-founders")
+    public ApiResponse<List<Map<String, Object>>> listVipFounders() {
+        List<User> founders = userMapper.selectList(
+                new LambdaQueryWrapper<User>()
+                        .eq(User::getVip, 1)
+                        .eq(User::getVipLevel, 3)
+                        .orderByDesc(User::getUpdatedAt)
+                        .last("LIMIT 24")
+        );
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (User u : founders) {
+            String rawName = (u.getNickname() != null && !u.getNickname().isBlank()) ? u.getNickname() : u.getUsername();
+            String username = u.getUsername() != null ? u.getUsername() : "member";
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", u.getId());
+            item.put("displayName", rawName != null ? rawName : username);
+            item.put("username", username);
+            result.add(item);
+        }
+        return ApiResponse.success(result);
     }
 
     @Data

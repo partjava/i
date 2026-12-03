@@ -1,12 +1,15 @@
 package com.partjava.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.partjava.common.util.VipAccessUtils;
 import com.partjava.entity.PdfAnnotation;
 import com.partjava.entity.PdfBook;
 import com.partjava.entity.PdfBookmark;
+import com.partjava.entity.User;
 import com.partjava.repository.PdfAnnotationMapper;
 import com.partjava.repository.PdfBookMapper;
 import com.partjava.repository.PdfBookmarkMapper;
+import com.partjava.repository.UserMapper;
 import com.partjava.service.PdfBookService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +45,7 @@ public class PdfBookServiceImpl implements PdfBookService {
     private final PdfBookMapper pdfBookMapper;
     private final PdfAnnotationMapper pdfAnnotationMapper;
     private final PdfBookmarkMapper pdfBookmarkMapper;
+    private final UserMapper userMapper;
 
     @Value("${partjava.pdf.storage-dir:../partjavadata/pdfs}")
     private String storageDir;
@@ -109,6 +113,26 @@ public class PdfBookServiceImpl implements PdfBookService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PdfBook uploadBook(Integer userId, MultipartFile file, String title, String category, Integer pageCount, String coverData) {
+        User currentUser = userId != null ? userMapper.selectById(userId.longValue()) : null;
+        VipAccessUtils.requireVipLevel(currentUser, 1, "导入个人 PDF 图书");
+
+        int effectiveLevel = VipAccessUtils.getEffectiveVipLevel(currentUser);
+        int uploadLimit = VipAccessUtils.getPdfUploadLimit(effectiveLevel);
+        if (uploadLimit < Integer.MAX_VALUE) {
+            Long currentCount = pdfBookMapper.selectCount(
+                    new LambdaQueryWrapper<PdfBook>()
+                            .eq(PdfBook::getUserId, userId)
+                            .eq(PdfBook::getIsDemo, false)
+            );
+            if (currentCount != null && currentCount >= uploadLimit) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "当前【" + VipAccessUtils.getTierName(effectiveLevel) + "】个人书架上限为 " + uploadLimit
+                                + " 本（已导入 " + currentCount + " 本），升级更高会员可解锁更多容量"
+                );
+            }
+        }
+
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "上传的 PDF 文件不能为空");
         }

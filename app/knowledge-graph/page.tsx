@@ -54,6 +54,10 @@ import {
   Lock,
   PanelRightClose,
   PanelRightOpen,
+  Crosshair,
+  Share2,
+  Check,
+  Trophy,
 } from 'lucide-react';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
@@ -98,9 +102,21 @@ export default function GlobalKnowledgeGraphPage() {
   const [expandedRadialSubject, setExpandedRadialSubject] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('subj_数据结构与算法');
+  const [focusIsolate, setFocusIsolate] = useState<boolean>(false);
+  const [copiedShareUrl, setCopiedShareUrl] = useState<boolean>(false);
+  const [challengeRows, setChallengeRows] = useState<
+    Array<{
+      id: number;
+      stageId?: number;
+      topicName?: string;
+      subtopicName?: string;
+      completed?: boolean;
+    }>
+  >([]);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const echartsInstanceRef = useRef<EChartsInstance | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const urlHydratedRef = useRef<boolean>(false);
 
   const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>(
     DEFAULT_MASTERY_SEED
@@ -122,10 +138,12 @@ export default function GlobalKnowledgeGraphPage() {
     if (typeof window === 'undefined') return;
     try {
       const sp = new URLSearchParams(window.location.search);
+      const tabParam = sp.get('tab');
       const modeParam = sp.get('mode');
-      if (modeParam === 'roadmap') {
+      const effectiveMode = tabParam || modeParam;
+      if (effectiveMode === 'roadmap') {
         setActiveTab('roadmap');
-      } else if (modeParam === 'atlas') {
+      } else if (effectiveMode === 'atlas') {
         setActiveTab('atlas');
         const atlasDom = sp.get('domain');
         const atlasItem = sp.get('item');
@@ -145,12 +163,16 @@ export default function GlobalKnowledgeGraphPage() {
       } else if (modeParam === 'force') {
         setActiveTab('galaxy');
         setGalaxyMode('force');
-      } else if (modeParam === 'radial') {
+      } else if (modeParam === 'radial2d') {
+        setActiveTab('galaxy');
+        setGalaxyMode('radial2d');
+      } else if (modeParam === 'radial' || modeParam === '3d') {
         setActiveTab('galaxy');
         setGalaxyMode('3d');
       }
       const domParam = sp.get('domain');
       const subjParam = sp.get('subject');
+      const nodeParam = sp.get('node');
       const validDom =
         domParam && ['全部', '计算机', '人工智能', '软件工程', '网络安全'].includes(domParam)
           ? domParam
@@ -158,7 +180,13 @@ export default function GlobalKnowledgeGraphPage() {
       if (validDom !== '全部') {
         setDomainFilter(validDom);
       }
-      if (subjParam && subjParam.trim()) {
+      if (nodeParam && nodeParam.trim()) {
+        const cleanNodeId = nodeParam.trim();
+        setSelectedNodeId(cleanNodeId);
+        if (cleanNodeId.startsWith('subj_')) {
+          setExpandedRadialSubject(cleanNodeId.slice(5));
+        }
+      } else if (subjParam && subjParam.trim()) {
         const q = subjParam.trim().toLowerCase();
         const domainGraph = buildGlobalKnowledgeGraph({
           domainFilter: validDom,
@@ -189,8 +217,52 @@ export default function GlobalKnowledgeGraphPage() {
           });
         }
       });
+      void fetch('/api/star-challenges')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((payload) => {
+          if (payload && Array.isArray(payload.challenges)) {
+            setChallengeRows(payload.challenges);
+          }
+        })
+        .catch(() => {});
     } catch {}
+    urlHydratedRef.current = true;
   }, []);
+
+  // Sync deep-link query params without cluttering browser history
+  useEffect(() => {
+    if (typeof window === 'undefined' || !urlHydratedRef.current) return;
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (activeTab === 'galaxy') {
+        sp.delete('tab');
+        sp.set('mode', galaxyMode);
+        if (selectedNodeId) {
+          sp.set('node', selectedNodeId);
+        } else {
+          sp.delete('node');
+        }
+        if (domainFilter !== '全部') {
+          sp.set('domain', domainFilter);
+        } else {
+          sp.delete('domain');
+        }
+        sp.delete('item');
+      } else if (activeTab === 'roadmap') {
+        sp.set('mode', 'roadmap');
+        sp.delete('tab');
+        sp.delete('node');
+        sp.delete('item');
+      } else {
+        sp.set('mode', 'atlas');
+        sp.delete('tab');
+        sp.delete('node');
+      }
+      const qs = sp.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {}
+  }, [activeTab, galaxyMode, domainFilter, selectedNodeId]);
 
   // Listen to fullscreen changes
   useEffect(() => {
@@ -313,6 +385,63 @@ export default function GlobalKnowledgeGraphPage() {
     );
   }, [allInspectableNodes, selectedNodeId]);
 
+  const focusedNeighborIds = useMemo(() => {
+    if (!selectedNode) return null;
+    const set = new Set<string>([selectedNode.id]);
+    graphData.links.forEach((lnk) => {
+      if (lnk.source === selectedNode.id) set.add(lnk.target);
+      if (lnk.target === selectedNode.id) set.add(lnk.source);
+    });
+    const relatedNames = [
+      ...(selectedNode.prerequisites || []),
+      ...(selectedNode.nextSteps || []),
+    ];
+    relatedNames.forEach((raw) => {
+      const clean = raw.replace(/^[⬅️➡️\s]+/, '').trim();
+      const match = allInspectableNodes.find(
+        (n) => n.name === clean || n.id === `subj_${clean}` || n.name.includes(clean)
+      );
+      if (match) set.add(match.id);
+    });
+    return set;
+  }, [selectedNode, graphData.links, allInspectableNodes]);
+
+  const selectedChallengeStats = useMemo(() => {
+    if (!selectedNode || challengeRows.length === 0) return null;
+    const targetName = selectedNode.name.trim().toLowerCase();
+    if (!targetName || targetName === '禾硙全栈星系') return null;
+    const matched = challengeRows.filter((c) => {
+      const t = (c.topicName || '').trim().toLowerCase();
+      const st = (c.subtopicName || '').trim().toLowerCase();
+      return (
+        t === targetName ||
+        st === targetName ||
+        (t.length >= 2 && (targetName.includes(t) || t.includes(targetName))) ||
+        (st.length >= 2 && (targetName.includes(st) || st.includes(targetName)))
+      );
+    });
+    if (matched.length === 0) return null;
+    const passed = matched.filter((c) => Boolean(c.completed)).length;
+    const stageId = matched.find((c) => typeof c.stageId === 'number')?.stageId;
+    return {
+      total: matched.length,
+      passed,
+      stageId,
+      pct: Math.round((passed / matched.length) * 100),
+    };
+  }, [selectedNode, challengeRows]);
+
+  const handleCopyShareUrl = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedShareUrl(true);
+      setTimeout(() => setCopiedShareUrl(false), 2000);
+    } catch {
+      setCopiedShareUrl(false);
+    }
+  };
+
   // Jump to another node by name (e.g. from prerequisite links)
   const handleSelectNodeByName = (name: string) => {
     if (!name || name === '零基础可直接入门' || name === '综合项目实战') return;
@@ -368,18 +497,31 @@ export default function GlobalKnowledgeGraphPage() {
             ? '#ffffff'
             : 'rgba(255,255,255,0.45)';
         const topics = isExpanded
-          ? (s.subitems || []).slice(0, 8).map((t, idx) => ({
-              name: t.name,
-              id: `topic_${s.name}_${idx}`,
-              depth: depth + 1,
-              itemStyle: {
-                color: mastery === 'mastered' ? '#10b981' : '#38bdf8',
-                borderColor: 'rgba(255,255,255,0.55)',
-                borderWidth: 1,
-              },
-            }))
+          ? (s.subitems || []).slice(0, 8).map((t, idx) => {
+              const topicId = `topic_${s.name}_${idx}`;
+              const topicDimmed = Boolean(
+                focusIsolate && focusedNeighborIds && !focusedNeighborIds.has(topicId) && !focusedNeighborIds.has(subjId)
+              );
+              return {
+                name: t.name,
+                id: topicId,
+                depth: depth + 1,
+                itemStyle: {
+                  color: mastery === 'mastered' ? '#10b981' : '#38bdf8',
+                  borderColor: 'rgba(255,255,255,0.55)',
+                  borderWidth: 1,
+                  opacity: topicDimmed ? 0.18 : 1,
+                },
+                label: {
+                  opacity: topicDimmed ? 0.2 : 1,
+                },
+              };
+            })
           : [];
 
+        const subjDimmed = Boolean(
+          focusIsolate && focusedNeighborIds && !focusedNeighborIds.has(subjId)
+        );
         return {
           name: s.name,
           id: subjId,
@@ -391,6 +533,7 @@ export default function GlobalKnowledgeGraphPage() {
             borderWidth: isSelected ? 3.2 : mastery ? 2.5 : 1.6,
             shadowBlur: isSelected || isExpanded ? 24 : 12,
             shadowColor: isSelected ? '#38bdf8' : dColor,
+            opacity: subjDimmed ? 0.18 : 1,
           },
           label: {
             backgroundColor: isSelected ? 'rgba(30, 58, 138, 0.88)' : 'rgba(8, 16, 36, 0.78)',
@@ -398,6 +541,7 @@ export default function GlobalKnowledgeGraphPage() {
             borderWidth: 1,
             borderRadius: 6,
             padding: [3, 7],
+            opacity: subjDimmed ? 0.22 : 1,
           },
           children: topics,
         };
@@ -614,6 +758,9 @@ export default function GlobalKnowledgeGraphPage() {
         n.level === 'hub' ? 0 : n.level === 'domain' ? 24 : n.level === 'subject' ? 115 + (index % 4) * 24 : 175 + (index % 4) * 22;
       const seedX = n.level === 'hub' ? 0 : qBase[0] + Math.cos(angle) * radius;
       const seedY = n.level === 'hub' ? 0 : qBase[1] + Math.sin(angle) * radius;
+      const nodeDimmed = Boolean(
+        focusIsolate && focusedNeighborIds && !focusedNeighborIds.has(n.id)
+      );
 
       return {
         id: n.id,
@@ -627,6 +774,7 @@ export default function GlobalKnowledgeGraphPage() {
           color: dMeta.color,
           borderColor,
           borderWidth: isSelected ? 4 : mastery ? 3 : 1.5,
+          opacity: nodeDimmed ? 0.14 : 1,
           shadowBlur: isSelected ? 30 : mastery ? 24 : n.level !== 'topic' ? 20 : 8,
           shadowColor:
             mastery === 'mastered'
@@ -642,6 +790,7 @@ export default function GlobalKnowledgeGraphPage() {
           position: 'right',
           distance: 7,
           formatter: '{b}',
+          opacity: nodeDimmed ? 0.14 : 1,
           color: isSelected ? '#ffffff' : n.level === 'topic' ? '#cbd5e1' : '#f8fafc',
           fontSize: n.level === 'hub' ? 15 : n.level === 'domain' ? 14 : n.level === 'subject' ? 12 : 10.5,
           fontWeight: n.level === 'topic' ? 500 : 700,
@@ -656,6 +805,11 @@ export default function GlobalKnowledgeGraphPage() {
 
     const echartsLinks = graphData.links.map((l) => {
       const isPrereq = l.relation === 'prerequisite' || l.relation === 'cross-domain';
+      const linkDimmed = Boolean(
+        focusIsolate &&
+          focusedNeighborIds &&
+          (!focusedNeighborIds.has(l.source) || !focusedNeighborIds.has(l.target))
+      );
       return {
         source: l.source,
         target: l.target,
@@ -672,7 +826,7 @@ export default function GlobalKnowledgeGraphPage() {
           width: isPrereq ? 2.4 : 1.3,
           type: l.relation === 'cross-domain' ? 'dashed' : 'solid',
           curveness: isPrereq ? 0.24 : 0.08,
-          opacity: isPrereq ? 0.92 : 0.48,
+          opacity: linkDimmed ? 0.06 : isPrereq ? 0.92 : 0.48,
           shadowBlur: isPrereq ? 8 : 0,
           shadowColor:
             l.relation === 'cross-domain'
@@ -738,7 +892,18 @@ export default function GlobalKnowledgeGraphPage() {
         },
       ],
     };
-  }, [galaxyMode, graphData, domainFilter, selectedNode, masteryMap, radialExpandAll, expandedRadialSubject, selectedNodeId]);
+  }, [
+    galaxyMode,
+    graphData,
+    domainFilter,
+    selectedNode,
+    masteryMap,
+    radialExpandAll,
+    expandedRadialSubject,
+    selectedNodeId,
+    focusIsolate,
+    focusedNeighborIds,
+  ]);
 
   const handleChartNodeClick = (params: EChartsEventParam) => {
     const id = params?.data?.id;
@@ -1146,9 +1311,9 @@ export default function GlobalKnowledgeGraphPage() {
                     </div>
                   )}
 
-                  {/* 画布顶部 HUD：左状态统计 + 右三态子视图（3D 宇宙 / 2D 径向 / 力导向）+ 缩放控制 */}
+                  {/* 画布顶部 HUD：左状态统计（桌面展示） + 右三态子视图与紧凑控制 */}
                   <div className="absolute top-3 inset-x-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <div className="hidden sm:flex flex-wrap items-center gap-1.5 min-w-0">
                       <span className="px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-indigo-400/35 text-xs font-semibold text-indigo-100 shadow-md flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                         <span className="truncate">
@@ -1207,7 +1372,7 @@ export default function GlobalKnowledgeGraphPage() {
                         type="button"
                         onClick={() => handleZoom('in')}
                         title="放大画布"
-                        className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-indigo-600/30 transition-colors"
+                        className="hidden sm:inline-flex p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-indigo-600/30 transition-colors"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
@@ -1215,7 +1380,7 @@ export default function GlobalKnowledgeGraphPage() {
                         type="button"
                         onClick={() => handleZoom('out')}
                         title="缩小画布"
-                        className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-indigo-600/30 transition-colors"
+                        className="hidden sm:inline-flex p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-indigo-600/30 transition-colors"
                       >
                         <ZoomOut className="w-3.5 h-3.5" />
                       </button>
@@ -1233,7 +1398,7 @@ export default function GlobalKnowledgeGraphPage() {
                           type="button"
                           onClick={() => setAutoRotate3D((v) => !v)}
                           title={autoRotate3D ? '暂停星系公转' : '开启星系公转'}
-                          className={`px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
+                          className={`hidden sm:inline-flex px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
                             autoRotate3D
                               ? 'text-amber-200 bg-amber-500/15 border-amber-400/35'
                               : 'text-slate-300 bg-white/5 border-white/15'
@@ -1258,7 +1423,7 @@ export default function GlobalKnowledgeGraphPage() {
                           ) : (
                             <Eye className="w-3 h-3" />
                           )}
-                          <span>{radialExpandAll ? '折叠' : '全展'}</span>
+                          <span className="hidden sm:inline">{radialExpandAll ? '折叠' : '全展'}</span>
                         </button>
                       )}
 
@@ -1271,6 +1436,34 @@ export default function GlobalKnowledgeGraphPage() {
                           {showTopics ? '含细节' : '仅主干'}
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => setFocusIsolate((v) => !v)}
+                        title={focusIsolate ? '显示全部星系节点' : '仅高亮当前节点的直接邻域与依赖'}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
+                          focusIsolate
+                            ? 'text-indigo-100 bg-indigo-500/35 border-indigo-400/60 shadow-sm'
+                            : 'text-slate-300 bg-white/5 border-white/15 hover:text-white'
+                        }`}
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        <span className="hidden sm:inline">聚焦邻域</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyShareUrl}
+                        title="复制当前图谱视角链接"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-semibold text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/15 transition-all whitespace-nowrap"
+                      >
+                        {copiedShareUrl ? (
+                          <Check className="w-3 h-3 text-emerald-400" />
+                        ) : (
+                          <Share2 className="w-3 h-3" />
+                        )}
+                        <span className="hidden sm:inline">{copiedShareUrl ? '已复制' : '分享视角'}</span>
+                      </button>
 
                       <div className="w-px h-4 bg-white/20 mx-0.5" />
 
@@ -1329,6 +1522,7 @@ export default function GlobalKnowledgeGraphPage() {
                         autoRotate={autoRotate3D}
                         links={graphData.links}
                         zoomSignal={zoom3DSignal}
+                        isolateIds={focusIsolate ? focusedNeighborIds : null}
                         height="100%"
                         onSelectNode={(nid) => setSelectedNodeId(nid)}
                       />
@@ -1486,6 +1680,37 @@ export default function GlobalKnowledgeGraphPage() {
                         </button>
                       );
                     })()}
+
+                    {/* 星图闯关联动进度（基于真实 /api/star-challenges） */}
+                    {selectedChallengeStats && (
+                      <div className="rounded-xl p-3 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] border border-emerald-500/25">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                            <Trophy className="w-3.5 h-3.5 shrink-0" />
+                            <span>星图闯关联动</span>
+                          </span>
+                          <span className="text-xs font-mono font-bold text-content-primary">
+                            已通过 {selectedChallengeStats.passed} / {selectedChallengeStats.total} 关
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden mb-2">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${selectedChallengeStats.pct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11.5px] text-content-muted">
+                          <span>完成率 {selectedChallengeStats.pct}%</span>
+                          <Link
+                            href="/challenges"
+                            className="font-semibold text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
+                          >
+                            <span>前往闯关</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </div>
+                    )}
 
                     {/* 核心章节紧凑标签胶囊（无内嵌垂直滚动条，一屏直接总览） */}
                     {selectedNode?.keyPoints && selectedNode.keyPoints.length > 0 && (

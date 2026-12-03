@@ -470,13 +470,13 @@ body {
 
 /* 移动端触摸优化 */
 @media (max-width: 768px) {
-  /* 更大的触摸目标 */
+  /* 消除移动端 300ms 点击延迟与高亮闪动，避免全局强制 44px 撑大紧凑功能按钮 */
   button,
   a[href],
   input[type="button"],
   input[type="submit"] {
-    min-height: 44px;
-    min-width: 44px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* 表单元素优化 */

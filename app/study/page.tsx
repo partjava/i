@@ -74,7 +74,7 @@ export default function StudyPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Link
-                  href="/study/atlas"
+                  href="/knowledge-graph?mode=atlas"
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold text-xs bg-brand-primary text-content-inverse hover:bg-brand-hover shadow-sm transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#D4AD72]" />
@@ -110,7 +110,7 @@ export default function StudyPage() {
             {ATLAS_SHORTCUTS.map((item) => (
               <Link
                 key={item.id}
-                href={`/study/atlas?domain=${item.id}`}
+                href={`/knowledge-graph?mode=atlas&domain=${item.id}`}
                 className="group px-3 py-2 rounded-xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle hover:border-[#D4AD72]/65 hover:bg-white dark:hover:bg-[#192234] shadow-xs transition-all flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">

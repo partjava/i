@@ -1,11 +1,16 @@
 package com.partjava.controller;
 
 import com.partjava.common.api.ApiResponse;
+import com.partjava.common.util.VipAccessUtils;
+import com.partjava.entity.User;
+import com.partjava.repository.UserMapper;
 import com.partjava.service.CustomCourseService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -15,9 +20,22 @@ import java.util.Map;
 public class CustomCourseController {
 
     private final CustomCourseService customCourseService;
+    private final UserMapper userMapper;
 
-    public CustomCourseController(CustomCourseService customCourseService) {
+    public CustomCourseController(CustomCourseService customCourseService, UserMapper userMapper) {
         this.customCourseService = customCourseService;
+        this.userMapper = userMapper;
+    }
+
+    private void requireCreatorVip(Integer userId) {
+        if (isCurrentUserAdmin()) {
+            return;
+        }
+        if (userId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录后使用自定义课程创作能力");
+        }
+        User currentUser = userMapper.selectById(userId.longValue());
+        VipAccessUtils.requireVipLevel(currentUser, 3, "自建个人专属双页翻书课程");
     }
 
     private boolean isCurrentUserAdmin() {
@@ -41,6 +59,7 @@ public class CustomCourseController {
     public ApiResponse<Map<String, Object>> createCategory(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Map<String, Object> payload) {
+        requireCreatorVip(userId);
         return ApiResponse.success(customCourseService.createCategory(userId, payload));
     }
 
@@ -77,6 +96,7 @@ public class CustomCourseController {
     public ApiResponse<Map<String, Object>> createCourse(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Map<String, Object> payload) {
+        requireCreatorVip(userId);
         return ApiResponse.success(customCourseService.createCourse(userId, payload));
     }
 
@@ -101,6 +121,7 @@ public class CustomCourseController {
             @PathVariable Long courseId,
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Map<String, Object> payload) {
+        requireCreatorVip(userId);
         return ApiResponse.success(customCourseService.createChapter(courseId, userId, isCurrentUserAdmin(), payload));
     }
 

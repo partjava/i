@@ -195,7 +195,7 @@ export default function CoreEnginesShowcase({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/study/atlas"
+            href="/knowledge-graph?mode=atlas"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/35 hover:bg-[#D4AD72]/25 transition-all active:scale-[0.97]"
           >
             <span>IT 发展演进 120</span>

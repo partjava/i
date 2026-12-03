@@ -2,11 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { X, Plus, Send, Clock, CheckCircle, FileText, Edit3, GraduationCap } from 'lucide-react';
+import { X, Plus, Send, Clock, CheckCircle, FileText, Edit3, GraduationCap, Crown } from 'lucide-react';
 import { message as antMsg } from 'antd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { useUser } from '@shared/providers/UserProvider';
+import { getEffectiveVipLevel, openVipModal } from '@shared/lib/vip-tiers';
 import { STAGES } from '../data/stages';
 
 interface MyChallengesDrawerProps {
@@ -14,6 +16,8 @@ interface MyChallengesDrawerProps {
 }
 
 export function MyChallengesDrawer({ onClose }: MyChallengesDrawerProps) {
+  const { user } = useUser();
+  const canPublishChallenge = getEffectiveVipLevel(user) >= 2;
   const [published, setPublished] = useState<any[]>([]);
   const [drafts, setDrafts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,6 +86,10 @@ export function MyChallengesDrawer({ onClose }: MyChallengesDrawerProps) {
   useEffect(() => { loadMyChallenges(); }, []);
 
   const handleSubmit = async () => {
+    if (!canPublishChallenge) {
+      openVipModal('自主创作并投稿星图闯关关卡（进阶 VIP 专属）');
+      return;
+    }
     if (!form.levelTitle.trim()) {
       antMsg.warning('请填写关卡标题');
       return;
@@ -149,8 +157,25 @@ export function MyChallengesDrawer({ onClose }: MyChallengesDrawerProps) {
         </div>
 
         <div className="px-3 py-3 border-b border-white/10 space-y-2">
+          {!canPublishChallenge && (
+            <button
+              type="button"
+              onClick={() => openVipModal('自主创作并投稿星图闯关关卡（进阶 VIP 专属）')}
+              className="w-full px-2.5 py-2 rounded-lg border border-[#D4AD72]/40 bg-[#D4AD72]/12 text-[#E8CA96] text-[11px] font-semibold flex items-center justify-center gap-1.5 hover:bg-[#D4AD72]/20 transition"
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+              <span>进阶 VIP 解锁自主投稿出题</span>
+            </button>
+          )}
           <button
-            onClick={() => { setShowForm(true); setShowHistory(false); }}
+            onClick={() => {
+              if (!canPublishChallenge) {
+                openVipModal('自主创作并投稿星图闯关关卡（进阶 VIP 专属）');
+                return;
+              }
+              setShowForm(true);
+              setShowHistory(false);
+            }}
             className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition ${
               showForm && !showHistory
                 ? 'bg-[#181D27] text-[#F2EDE4] border border-white/15'

@@ -17,12 +17,15 @@ import {
   Bot,
   CornerDownLeft,
   X,
+  Crown,
+  Sparkles,
 } from 'lucide-react';
 import { ALGORITHM_REGISTRY } from './visualizer/registry';
 import { navigationItems } from '../data/navigation';
+import { ALL_ATLAS_MILESTONES } from '../data/atlas';
 import { useLocale, UI_DICT } from '../lib/i18n';
 
-type CategoryFilter = 'all' | 'algo' | 'course' | 'action';
+type CategoryFilter = 'all' | 'algo' | 'course' | 'atlas' | 'action';
 
 interface PaletteEntry {
   id: string;
@@ -31,7 +34,20 @@ interface PaletteEntry {
   subtitle: string;
   badge: string;
   keywords: string;
-  icon: 'algo' | 'course' | 'challenge' | 'code' | 'game' | 'graph' | 'notes' | 'profile' | 'theme' | 'bot' | 'search';
+  icon:
+    | 'algo'
+    | 'course'
+    | 'challenge'
+    | 'code'
+    | 'game'
+    | 'graph'
+    | 'notes'
+    | 'profile'
+    | 'theme'
+    | 'bot'
+    | 'vip'
+    | 'atlas'
+    | 'search';
   action: () => void;
 }
 
@@ -170,6 +186,16 @@ export default function CommandPalette() {
         },
       },
       {
+        id: 'act-vip',
+        category: 'action',
+        title: 'VIP 会员特权中心',
+        subtitle: '开启个人图书导入配额、Deep Agent 轨迹推演与数据导出权益',
+        badge: '会员权益',
+        keywords: 'vip 会员 权益 套餐 图书 扩容 开通 导出 agent',
+        icon: 'vip',
+        action: () => router.push('/vip'),
+      },
+      {
         id: 'act-ai',
         category: 'action',
         title: '打开「禾硙」AI 伴学助手',
@@ -194,6 +220,20 @@ export default function CommandPalette() {
         router.push(`/code/editor?tab=visualizer&algo=${encodeURIComponent(algo.id)}`),
     }));
 
+    const atlasEntries: PaletteEntry[] = ALL_ATLAS_MILESTONES.map((milestone) => ({
+      id: `atlas-${milestone.id}`,
+      category: 'atlas',
+      title: `${milestone.shortName} · ${milestone.zhTitle}`,
+      subtitle: `${milestone.year} · ${milestone.intuition}`,
+      badge: 'IT 演进',
+      keywords: `${milestone.id} ${milestone.shortName} ${milestone.zhTitle} ${milestone.year} ${milestone.domain} ${(milestone.breakthroughs || []).join(' ')}`,
+      icon: 'atlas',
+      action: () =>
+        router.push(
+          `/knowledge-graph?mode=atlas&domain=${encodeURIComponent(milestone.domain)}&item=${encodeURIComponent(milestone.id)}`
+        ),
+    }));
+
     const courseEntries: PaletteEntry[] = Object.entries(navigationItems).flatMap(
       ([domain, subjects]) =>
         subjects.flatMap((subject) =>
@@ -210,7 +250,7 @@ export default function CommandPalette() {
         )
     );
 
-    return [...quickActions, ...algoEntries, ...courseEntries];
+    return [...quickActions, ...algoEntries, ...atlasEntries, ...courseEntries];
   }, [isDark, router]);
 
   const filtered = useMemo(() => {
@@ -313,6 +353,10 @@ export default function CommandPalette() {
         return isDark ? <Sun className={cls} /> : <Moon className={cls} />;
       case 'bot':
         return <Bot className={cls} />;
+      case 'vip':
+        return <Crown className={cls} />;
+      case 'atlas':
+        return <Sparkles className={cls} />;
       default:
         return <Search className={cls} />;
     }
@@ -359,6 +403,7 @@ export default function CommandPalette() {
               [
                 { id: 'all', label: pt.tabAll },
                 { id: 'algo', label: `${pt.tabAlgo} (${ALGORITHM_REGISTRY.length})` },
+                { id: 'atlas', label: `演进图谱 (${ALL_ATLAS_MILESTONES.length})` },
                 { id: 'course', label: pt.tabCourse },
                 { id: 'action', label: pt.tabAction },
               ] as const

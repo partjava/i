@@ -5,7 +5,7 @@
 .shell {
   width: min(100%, 1328px);
   margin: 0 auto;
-  padding: 12px 32px 48px;
+  padding: 8px 28px 48px;
   min-width: 0;
 }
 
@@ -294,7 +294,7 @@
 
 @media (max-width: 767px) {
   .shell {
-    padding: 8px 14px 32px;
+    padding: 6px 12px 28px;
   }
   .hero :global(.ant-card-body) {
     padding: 24px 18px;

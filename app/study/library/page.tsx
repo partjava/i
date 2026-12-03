@@ -21,8 +21,18 @@ import {
   HeartHandshake,
   ShieldCheck,
   Sparkles,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '@shared/hooks/useAuth';
+import { useUser } from '@shared/providers/UserProvider';
+import SiteFooter from '@shared/components/SiteFooter';
+import {
+  getEffectiveVipLevel,
+  getPdfBookLimit,
+  getVipTierLabel,
+  openVipModal,
+} from '@shared/lib/vip-tiers';
 import {
   listPdfBooks,
   uploadPdfBook,
@@ -77,7 +87,10 @@ const FEATURED_AUTHORS = [
 
 export default function PdfLibraryPage() {
   const { status } = useAuth();
+  const { user } = useUser();
   const router = useRouter();
+  const effectiveVipLevel = getEffectiveVipLevel(user);
+  const pdfLimit = getPdfBookLimit(effectiveVipLevel);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [books, setBooks] = useState<PdfBookItem[]>([]);
@@ -134,6 +147,34 @@ export default function PdfLibraryPage() {
     loadBooks();
   }, [status]);
 
+  const myUploadedCount = useMemo(
+    () => books.filter((b) => !b.isDemo).length,
+    [books]
+  );
+
+  const checkPdfUploadAccess = (incomingCount = 1): boolean => {
+    if (status !== 'authenticated') {
+      router.push('/auth/login?callbackUrl=/study/library');
+      return false;
+    }
+    if (effectiveVipLevel < 1) {
+      openVipModal('导入个人 PDF 图书（体验 VIP 5 本 · 进阶 VIP 50 本 · 共创 VIP 无限）');
+      return false;
+    }
+    if (myUploadedCount + incomingCount > pdfLimit) {
+      openVipModal(
+        `当前【${getVipTierLabel(effectiveVipLevel)}】个人书架上限 ${pdfLimit} 本（已用 ${myUploadedCount} 本），升级会员可扩容`
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const handleTriggerUploadClick = () => {
+    if (!checkPdfUploadAccess(1)) return;
+    fileInputRef.current?.click();
+  };
+
   const handleFiles = async (fileList: FileList | File[]) => {
     if (status !== 'authenticated') {
       router.push('/auth/login?callbackUrl=/study/library');
@@ -144,6 +185,9 @@ export default function PdfLibraryPage() {
     );
     if (files.length === 0) {
       setErrorMsg('请选择有效的 `.pdf` 文件');
+      return;
+    }
+    if (!checkPdfUploadAccess(files.length)) {
       return;
     }
 
@@ -429,12 +473,18 @@ export default function PdfLibraryPage() {
 
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleTriggerUploadClick}
                 data-pdf-upload-trigger
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#192231] text-[#F2EDE4] text-sm font-medium border border-[#D4AD72]/40 hover:bg-[#232E40] transition-colors shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#192231] text-[#F2EDE4] text-sm font-medium border border-[#D4AD72]/40 hover:bg-[#232E40] transition-[background-color,transform] duration-150 active:scale-[0.97] shadow-sm"
               >
-                <Upload className="w-4 h-4 text-[#D4AD72]" />
-                <span>批量导入 PDF</span>
+                {effectiveVipLevel >= 1 ? (
+                  <Upload className="w-4 h-4 text-[#D4AD72]" />
+                ) : (
+                  <Lock className="w-4 h-4 text-[#D4AD72]" />
+                )}
+                <span>
+                  {effectiveVipLevel >= 1 ? '批量导入 PDF' : '导入个人 PDF（体验 VIP 解锁）'}
+                </span>
               </button>
             </>
           ) : (
@@ -462,43 +512,92 @@ export default function PdfLibraryPage() {
         </div>
       </div>
 
-      {/* 拖拽上传区（已登录展示完整上传区，访客展示提示条） */}
+      {/* 拖拽上传区（已登录展示会员额度与上传区，访客展示提示条） */}
       {status === 'authenticated' ? (
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDraggingOver(true);
-          }}
-          onDragLeave={() => setIsDraggingOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDraggingOver(false);
-            if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files);
-          }}
-          onClick={() => fileInputRef.current?.click()}
-          className={`mb-6 rounded-2xl border-2 border-dashed px-6 py-5 cursor-pointer transition-all flex flex-wrap items-center justify-between gap-4 ${
-            isDraggingOver
-              ? 'border-[#D4AD72] bg-[#D4AD72]/10'
-              : 'border-slate-300/80 dark:border-white/15 bg-white/55 dark:bg-slate-900/45 hover:border-[#D4AD72]/70'
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#D4AD72]/15 text-[#B8862E] dark:text-[#D4AD72] flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
+        effectiveVipLevel >= 1 ? (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingOver(true);
+            }}
+            onDragLeave={() => setIsDraggingOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingOver(false);
+              if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files);
+            }}
+            onClick={handleTriggerUploadClick}
+            className={`mb-6 rounded-2xl border-2 border-dashed px-6 py-5 cursor-pointer transition-[border-color,background-color] duration-150 flex flex-wrap items-center justify-between gap-4 ${
+              isDraggingOver
+                ? 'border-[#D4AD72] bg-[#D4AD72]/10'
+                : 'border-slate-300/80 dark:border-white/15 bg-white/55 dark:bg-slate-900/45 hover:border-[#D4AD72]/70'
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#D4AD72]/15 text-[#B8862E] dark:text-[#D4AD72] flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-content-primary">
+                  拖拽单个或多个 PDF 到此处，或点击选择文件上传
+                </p>
+                <p className="text-xs text-content-secondary mt-0.5">
+                  HTTP 206 分片流秒开阅读 · 当前「{getVipTierLabel(effectiveVipLevel)}」私有书架额度：
+                  <span className="font-mono font-semibold text-content-primary ml-1">
+                    {myUploadedCount} / {pdfLimit === Infinity ? '无限本' : `${pdfLimit} 本`}
+                  </span>
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-medium text-content-primary">
-                拖拽单个或多个 PDF 到此处，或点击选择文件上传
-              </p>
-              <p className="text-xs text-content-secondary mt-0.5">
-                HTTP 206 分片流秒开阅读 · 仅保存在你的个人数据库空间（私人教材不公开共享）
-              </p>
+            <div className="flex items-center gap-2">
+              {pdfLimit !== Infinity && (
+                <Link
+                  href="/vip"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-xs font-semibold px-3 py-1 rounded-full bg-[#D4AD72]/15 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/35 hover:bg-[#D4AD72]/25 transition-colors"
+                >
+                  升级扩容 →
+                </Link>
+              )}
+              <span className="text-xs text-content-secondary px-3 py-1 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.06]">
+                单文件最大 100MB
+              </span>
             </div>
           </div>
-          <span className="text-xs text-content-secondary px-3 py-1 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.06]">
-            单文件最大 100MB
-          </span>
-        </div>
+        ) : (
+          <div className="mb-6 rounded-2xl border border-[#D4AD72]/40 bg-gradient-to-r from-[#0F1D33]/95 via-[#162C4E]/95 to-[#1B3B6F]/95 text-[#F7F4EE] px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-[#D4AD72]/20 border border-[#D4AD72]/40 text-[#E8CA96] flex items-center justify-center shrink-0">
+                <Crown className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold">
+                  导入个人私有 PDF 图书属于会员专属功能
+                </p>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  免费学员可无限精读下方 7 本开源计算机/AI 示范图书；开通「体验 VIP（¥1.99）」即可上传最多 5 本私人 PDF，进阶 50 本，共创无限本。
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  openVipModal('导入个人 PDF 图书（体验 VIP 5 本 · 进阶 VIP 50 本 · 共创 VIP 无限）')
+                }
+                className="px-4 py-2 rounded-xl bg-[#D4AD72] hover:bg-[#e2be84] text-[#0E1116] text-xs font-bold transition-[background-color,transform] duration-150 active:scale-[0.97]"
+              >
+                立即开通解锁导入
+              </button>
+              <Link
+                href="/vip"
+                className="px-3.5 py-2 rounded-xl border border-white/25 text-xs font-medium text-white hover:bg-white/10 transition-colors"
+              >
+                对比权益
+              </Link>
+            </div>
+          </div>
+        )
       ) : (
         <div className="mb-6 rounded-2xl border border-[#D4AD72]/30 bg-amber-50/70 dark:bg-slate-900/60 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 text-xs text-content-primary">
@@ -803,6 +902,8 @@ export default function PdfLibraryPage() {
           </div>
         </div>
       )}
+
+      <SiteFooter className="mt-8" />
     </div>
   );
 }
