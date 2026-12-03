@@ -37,6 +37,7 @@ import BrandLogo from './BrandLogo';
 import SimpleLearningTracker from './SimpleLearningTracker';
 import GlobalSearch from './GlobalSearch';
 import VipModal from './VipModal';
+import { MistGlassLiquidOverlay } from './effects/MistGlassSpotlight';
 import { navigationItems } from '../data/navigation';
 import {
   PetCompanionEventDetail,
@@ -67,6 +68,10 @@ export default function Navbar() {
   const studyMenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const navRef = useRef<HTMLElement | null>(null);
+  const leftIslandRef = useRef<HTMLDivElement | null>(null);
+  const centerIslandRef = useRef<HTMLDivElement | null>(null);
+  const rightIslandRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     try {
@@ -119,11 +124,11 @@ export default function Navbar() {
     });
   }, []);
 
-  const markAllNotifsRead = useCallback(() => {
+  const markAllNotifsRead = () => {
     const allIds = notifications.map(n => n.id);
     setReadNotifIds(allIds);
     try { localStorage.setItem('hewei_read_notifications_v1', JSON.stringify(allIds)); } catch {}
-  }, []);
+  };
 
   useEffect(() => {
     const syncDark = () => setIsDark(document.body.classList.contains('dark'));
@@ -243,6 +248,106 @@ export default function Navbar() {
       'var(--chrome-island-shadow, 0 10px 28px rgba(15, 23, 42, 0.08), inset 0 1.5px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(255, 255, 255, 0.35))',
   };
 
+  // 跨胶囊统一雾蓝玻璃追光（保留 100% 透明液态玻璃基底，仅同步 --nav-mx / --nav-my 光斑折射）
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+
+    const getIslands = () =>
+      [leftIslandRef.current, centerIslandRef.current, rightIslandRef.current].filter(
+        (node): node is HTMLDivElement => node !== null
+      );
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let pointerInside = false;
+    let targetX = 0;
+    let targetY = 0;
+    let curX = 0;
+    let curY = 0;
+    let initialized = false;
+    let rafId = 0;
+
+    const applyClientCoords = (clientX: number, clientY: number, glowOpacity: string) => {
+      for (const island of getIslands()) {
+        const rect = island.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        island.style.setProperty('--nav-mx', `${(clientX - rect.left).toFixed(1)}px`);
+        island.style.setProperty('--nav-my', `${(clientY - rect.top).toFixed(1)}px`);
+        island.style.setProperty('--nav-glow-opacity', glowOpacity);
+      }
+    };
+
+    const setStaticFallback = () => {
+      for (const island of getIslands()) {
+        island.style.setProperty('--nav-mx', '35%');
+        island.style.setProperty('--nav-my', '50%');
+        island.style.setProperty('--nav-glow-opacity', '0.45');
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      pointerInside = true;
+      targetX = e.clientX;
+      targetY = e.clientY;
+      if (!initialized) {
+        curX = targetX;
+        curY = targetY;
+        initialized = true;
+      }
+      if (prefersReduced) {
+        applyClientCoords(targetX, targetY, '0.85');
+      }
+    };
+
+    const onPointerLeave = () => {
+      pointerInside = false;
+      if (prefersReduced) {
+        setStaticFallback();
+      }
+    };
+
+    navEl.addEventListener('pointermove', onPointerMove);
+    navEl.addEventListener('pointerleave', onPointerLeave);
+
+    if (prefersReduced) {
+      setStaticFallback();
+      return () => {
+        navEl.removeEventListener('pointermove', onPointerMove);
+        navEl.removeEventListener('pointerleave', onPointerLeave);
+      };
+    }
+
+    const tick = (now: number) => {
+      const navRect = navEl.getBoundingClientRect();
+      if (!pointerInside && navRect.width > 0) {
+        const sec = now * 0.001;
+        targetX = navRect.left + navRect.width * (0.5 + Math.cos(sec * 0.55) * 0.36);
+        targetY = navRect.top + navRect.height * (0.5 + Math.sin(sec * 0.8) * 0.2);
+      }
+      if (!initialized && navRect.width > 0) {
+        curX = targetX;
+        curY = targetY;
+        initialized = true;
+      }
+      curX += (targetX - curX) * 0.14;
+      curY += (targetY - curY) * 0.14;
+      applyClientCoords(curX, curY, pointerInside ? '1' : '0.58');
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      navEl.removeEventListener('pointermove', onPointerMove);
+      navEl.removeEventListener('pointerleave', onPointerLeave);
+    };
+  }, [pathname]);
+
   // JWT 认证无需轮询 session 检查，401 由 FetchInterceptor 处理
   useEffect(() => {
     // 无操作：FetchInterceptor 自动处理 token 过期跳转
@@ -327,18 +432,20 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="sticky top-0 z-40 px-2.5 sm:px-4 lg:px-6 pt-2 pb-1.5 bg-transparent select-none">
+    <nav ref={navRef} className="sticky top-0 z-40 px-2.5 sm:px-4 lg:px-6 pt-2 pb-1.5 bg-transparent select-none">
       <div className="flex items-center justify-between gap-2.5 lg:gap-4">
-        {/* 🏝️ 左岛：Logo + 桌面端导航矩阵（iOS 27 高透液态玻璃胶囊） */}
+        {/* 🏝️ 左岛：Logo + 桌面端导航矩阵（iOS 27 高透液态玻璃胶囊 + 雾蓝追光叠加层） */}
         <div
+          ref={leftIslandRef}
           className="relative flex items-center h-14 px-3 sm:px-4 rounded-full backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/20 overflow-hidden"
           data-nav-island
           style={liquidIslandStyle}
         >
+          <MistGlassLiquidOverlay isDark={isDark} />
           {/* 顶部镜面折射高光带 */}
           <div
             data-glass-highlight
-            className="absolute inset-x-4 top-0 h-5 pointer-events-none"
+            className="absolute inset-x-4 top-0 h-5 pointer-events-none z-0"
             style={{
               background:
                 'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.04) 70%, transparent 100%)',
@@ -353,7 +460,7 @@ export default function Navbar() {
                 navigator.vibrate(10);
               }
             }}
-            className="lg:hidden mr-2 p-2 rounded-full text-content-primary hover:bg-white/30 active:scale-95 transition-transform"
+            className="relative z-10 lg:hidden mr-2 p-2 rounded-full text-content-primary hover:bg-white/30 active:scale-95 transition-transform"
           >
             <MenuOutlined className="w-5 h-5" />
           </button>
@@ -365,7 +472,7 @@ export default function Navbar() {
               data-nav-replay-intro
               aria-label="重播 3D 品牌开场大片"
               onClick={() => window.dispatchEvent(new CustomEvent('hewei-replay-intro'))}
-              className="relative flex items-center pr-1.5 shrink-0 cursor-pointer rounded-xl transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+              className="relative z-10 flex items-center pr-1.5 shrink-0 cursor-pointer rounded-xl transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
             >
               <span className="inline-flex sm:hidden items-center">
                 <BrandLogo variant="mark" className="w-10 h-10" priority />
@@ -377,10 +484,10 @@ export default function Navbar() {
           </Tooltip>
 
           {/* 分隔竖线 */}
-          <span data-nav-divider className="hidden md:block w-px h-6 mx-2 bg-white/50 dark:bg-white/15" />
+          <span data-nav-divider className="relative z-10 hidden md:block w-px h-6 mx-2 bg-white/50 dark:bg-white/15" />
 
           {/* 桌面端导航链接（统一 Lucide 1.75px 线性图标） */}
-          <div className="hidden md:flex items-center space-x-1 lg:space-x-1.5">
+          <div className="relative z-10 hidden md:flex items-center space-x-1 lg:space-x-1.5">
             <Link href={homeHref} data-nav-item aria-current={isActive(homeHref) ? 'page' : undefined} className={navItemClass(homeHref)}>
               <Home className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.home}</span>
@@ -434,26 +541,30 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* 🏝️ 中岛：高透液态玻璃搜索胶囊 + 史迪仔 AI 助手 */}
+        {/* 🏝️ 中岛：高透液态玻璃搜索胶囊 + 雾蓝追光 + 史迪仔 AI 助手 */}
         <div className="hidden md:flex items-center gap-2.5 flex-1 max-w-lg">
           <div
+            ref={centerIslandRef}
             className="flex-1 h-14 px-3 rounded-full backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/20 relative overflow-hidden flex items-center"
             data-nav-island
-          style={liquidIslandStyle}
+            style={liquidIslandStyle}
           >
+            <MistGlassLiquidOverlay isDark={isDark} />
             <div
               data-glass-highlight
-            className="absolute inset-x-4 top-0 h-5 pointer-events-none"
+              className="absolute inset-x-4 top-0 h-5 pointer-events-none z-0"
               style={{
                 background:
                   'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.04) 70%, transparent 100%)',
               }}
             />
-            <GlobalSearch
-              className="w-full liquid-glass-search"
-              placeholder={t.searchPlaceholder}
-              size="middle"
-            />
+            <div className="relative z-10 w-full">
+              <GlobalSearch
+                className="w-full liquid-glass-search"
+                placeholder={t.searchPlaceholder}
+                size="middle"
+              />
+            </div>
           </div>
 
           {/* 🐱 AI 学习助手：透明圆泡泡背景 + 像素奶牛猫 + 主动伴学情绪共振气泡 */}
@@ -602,18 +713,21 @@ export default function Navbar() {
           </Tooltip>
           <SimpleLearningTracker variant="navbar" />
         <div
-          className="relative flex items-center h-14 px-3 sm:px-3.5 rounded-full backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/20 space-x-2 overflow-hidden"
+          ref={rightIslandRef}
+          className="relative flex items-center h-14 px-3 sm:px-3.5 rounded-full backdrop-blur-2xl backdrop-saturate-150 border border-white/75 dark:border-white/20 overflow-hidden"
           data-nav-island
           style={liquidIslandStyle}
         >
+          <MistGlassLiquidOverlay isDark={isDark} />
           <div
             data-glass-highlight
-            className="absolute inset-x-3 top-0 h-5 pointer-events-none"
+            className="absolute inset-x-3 top-0 h-5 pointer-events-none z-0"
             style={{
               background:
                 'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.04) 70%, transparent 100%)',
             }}
           />
+          <div className="relative z-10 flex items-center space-x-2">
           {/* 移动端搜索按钮 */}
           <div className="sm:hidden">
             <Tooltip title="全局搜索">
@@ -770,6 +884,7 @@ export default function Navbar() {
               </button>
             </div>
           )}
+          </div>
         </div>
         </div>
       </div>
@@ -898,7 +1013,7 @@ export default function Navbar() {
       <VipModal
         open={showVip}
         onClose={() => setShowVip(false)}
-        currentVipLevel={(user as any)?.vipLevel || 0}
+        currentVipLevel={(user as { vipLevel?: number } | null | undefined)?.vipLevel || 0}
         onActivated={() => window.location.reload()}
       />
     </nav>

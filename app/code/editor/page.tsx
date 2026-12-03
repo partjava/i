@@ -12,6 +12,8 @@ import {
   getAlgorithmMeta,
 } from '../../_shared/components/visualizer/registry';
 import MathFormulaBox, { MixedMathText } from '../../_shared/components/visualizer/MathFormulaBox';
+import MistGlassSpotlight from '../../_shared/components/effects/MistGlassSpotlight';
+import { AlgorithmCategoryIcon } from '../../_shared/components/DomainIcon';
 
 const MonacoCodeEditor = dynamic(() => import('../../_shared/components/MonacoCodeEditor'), { ssr: false });
 const AlgorithmVisualizer = dynamic(() => import('../../_shared/components/visualizer'), { ssr: false });
@@ -26,6 +28,14 @@ import {
   Box,
   Compass,
   Network,
+  Shuffle,
+  TrendingUp,
+  TrendingDown,
+  Activity,
+  Sigma,
+  Orbit,
+  Microscope,
+  Rocket,
 } from 'lucide-react';
 
 export default function CodeEditorPage() {
@@ -104,82 +114,84 @@ export default function CodeEditorPage() {
           activeTab === 'visualizer' ? 'max-w-[1720px]' : 'max-w-7xl'
         }`}
       >
-        {/* 紧凑双层工作台顶栏 */}
-        <div className="rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle shadow-sm px-4 sm:px-5 py-3 mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <BrandLogo
-              variant="full"
-              priority
-              className="h-9 sm:h-10 w-auto shrink-0 drop-shadow-sm"
-            />
-            <span className="hidden sm:block w-px h-7 bg-line-subtle shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-content-primary truncate">
-                  极客代码工坊
-                </h1>
-                <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-muted border border-line-subtle text-brand-primary text-[10px] font-mono font-semibold shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
-                  <span>CLOUD DEV STUDIO</span>
-                </span>
+        {/* 紧凑双层雾蓝玻璃工作台顶栏 */}
+        <MistGlassSpotlight variant="header" className="rounded-2xl px-4 sm:px-5 py-2.5 mb-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogo
+                variant="full"
+                priority
+                className="h-9 sm:h-10 w-auto shrink-0 drop-shadow-sm"
+              />
+              <span className="hidden sm:block w-px h-7 bg-line-subtle shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-content-primary truncate">
+                    极客代码工坊
+                  </h1>
+                  <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-muted/85 border border-line-subtle text-brand-primary text-[10px] font-mono font-semibold shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
+                    <span>CLOUD DEV STUDIO</span>
+                  </span>
+                </div>
+                <p className="text-xs text-content-muted truncate">
+                  Docker 隔离沙箱 · {ALGORITHM_REGISTRY.length} 种 3D 算法空间推演 · JVM 逐帧变量回放
+                </p>
               </div>
-              <p className="text-xs text-content-muted truncate">
-                Docker 隔离沙箱 · {ALGORITHM_REGISTRY.length} 种 3D 算法空间推演 · JVM 逐帧变量回放
-              </p>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex p-1 rounded-xl bg-surface-muted border border-line-subtle">
-              <button
-                type="button"
-                onClick={() => setActiveTab('editor')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
-                  activeTab === 'editor'
-                    ? 'bg-brand-primary text-content-inverse shadow-sm'
-                    : 'text-content-secondary hover:text-content-primary hover:bg-surface-raised'
-                }`}
-              >
-                <Terminal className="w-3.5 h-3.5" />
-                <span>代码工坊</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('visualizer')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
-                  activeTab === 'visualizer'
-                    ? 'bg-brand-primary text-content-inverse shadow-sm'
-                    : 'text-content-secondary hover:text-content-primary hover:bg-surface-raised'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5" />
-                <span>3D 算法演进</span>
-                <span
-                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                    activeTab === 'visualizer' ? 'bg-black/20 text-inherit' : 'bg-surface-page text-content-muted'
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex p-1 rounded-xl bg-surface-muted/85 border border-line-subtle">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('editor')}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
+                    activeTab === 'editor'
+                      ? 'bg-brand-primary text-content-inverse shadow-sm'
+                      : 'text-content-secondary hover:text-content-primary hover:bg-surface-raised'
                   }`}
                 >
-                  {ALGORITHM_REGISTRY.length}
-                </span>
-              </button>
-            </div>
+                  <Terminal className="w-3.5 h-3.5" />
+                  <span>代码工坊</span>
+                </button>
 
-            <Link
-              href="/knowledge-graph"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-muted hover:bg-brand-soft border border-line-subtle text-xs font-medium text-brand-primary transition-colors"
-            >
-              <Network className="w-3.5 h-3.5" />
-              <span>知识图谱 →</span>
-            </Link>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('visualizer')}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-semibold text-xs sm:text-sm transition-all ${
+                    activeTab === 'visualizer'
+                      ? 'bg-brand-primary text-content-inverse shadow-sm'
+                      : 'text-content-secondary hover:text-content-primary hover:bg-surface-raised'
+                  }`}
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  <span>3D 算法演进</span>
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                      activeTab === 'visualizer' ? 'bg-black/20 text-inherit' : 'bg-surface-page text-content-muted'
+                    }`}
+                  >
+                    {ALGORITHM_REGISTRY.length}
+                  </span>
+                </button>
+              </div>
+
+              <Link
+                href="/knowledge-graph"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-muted/85 hover:bg-brand-soft border border-line-subtle text-xs font-medium text-brand-primary transition-colors"
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>知识图谱 →</span>
+              </Link>
+            </div>
           </div>
-        </div>
+        </MistGlassSpotlight>
 
         {/* 模式一：极客代码工坊 (IDE Studio) */}
         {activeTab === 'editor' && (
           <div className="space-y-3">
             {/* 工坊辅助工具条 */}
-            <div className="flex items-center justify-between px-3 sm:px-4 py-2 rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle shadow-sm flex-wrap gap-2.5">
+            <div className="flex items-center justify-between px-3 sm:px-4 py-2 rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm flex-wrap gap-2.5">
               <div className="flex items-center gap-2.5 text-xs text-content-secondary flex-wrap">
                 <span className="flex items-center gap-1.5 font-mono text-emerald-500 font-bold">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -273,8 +285,11 @@ export default function CodeEditorPage() {
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
-                          <span className="text-base w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                            {algo.icon}
+                          <span className="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+                            <AlgorithmCategoryIcon
+                              category={algo.category}
+                              className={`w-3.5 h-3.5 ${active ? 'text-[#D4AD72]' : 'text-sky-300'}`}
+                            />
                           </span>
                           <div className="flex-1 min-w-0">
                             <div className="font-semibold truncate text-xs sm:text-[13px]">
@@ -334,38 +349,42 @@ export default function CodeEditorPage() {
                   />
                   <button
                     onClick={generateRandomData}
-                    className="w-full mt-2 px-3 py-1.5 rounded-xl text-xs font-bold text-[#0E1116] transition-all hover:brightness-110 shadow-md"
+                    className="w-full mt-2 px-3 py-1.5 rounded-xl text-xs font-bold text-[#0E1116] transition-all hover:brightness-110 shadow-md inline-flex items-center justify-center gap-1.5"
                     style={{
                       background:
                         'linear-gradient(135deg, #D4AD72 0%, #E2BE84 100%)',
                     }}
                   >
-                    🎲 随机生成测试序列
+                    <Shuffle className="w-3.5 h-3.5" />
+                    <span>随机生成测试序列</span>
                   </button>
                   <div className="grid grid-cols-3 gap-1.5 mt-2">
                     <button
                       type="button"
                       onClick={() => applyPresetData('nearly-sorted')}
-                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate"
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate inline-flex items-center justify-center gap-1"
                       title="载入基本有序序列：观察最佳/接近有序复杂度"
                     >
-                      📈 基本有序
+                      <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                      <span>基本有序</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => applyPresetData('reversed')}
-                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate"
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate inline-flex items-center justify-center gap-1"
                       title="载入完全逆序序列：观察最坏 O(n²) 退化对比"
                     >
-                      📉 完全逆序
+                      <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                      <span>完全逆序</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => applyPresetData('bimodal')}
-                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-amber-500/20 border border-white/10 hover:border-amber-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate"
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-amber-500/20 border border-white/10 hover:border-amber-400/40 text-[10.5px] font-medium text-slate-200 transition-all truncate inline-flex items-center justify-center gap-1"
                       title="载入双峰波动分布序列"
                     >
-                      ⛰️ 双峰分布
+                      <Activity className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>双峰分布</span>
                     </button>
                   </div>
                 </div>
@@ -377,7 +396,9 @@ export default function CodeEditorPage() {
                     borderColor: 'rgba(99, 102, 241, 0.25)',
                   }}
                 >
-                  <div className="text-xl mb-1">✨</div>
+                  <div className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center mx-auto mb-1.5">
+                    <Sparkles className="w-4 h-4 text-sky-300" />
+                  </div>
                   <h3 className="text-xs sm:text-sm font-bold text-slate-100 mb-0.5">
                     三维空间自动建模
                   </h3>
@@ -431,8 +452,11 @@ export default function CodeEditorPage() {
                 {/* 顶部标题栏 */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500/30 to-sky-500/20 border border-indigo-400/40 flex items-center justify-center text-xl shadow-inner">
-                      {currentAlgorithm?.icon}
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500/30 to-sky-500/20 border border-indigo-400/40 flex items-center justify-center shadow-inner">
+                      <AlgorithmCategoryIcon
+                        category={currentAlgorithm?.category}
+                        className="w-5 h-5 text-sky-300"
+                      />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -472,7 +496,7 @@ export default function CodeEditorPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
                     <h3 className="text-sm sm:text-base font-bold text-indigo-200 flex items-center gap-2">
-                      <span>📐</span>
+                      <Compass className="w-4 h-4 text-sky-400 shrink-0" />
                       <span>深度数学原理与四层结构剖析（KaTeX 高清公式排版）</span>
                     </h3>
                     <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">
@@ -484,7 +508,7 @@ export default function CodeEditorPage() {
                   <div className="p-4 rounded-xl bg-slate-950/80 border border-sky-500/30 shadow-lg">
                     <div className="text-xs font-bold text-sky-400 mb-2.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
-                        <span>🧮</span>
+                        <Sigma className="w-3.5 h-3.5 shrink-0" />
                         <span>核心数学方程 / 状态不变式与符号释义</span>
                       </span>
                       <span className="text-[10px] font-mono text-indigo-300 bg-indigo-500/15 px-2 py-0.5 rounded border border-indigo-400/25">
@@ -500,7 +524,7 @@ export default function CodeEditorPage() {
                   {/* 三维几何与空间映射原理 */}
                   <div className="p-3.5 rounded-xl bg-slate-950/70 border border-indigo-500/25">
                     <div className="text-xs font-bold text-indigo-400 mb-1 flex items-center gap-1.5">
-                      <span>🌌</span>
+                      <Orbit className="w-3.5 h-3.5 shrink-0" />
                       <span>三维几何与空间映射原理</span>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
@@ -512,7 +536,7 @@ export default function CodeEditorPage() {
                   {currentAlgorithm.deepLayers && currentAlgorithm.deepLayers.length > 0 && (
                     <div className="space-y-2">
                       <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                        <span>🔬</span>
+                        <Microscope className="w-3.5 h-3.5 shrink-0" />
                         <span>由浅入深 · 四层核心机制拆解</span>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -537,7 +561,7 @@ export default function CodeEditorPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                     <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/25">
                       <div className="text-xs font-bold text-emerald-300 mb-1 flex items-center gap-1.5">
-                        <span>⚙️</span>
+                        <Cpu className="w-3.5 h-3.5 shrink-0" />
                         <span>工业级底层优化与实现细节</span>
                       </div>
                       <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">
@@ -547,7 +571,7 @@ export default function CodeEditorPage() {
 
                     <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/25">
                       <div className="text-xs font-bold text-purple-300 mb-1 flex items-center gap-1.5">
-                        <span>🚀</span>
+                        <Rocket className="w-3.5 h-3.5 shrink-0" />
                         <span>典型工业与科研应用场景</span>
                       </div>
                       <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed">

@@ -23,6 +23,14 @@ import { AchievementsDrawer } from './components/AchievementsDrawer';
 import { MyChallengesDrawer } from './components/MyChallengesDrawer';
 import { AnimatePresence } from 'framer-motion';
 import { STAGES, Stage } from './components/data';
+import MistGlassSpotlight from '../_shared/components/effects/MistGlassSpotlight';
+
+interface ChallengeItem {
+  stageId?: number;
+  completed?: boolean;
+  record?: { codePassed?: boolean; isPassed?: boolean };
+  userRecord?: { codePassed?: boolean; isPassed?: boolean };
+}
 
 export default function UniversePage() {
   // 核心层级切换状态: 
@@ -133,7 +141,7 @@ export default function UniversePage() {
   const [showAchievementsDrawer, setShowAchievementsDrawer] = useState<boolean>(false);
   const [showMyChallenges, setShowMyChallenges] = useState<boolean>(false);
 
-  const [dbChallenges, setDbChallenges] = useState<any[]>([]);
+  const [dbChallenges, setDbChallenges] = useState<ChallengeItem[]>([]);
 
   // 加载全站挑战题库进度
   const loadChallenges = async () => {
@@ -153,7 +161,7 @@ export default function UniversePage() {
   }, [currentLayer]); // 当切层时重新刷新进度（如做完题返回时）
 
   // 判定关卡是否通过的统一函数，多重兼容前后端各类字段命名
-  const isChallengePassed = (c: any) => Boolean(
+  const isChallengePassed = (c: ChallengeItem) => Boolean(
     c?.completed === true ||
     c?.record?.codePassed === true ||
     c?.record?.isPassed === true ||
@@ -182,8 +190,9 @@ export default function UniversePage() {
       {/* 🌌 主视图区 */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative z-10">
         
-        {/* 顶部通栏玻璃态 Header - 放在全局导航栏下方 */}
-        <header className="min-h-12 sm:h-14 border-b border-white/10 bg-[#0E1116]/88 backdrop-blur-md px-3 sm:px-6 py-2 flex justify-between items-center gap-2 z-10 shrink-0">
+        {/* 顶部通栏雾蓝玻璃态 Header - 放在全局导航栏下方 */}
+        <MistGlassSpotlight variant="header" forceDark fullBleed className="z-10 shrink-0">
+          <header className="min-h-12 sm:h-14 px-3 sm:px-6 py-2 flex justify-between items-center gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {currentLayer !== 'universe' && (
               <button 
@@ -215,7 +224,8 @@ export default function UniversePage() {
               <Send className="w-3.5 h-3.5" /> 我要出题
             </button>
           </div>
-        </header>
+          </header>
+        </MistGlassSpotlight>
 
         {/* 主视口 */}
         <main className="flex-1 min-h-0 overflow-hidden relative">

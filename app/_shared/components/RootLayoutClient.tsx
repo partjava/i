@@ -23,7 +23,6 @@ interface RootLayoutClientProps {
 }
 
 export default function RootLayoutClient({ children }: RootLayoutClientProps) {
-  const [mounted, setMounted] = useState(false);
   const [ambientFlow, setAmbientFlow] = useState(true);
   const pathname = usePathname() || '/';
   const isReadingFocusPage =
@@ -35,8 +34,6 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
 
   // 初始化主题 - 只在客户端执行
   useEffect(() => {
-    setMounted(true);
-    
     // 全局快捷键：Ctrl+K / Cmd+K 零延迟唤起全栈命令面板
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -80,7 +77,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
 
     // 监听设置页实时变更广播与跨标签页 storage 同步
     const handleSettingsChange = (event: Event) => {
-      const detail = (event as CustomEvent<Record<string, any>>).detail || {};
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
       if (detail.theme === 'dark') {
         document.body.classList.add('dark');
       } else if (detail.theme === 'light') {

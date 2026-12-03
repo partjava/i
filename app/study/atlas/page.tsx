@@ -50,6 +50,8 @@ import {
   syncMasteryStatus,
 } from '@shared/lib/knowledge-mastery';
 import SiteFooter from '@shared/components/SiteFooter';
+import { DomainIcon } from '@shared/components/DomainIcon';
+import MistGlassSpotlight from '@shared/components/effects/MistGlassSpotlight';
 
 function FormulaBlock({
   latex,
@@ -502,155 +504,157 @@ export default function UnolgyAtlasPage() {
   return (
     <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col justify-between">
       <div className="flex-1 max-w-[1760px] w-full mx-auto px-3 sm:px-5 pt-2 pb-2 flex flex-col gap-2">
-        {/* 第一行：紧凑横向玻璃控制台 */}
-        <header className="rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm px-3.5 sm:px-4 py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-muted border border-line-subtle text-brand-primary text-[11px] font-mono font-bold shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
-              <span>IT 发展 · 120</span>
-            </span>
+        {/* 第一行：紧凑横向雾蓝玻璃控制台 */}
+        <MistGlassSpotlight variant="header" className="rounded-2xl px-3.5 sm:px-4 py-2 shrink-0">
+          <header className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-muted/85 border border-line-subtle text-brand-primary text-[11px] font-mono font-bold shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
+                <span>IT 发展 · 120</span>
+              </span>
 
-            <span className="hidden sm:block w-px h-5 bg-line-subtle mx-0.5 shrink-0" />
+              <span className="hidden sm:block w-px h-5 bg-line-subtle mx-0.5 shrink-0" />
 
-            <div className="flex flex-wrap items-center gap-1">
-              {ATLAS_DOMAINS.map((dom) => {
-                const active = dom.id === domainId;
-                return (
-                  <button
-                    key={dom.id}
-                    type="button"
-                    onClick={() => handleSelectDomain(dom.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap ${
-                      active
-                        ? 'bg-brand-primary text-content-inverse border-transparent shadow-sm'
-                        : 'bg-surface-muted/80 text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
-                    }`}
-                  >
-                    <span>{dom.icon}</span>
-                    <span>
-                      {dom.id === 'ai'
-                        ? '人工智能'
-                        : dom.id === 'systems'
-                        ? '计算机系统'
-                        : dom.id === 'distributed'
-                        ? '分布式架构'
-                        : '网络安全'}
-                    </span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded font-mono text-[10px] tabular-nums ${
+              <div className="flex flex-wrap items-center gap-1">
+                {ATLAS_DOMAINS.map((dom) => {
+                  const active = dom.id === domainId;
+                  return (
+                    <button
+                      key={dom.id}
+                      type="button"
+                      onClick={() => handleSelectDomain(dom.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap ${
                         active
-                          ? 'bg-white/20 text-white'
-                          : 'bg-surface-raised text-content-muted'
+                          ? 'bg-brand-primary text-content-inverse border-transparent shadow-sm'
+                          : 'bg-surface-muted/80 text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
                       }`}
                     >
-                      {dom.milestones.length}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 右侧：检索 + 密度切换 + 内联播映器 + 航图/书院入口 */}
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <div className="relative w-40 sm:w-48">
-              <div className="flex items-center px-2.5 py-1 rounded-xl bg-surface-muted border border-line-subtle focus-within:border-[#D4AD72]">
-                <Search className="w-3.5 h-3.5 text-content-muted mr-1.5 shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="检索算法、年份、标签..."
-                  className="w-full bg-transparent text-xs text-content-primary placeholder:text-content-muted focus:outline-none"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="text-content-muted hover:text-content-primary ml-1"
-                    aria-label="清除搜索"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
+                      <DomainIcon domainKey={dom.id} className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {dom.id === 'ai'
+                          ? '人工智能'
+                          : dom.id === 'systems'
+                          ? '计算机系统'
+                          : dom.id === 'distributed'
+                          ? '分布式架构'
+                          : '网络安全'}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded font-mono text-[10px] tabular-nums ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-surface-raised text-content-muted'
+                        }`}
+                      >
+                        {dom.milestones.length}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {totalInDomain > 30 && (
-              <button
-                type="button"
-                onClick={() => setGridDensity((d) => (d === '6col' ? '9col' : '6col'))}
-                title="切换 7×6 一屏紧凑视图 / 6×7 舒展视图"
-                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold bg-surface-muted border border-line-subtle text-content-secondary hover:text-content-primary hover:border-[#D4AD72]/50 transition"
-              >
-                <LayoutGrid className="w-3.5 h-3.5 text-[#D4AD72]" />
-                <span>{gridDensity === '6col' ? '7×6 视图' : '6×7 视图'}</span>
-              </button>
-            )}
+            {/* 右侧：检索 + 密度切换 + 内联播映器 + 航图/书院入口 */}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div className="relative w-40 sm:w-48">
+                <div className="flex items-center px-2.5 py-1 rounded-xl bg-surface-muted/85 border border-line-subtle focus-within:border-[#D4AD72]">
+                  <Search className="w-3.5 h-3.5 text-content-muted mr-1.5 shrink-0" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="检索算法、年份、标签..."
+                    className="w-full bg-transparent text-xs text-content-primary placeholder:text-content-muted focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="text-content-muted hover:text-content-primary ml-1"
+                      aria-label="清除搜索"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-            {/* 内联年代纪录片播映组 */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-surface-muted border border-line-subtle">
-              <button
-                type="button"
-                onClick={() =>
-                  visibleMilestones.length > 0 &&
-                  setFocusIndex(
-                    (i) => (i - 1 + visibleMilestones.length) % visibleMilestones.length
-                  )
-                }
-                className="p-1 rounded-lg text-content-secondary hover:text-content-primary transition"
-                aria-label="上一里程碑"
+              {totalInDomain > 30 && (
+                <button
+                  type="button"
+                  onClick={() => setGridDensity((d) => (d === '6col' ? '9col' : '6col'))}
+                  title="切换 7×6 一屏紧凑视图 / 6×7 舒展视图"
+                  className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold bg-surface-muted/85 border border-line-subtle text-content-secondary hover:text-content-primary hover:border-[#D4AD72]/50 transition"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 text-[#D4AD72]" />
+                  <span>{gridDensity === '6col' ? '7×6 视图' : '6×7 视图'}</span>
+                </button>
+              )}
+
+              {/* 内联年代纪录片播映组 */}
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-surface-muted/85 border border-line-subtle">
+                <button
+                  type="button"
+                  onClick={() =>
+                    visibleMilestones.length > 0 &&
+                    setFocusIndex(
+                      (i) => (i - 1 + visibleMilestones.length) % visibleMilestones.length
+                    )
+                  }
+                  className="p-1 rounded-lg text-content-secondary hover:text-content-primary transition"
+                  aria-label="上一里程碑"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying((p) => !p)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                    isPlaying
+                      ? 'bg-[#D4AD72] text-[#0E1116]'
+                      : 'bg-brand-primary text-content-inverse hover:bg-brand-hover'
+                  }`}
+                >
+                  {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  <span>{isPlaying ? '暂停' : '演进播映'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    visibleMilestones.length > 0 &&
+                    setFocusIndex((i) => (i + 1) % visibleMilestones.length)
+                  }
+                  className="p-1 rounded-lg text-content-secondary hover:text-content-primary transition"
+                  aria-label="下一里程碑"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlaySpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
+                  className="px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold text-content-secondary hover:text-content-primary"
+                >
+                  {playSpeed}x
+                </button>
+              </div>
+
+              <Link
+                href="/knowledge-graph?mode=roadmap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-muted/85 text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsPlaying((p) => !p)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                  isPlaying
-                    ? 'bg-[#D4AD72] text-[#0E1116]'
-                    : 'bg-brand-primary text-content-inverse hover:bg-brand-hover'
-                }`}
+                <GitBranch className="w-3.5 h-3.5 text-[#D4AD72]" />
+                <span className="hidden sm:inline">跃迁航图</span>
+              </Link>
+              <Link
+                href="/study"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-muted/85 text-content-secondary border border-line-subtle hover:text-content-primary transition"
               >
-                {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                <span>{isPlaying ? '暂停' : '演进播映'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  visibleMilestones.length > 0 &&
-                  setFocusIndex((i) => (i + 1) % visibleMilestones.length)
-                }
-                className="p-1 rounded-lg text-content-secondary hover:text-content-primary transition"
-                aria-label="下一里程碑"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlaySpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
-                className="px-1.5 py-0.5 rounded-lg text-[10px] font-mono font-bold text-content-secondary hover:text-content-primary"
-              >
-                {playSpeed}x
-              </button>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">书院</span>
+              </Link>
             </div>
-
-            <Link
-              href="/knowledge-graph?mode=roadmap"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-muted text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
-            >
-              <GitBranch className="w-3.5 h-3.5 text-[#D4AD72]" />
-              <span className="hidden sm:inline">跃迁航图</span>
-            </Link>
-            <Link
-              href="/study"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-muted text-content-secondary border border-line-subtle hover:text-content-primary transition"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">书院</span>
-            </Link>
-          </div>
-        </header>
+          </header>
+        </MistGlassSpotlight>
 
         {/* 第二部分：撑满视口的一屏全览海报画幅矩阵（含发光贝塞尔血缘连线覆盖层） */}
         <section className="flex-1 flex flex-col min-h-0 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 border border-line-subtle shadow-sm bg-[#FAF7F0]/90 dark:bg-[#111622]/90 backdrop-blur-md">
@@ -1170,11 +1174,11 @@ export default function UnolgyAtlasPage() {
                       />
                     </div>
 
-                    {/* 连续拖拽时间轴 + 单步与自动推演控制条 */}
-                    <div className="px-3 py-2 border-t border-line-subtle bg-surface-muted/60 space-y-2">
+                    {/* 连续拖拽推演进度条 + 单步与自动推演控制条 */}
+                    <div className="px-3 py-2.5 border-t border-line-subtle bg-surface-muted/60 space-y-2">
                       <div className="flex items-center gap-2.5">
-                        <span className="text-[10px] font-mono text-content-muted shrink-0">
-                          推演进度
+                        <span className="px-2 py-0.5 rounded-md bg-[#1B3B6F]/10 dark:bg-[#D4AD72]/15 text-[#1B3B6F] dark:text-[#D4AD72] font-mono text-[10.5px] font-bold shrink-0">
+                          S{activeLabStepIdx + 1}/4
                         </span>
                         <input
                           type="range"
@@ -1186,11 +1190,11 @@ export default function UnolgyAtlasPage() {
                             setLabAutoPlay(false);
                             setLabProgress(parseFloat(e.target.value));
                           }}
-                          aria-label="算法状态机时间轴"
-                          className="flex-1 h-1.5 accent-[#D4AD72] cursor-pointer"
+                          aria-label="连续推演状态机进度"
+                          className="w-full h-1.5 rounded-full cursor-pointer accent-[#1B3B6F] dark:accent-[#D4AD72]"
                         />
-                        <span className="text-[10.5px] font-mono font-bold text-brand-primary shrink-0 tabular-nums">
-                          {activeLabStepIdx + 1}/4
+                        <span className="text-[10.5px] font-mono text-content-muted shrink-0">
+                          {selectedItem.year}
                         </span>
                       </div>
 
@@ -1285,8 +1289,9 @@ export default function UnolgyAtlasPage() {
                   </div>
 
                   {selectedItem.easterEgg && (
-                    <div className="rounded-xl p-2.5 bg-[#D4AD72]/15 border border-[#D4AD72]/40 text-xs text-content-primary leading-relaxed">
-                      ✨ {selectedItem.easterEgg}
+                    <div className="rounded-xl p-2.5 bg-[#D4AD72]/15 border border-[#D4AD72]/40 text-xs text-content-primary leading-relaxed flex items-start gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D4AD72] shrink-0 mt-0.5" />
+                      <span>{selectedItem.easterEgg}</span>
                     </div>
                   )}
                 </div>

@@ -9,6 +9,7 @@ interface ToolCardProps {
   desc: string;
   color: string;
   isDark?: boolean;
+  compact?: boolean;
   onVisit?: (name: string) => void;
 }
 
@@ -35,6 +36,7 @@ export default function ToolCard({
   desc,
   color,
   isDark = true,
+  compact = false,
   onVisit,
 }: ToolCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
@@ -68,7 +70,7 @@ export default function ToolCard({
 
   return (
     <div
-      className={`relative w-full aspect-square select-none ${isFlipped ? 'z-30' : 'z-10'}`}
+      className={`relative w-full ${compact ? 'h-[98px]' : 'aspect-square'} select-none ${isFlipped ? 'z-30' : 'z-10'}`}
       style={{ perspective: '950px' }}
       onMouseEnter={() => {
         if (window.innerWidth >= 768) {
@@ -87,11 +89,13 @@ export default function ToolCard({
           transformStyle: 'preserve-3d',
           transition: 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1)',
           transform: isFlipped
-            ? 'rotateY(180deg) scale(1.12) translateY(-4px)'
+            ? compact
+              ? 'rotateY(180deg) scale(1.16) translateY(-4px)'
+              : 'rotateY(180deg) scale(1.12) translateY(-4px)'
             : 'rotateY(0deg) scale(1) translateY(0px)',
         }}
       >
-        {/* 正面：去外层方框的通透 Launchpad 磁贴（直接突出 56px 品牌微光图标底座 + 工具名） */}
+        {/* 正面：去外层方框的通透 Launchpad 磁贴（直接突出品牌微光图标底座 + 工具名） */}
         <a
           href={url}
           target="_blank"
@@ -103,23 +107,25 @@ export default function ToolCard({
             }
             onVisit?.(name);
           }}
-          className="absolute inset-0 flex flex-col items-center justify-center px-1.5 py-2"
+          className={`absolute inset-0 flex flex-col items-center justify-center ${
+            compact ? 'px-1 py-1.5' : 'px-1.5 py-2'
+          }`}
           style={{
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            borderRadius: '20px',
+            borderRadius: compact ? '16px' : '20px',
             background: 'transparent',
             border: '1px solid transparent',
-            gap: '8px',
+            gap: compact ? '6px' : '8px',
             zIndex: isFlipped ? 0 : 1,
           }}
         >
           <div
             className="flex items-center justify-center flex-shrink-0 transition-transform duration-200"
             style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '16px',
+              width: compact ? '48px' : '56px',
+              height: compact ? '48px' : '56px',
+              borderRadius: compact ? '14px' : '16px',
               background: iconPadBackground,
               border: iconPadBorder,
               boxShadow: isDark
@@ -130,7 +136,7 @@ export default function ToolCard({
             <Icon
               style={{
                 color: iconColor,
-                fontSize: 28,
+                fontSize: compact ? 24 : 28,
                 filter: iconFilter,
               }}
             />
@@ -155,7 +161,7 @@ export default function ToolCard({
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
             transform: 'rotateY(180deg)',
-            borderRadius: '20px',
+            borderRadius: compact ? '16px' : '20px',
             background: isDark
               ? 'linear-gradient(165deg, #222834 0%, #151921 100%)'
               : 'linear-gradient(165deg, #FFFFFF 0%, #F4F5F7 100%)',
@@ -169,49 +175,53 @@ export default function ToolCard({
           }}
         >
           <div
-            className="flex items-center justify-between px-2.5 py-1.5 border-b"
+            className={`flex items-center justify-between border-b ${
+              compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+            }`}
             style={{
               background: isDark ? 'rgba(12, 15, 20, 0.65)' : 'rgba(235, 238, 243, 0.8)',
               borderColor: isDark ? 'rgba(242, 233, 220, 0.08)' : 'rgba(15, 29, 51, 0.08)',
             }}
           >
             <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-rose-400/85" />
-              <span className="w-2 h-2 rounded-full bg-amber-400/85" />
-              <span className="w-2 h-2 rounded-full bg-emerald-400/85" />
+              <span className={`${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} rounded-full bg-rose-400/85`} />
+              <span className={`${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} rounded-full bg-amber-400/85`} />
+              <span className={`${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} rounded-full bg-emerald-400/85`} />
             </div>
             <span
-              className="text-[10px] font-mono tracking-wider uppercase font-semibold"
+              className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-mono tracking-wider uppercase font-semibold`}
               style={{ color: isDark ? '#D4AD72' : '#1B3B6F' }}
             >
               OPEN
             </span>
           </div>
 
-          <div className="flex-1 flex flex-col items-center justify-center px-2.5 py-1 text-center">
-            <div className="flex items-center justify-center gap-1.5 mb-1 w-full">
+          <div className={`flex-1 flex flex-col items-center justify-center text-center ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>
+            <div className={`flex items-center justify-center gap-1 w-full ${compact ? 'mb-0.5' : 'mb-1'}`}>
               <Icon
                 className="flex-shrink-0"
-                style={{ color: isDark && isVeryDarkBrand ? '#F2E9DC' : color, fontSize: 15 }}
+                style={{ color: isDark && isVeryDarkBrand ? '#F2E9DC' : color, fontSize: compact ? 13 : 15 }}
               />
               <span
-                className="font-bold text-[13px] truncate"
+                className={`font-bold truncate ${compact ? 'text-[11.5px]' : 'text-[13px]'}`}
                 style={{ color: isDark ? '#D4AD72' : '#1B3B6F' }}
               >
                 {name}
               </span>
             </div>
             <p
-              className="text-[11.5px] leading-[1.35] break-words line-clamp-3"
+              className={`break-words ${compact ? 'text-[10.5px] leading-[1.28] line-clamp-2' : 'text-[11.5px] leading-[1.35] line-clamp-3'}`}
               style={{ color: isDark ? '#F2E9DC' : '#42526B' }}
             >
               {desc}
             </p>
           </div>
 
-          <div className="px-2.5 pb-2 flex justify-center">
+          <div className={`${compact ? 'px-2 pb-1.5' : 'px-2.5 pb-2'} flex justify-center`}>
             <span
-              className="w-full py-1 rounded-full text-center font-semibold text-[11px] tracking-wide"
+              className={`w-full rounded-full text-center font-semibold tracking-wide ${
+                compact ? 'py-0.5 text-[10px]' : 'py-1 text-[11px]'
+              }`}
               style={{
                 background: isDark
                   ? 'linear-gradient(135deg, #DFB980 0%, #C29656 100%)'

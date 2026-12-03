@@ -95,8 +95,8 @@ export default function CategoryDisplay() {
   }, [customCategories]);
 
   return (
-    <div className="rounded-2xl bg-white/82 dark:bg-[#151921]/82 backdrop-blur-md border border-line-subtle shadow-sm p-5 sm:p-7 lg:p-8">
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 lg:gap-8">
+    <div className="rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm p-3.5 sm:p-4 lg:p-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-5">
         {Object.entries(mergedNav).map(([category, items]: [string, NavigationItem[]]) => {
           const catMeta = customCatMap.get(category);
           const theme =
@@ -106,11 +106,11 @@ export default function CategoryDisplay() {
 
           return (
             <div key={category} className="col-span-1 flex flex-col">
-              <div className="flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-line-subtle">
+              <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-line-subtle">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${theme.dot}`} />
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${theme.dot}`} />
                   {catMeta?.icon && <span className="text-sm shrink-0">{catMeta.icon}</span>}
-                  <h3 className="text-[17px] sm:text-[18px] font-bold font-display text-content-primary tracking-tight truncate">
+                  <h3 className="text-[15px] font-bold font-display text-content-primary tracking-tight truncate">
                     {category}
                   </h3>
                   {catMeta && (
@@ -119,12 +119,12 @@ export default function CategoryDisplay() {
                     </span>
                   )}
                 </div>
-                <span className={`text-xs font-mono font-semibold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${theme.count}`}>
+                <span className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${theme.count}`}>
                   {items.length} 门
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-y-1.5">
+              <div className="grid grid-cols-1 gap-y-0.5">
                 {items.length === 0 ? (
                   <Link
                     href={`/study/manage?category=${encodeURIComponent(category)}`}
@@ -150,15 +150,15 @@ export default function CategoryDisplay() {
                       <Link
                         key={`${item.href || item.code}-${item.name}`}
                         href={homepage}
-                        className="group flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border border-transparent hover:border-[#D4AD72]/45 hover:bg-surface-muted/80 dark:hover:bg-white/[0.05] hover:translate-x-0.5 transition-all duration-150"
+                        className="group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border border-transparent hover:border-[#D4AD72]/45 hover:bg-surface-muted/80 dark:hover:bg-white/[0.05] hover:translate-x-0.5 transition-all duration-150"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`flex-shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border text-[13px] font-bold tracking-tight transition-transform group-hover:scale-105 ${theme.badge}`}
+                            className={`flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-lg border text-xs font-bold tracking-tight transition-transform group-hover:scale-105 ${theme.badge}`}
                           >
                             {item.code}
                           </span>
-                          <span className="text-[15px] font-medium text-content-primary group-hover:text-brand-primary dark:group-hover:text-[#D4AD72] truncate leading-snug transition-colors">
+                          <span className="text-[13px] font-medium text-content-primary group-hover:text-brand-primary dark:group-hover:text-[#D4AD72] truncate leading-snug transition-colors">
                             {item.name}
                           </span>
                           {item.isCustom && (
@@ -169,10 +169,10 @@ export default function CategoryDisplay() {
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="text-xs font-mono text-content-muted tabular-nums">
+                          <span className="text-[11px] font-mono text-content-muted tabular-nums">
                             {chapterCount} 讲
                           </span>
-                          <ChevronRight className="w-4 h-4 text-content-muted opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:text-brand-primary dark:group-hover:text-[#D4AD72] transition-all" />
+                          <ChevronRight className="w-3.5 h-3.5 text-content-muted opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:text-brand-primary dark:group-hover:text-[#D4AD72] transition-all" />
                         </div>
                       </Link>
                     );

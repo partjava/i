@@ -76,7 +76,7 @@ export const UI_DICT = {
       menuLogout: '退出登录',
     },
     home: {
-      eyebrow: '禾硙（hé wèi）· 交互式编程平台',
+      eyebrow: '禾硙（hé wéi）· 交互式编程平台',
       brandMeaning: '禾取生息成长，硙喻研磨精思',
       titleLine1: '如禾生息，如硙精研。',
       titleLine2: '让每一行算法立体可见。',
@@ -198,8 +198,8 @@ export const UI_DICT = {
       menuLogout: 'Sign out',
     },
     home: {
-      eyebrow: 'UNOLGY (Hé Wèi) · CS Lab',
-      brandMeaning: 'Hé for steady growth · Wèi for deep mastery',
+      eyebrow: 'UNOLGY (Hé Wéi) · CS Lab',
+      brandMeaning: 'Hé for steady growth · Wéi for deep mastery',
       titleLine1: 'Grow steadily.',
       titleLine2: 'See every algorithm in 3D.',
       subtitle: 'Write and run multi-language code in isolated sandboxes with live 3D visualizers, star-map coding challenges, and structured interactive books.',

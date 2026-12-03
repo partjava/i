@@ -6,6 +6,7 @@ import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
 import MarkdownEditor from '@shared/components/MarkdownEditor';
 import SiteFooter from '@shared/components/SiteFooter';
+import MistGlassSpotlight from '../_shared/components/effects/MistGlassSpotlight';
 import { message } from 'antd';
 import {
   Plus,
@@ -20,7 +21,6 @@ import {
   FolderOpen,
   Globe,
   User,
-  Pin,
   Layers,
   Tag,
   Sparkles,
@@ -160,7 +160,7 @@ export default function NotesPage() {
   useEffect(() => {
     setAutoSaveEnabled(localStorage.getItem('autoSave') !== 'false');
     const onSettingsChange = (event: Event) => {
-      const detail = (event as CustomEvent<Record<string, any>>).detail || {};
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
       if (typeof detail.autoSave === 'boolean') {
         setAutoSaveEnabled(detail.autoSave);
       }
@@ -412,7 +412,7 @@ export default function NotesPage() {
       return;
     }
     try {
-      const payload: Record<string, any> = {
+      const payload: Record<string, unknown> = {
         title: newNote.title.trim(),
         content: newNote.content,
         category: newNote.category.trim(),
@@ -1012,8 +1012,8 @@ export default function NotesPage() {
 
         {/* 右侧主工作台 */}
         <div className="flex-1 min-w-0 space-y-5">
-          {/* 顶部工作台横幅 */}
-          <div className="rounded-2xl bg-surface-raised border border-line-subtle shadow-sm p-5 sm:p-6">
+          {/* 顶部雾蓝玻璃工作台横幅 */}
+          <MistGlassSpotlight variant="header" className="rounded-2xl p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="inline-flex items-center gap-2 text-xs font-mono text-brand-primary dark:text-[#D4AD72] mb-1.5">
@@ -1234,7 +1234,7 @@ export default function NotesPage() {
                 </div>
               </div>
             </div>
-          </div>
+          </MistGlassSpotlight>
 
           {/* 批量操作条 */}
           {isMultiSelectMode && canManageNotes && (

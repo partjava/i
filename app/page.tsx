@@ -26,6 +26,7 @@ import ToolCard from './_shared/components/ToolCard';
 import ToolGroupPreview from './_shared/components/ToolGroupPreview';
 import BackToTop from './_shared/components/BackToTop';
 import SiteFooter from './_shared/components/SiteFooter';
+import MistGlassSpotlight from './_shared/components/effects/MistGlassSpotlight';
 import { useSidebar } from './_shared/components/Sidebar';
 import { useLocale, UI_DICT } from './_shared/lib/i18n';
 import mobileStyles from './mobile-home.module.css';
@@ -314,31 +315,31 @@ const GROUP_BAR_COLORS: Record<string, string> = {
 
 const FALLBACK_BAR_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6'];
 
-/* 默认文件夹布局（左侧目录展开时：每行 8 列） */
+/* 默认文件夹布局（左侧目录展开时：每行严格对齐 8 列，零右侧留白） */
 const DEFAULT_FOLDER_SIZES_EXPANDED: Record<string, { k: number; r: number }> = {
-  'AI 工具': { k: 5, r: 3 },
-  '编程开发': { k: 1, r: 3 },
-  '数据库与数据科学': { k: 2, r: 3 },
-  '算法与竞赛': { k: 5, r: 2 },
-  '网络与安全': { k: 3, r: 2 },
-  '操作系统与虚拟化': { k: 4, r: 2 },
-  '硬件与仿真': { k: 4, r: 2 },
-  '文档与效率': { k: 3, r: 2 },
-  '学习网站': { k: 5, r: 2 },
-  'AI Skills 技能库': { k: 8, r: 2 },
-};
-
-/* 默认文件夹布局（左侧目录收缩时：每行 10 列，三行对齐） */
-const DEFAULT_FOLDER_SIZES_COLLAPSED: Record<string, { k: number; r: number }> = {
-  'AI 工具': { k: 5, r: 3 },
+  'AI 工具': { k: 3, r: 3 },
   '编程开发': { k: 3, r: 3 },
   '数据库与数据科学': { k: 2, r: 3 },
-  '算法与竞赛': { k: 5, r: 2 },
+  '算法与竞赛': { k: 3, r: 2 },
   '网络与安全': { k: 2, r: 2 },
   '操作系统与虚拟化': { k: 3, r: 2 },
   '硬件与仿真': { k: 2, r: 2 },
   '文档与效率': { k: 3, r: 2 },
-  '学习网站': { k: 5, r: 2 },
+  '学习网站': { k: 3, r: 2 },
+  'AI Skills 技能库': { k: 8, r: 2 },
+};
+
+/* 默认文件夹布局（左侧目录收缩时：每行严格对齐 10 列，四行满幅对齐） */
+const DEFAULT_FOLDER_SIZES_COLLAPSED: Record<string, { k: number; r: number }> = {
+  'AI 工具': { k: 4, r: 3 },
+  '编程开发': { k: 4, r: 3 },
+  '数据库与数据科学': { k: 2, r: 3 },
+  '算法与竞赛': { k: 4, r: 2 },
+  '网络与安全': { k: 3, r: 2 },
+  '操作系统与虚拟化': { k: 3, r: 2 },
+  '硬件与仿真': { k: 3, r: 2 },
+  '文档与效率': { k: 3, r: 2 },
+  '学习网站': { k: 4, r: 2 },
   'AI Skills 技能库': { k: 10, r: 2 },
 };
 
@@ -617,6 +618,7 @@ export default function Home() {
   const [recentTools, setRecentTools] = useState<string[]>([]);
   const [resizing, setResizing] = useState<string | null>(null);
   const resizeStart = useRef({ x: 0, y: 0, k: 4, r: 2, group: '' });
+  const gridMetricsRef = useRef({ trackUnit: 136, gridCols: 8 });
   const toolsContainerRef = useRef<HTMLDivElement | null>(null);
   const [containerW, setContainerW] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
@@ -650,8 +652,8 @@ export default function Home() {
 
   useEffect(() => {
     try {
-      setFolderConfigsExpanded(JSON.parse(localStorage.getItem('folder_sizes_expanded_v2') || '{}'));
-      setFolderConfigsCollapsed(JSON.parse(localStorage.getItem('folder_sizes_collapsed_v2') || '{}'));
+      setFolderConfigsExpanded(JSON.parse(localStorage.getItem('folder_sizes_expanded_v3') || '{}'));
+      setFolderConfigsCollapsed(JSON.parse(localStorage.getItem('folder_sizes_collapsed_v3') || '{}'));
     } catch {}
   }, []);
 
@@ -678,18 +680,21 @@ export default function Home() {
         return;
       }
       const g = resizeStart.current;
-      const nk = Math.min(Math.max(g.k + Math.round((x - g.x) / 146), 1), 10);
-      const nr = Math.min(Math.max(g.r + Math.round((y - g.y) / 146), 1), 8);
+      const { trackUnit, gridCols } = gridMetricsRef.current;
+      const stepX = Math.max(72, trackUnit + 14);
+      const stepY = 106;
+      const nk = Math.min(Math.max(g.k + Math.round((x - g.x) / stepX), 1), gridCols);
+      const nr = Math.min(Math.max(g.r + Math.round((y - g.y) / stepY), 1), 8);
       if (collapsed) {
         setFolderConfigsCollapsed(prev => {
           const next = { ...prev, [g.group]: { k: nk, r: nr } };
-          try { localStorage.setItem('folder_sizes_collapsed_v2', JSON.stringify(next)); } catch {}
+          try { localStorage.setItem('folder_sizes_collapsed_v3', JSON.stringify(next)); } catch {}
           return next;
         });
       } else {
         setFolderConfigsExpanded(prev => {
           const next = { ...prev, [g.group]: { k: nk, r: nr } };
-          try { localStorage.setItem('folder_sizes_expanded_v2', JSON.stringify(next)); } catch {}
+          try { localStorage.setItem('folder_sizes_expanded_v3', JSON.stringify(next)); } catch {}
           return next;
         });
       }
@@ -729,69 +734,157 @@ export default function Home() {
       .filter((group) => group.items.length > 0);
   }, [searchQuery, selectedArsenalGroup]);
 
-  // 天际线装箱：文件夹拖拽定行列，后面的文件夹自动填补空位（带灰金文件夹舒适间距，支持展开8列/收缩10列双默认布局）
+  // 精确列轨道天际线装箱 + 整行齐平修正（保持可拖拽调行列玩法，彻底消除右侧不对称死白）
   const layout = useMemo(() => {
     if (isMobile) {
       const width = containerW || 320;
-      const itemSize = Math.max(1, (width - 32 - 10) / 2);
       return {
         height: 0,
+        trackUnit: Math.max(96, (width - 28 - 8) / 2),
+        gridCols: 2,
         placed: filteredSoftware.map(group => ({
-          group, cfg: { k: 2, r: 3, S: itemSize, ITEM_GAP: 10 },
-          x: 0, y: 0, w: width, folderH: 0,
+          group,
+          cfg: { k: 2, r: 3, itemGap: 8 },
+          col: 0,
+          span: 2,
+          x: 0,
+          y: 0,
+          w: width,
+          folderH: 0,
         })),
       };
     }
-    const cw = containerW || (collapsed ? 1580 : 1340);
-    const CELL = 4;
-    const cells = Math.ceil(cw / CELL);
-    const ITEM_GAP = 10; // 文件夹内部图标间距
-    const FOLDER_PAD = 32; // 文件夹左右内边距总和 (16px * 2)
-    const GAP_X = 16; // 文件夹之间横向间距
-    const GAP_Y = 18; // 文件夹之间纵向间距
-    // 自适应桌面图标尺寸：大屏保持 136px，若容器宽度略窄则微缩以确保展开8列/收缩10列一行能放下3个文件夹不折行
-    const targetCols = collapsed ? 10 : 8;
-    const maxFitS = Math.floor((cw - 3 * FOLDER_PAD - (targetCols - 3) * ITEM_GAP - 2 * GAP_X - 8) / targetCols);
-    const S = cw >= 960 ? Math.min(136, Math.max(96, maxFitS)) : 136;
-    const skyline: number[] = new Array(cells).fill(0);
+
+    const cw = containerW || (collapsed ? 1480 : 1240);
+    const GRID_COLS = cw >= 1120 ? (collapsed ? 10 : 8) : cw >= 860 ? 8 : 6;
+    const GAP_X = 14;
+    const GAP_Y = 14;
+    const ITEM_GAP = 8;
+    const ITEM_H = 98;
+    const FOLDER_PAD_Y = 30; // 14px * 2 padding + 2px border
+    const HEADER_H = 44; // h-8 (32px) + mb-3 (12px)
+
+    const trackUnit = (cw - (GRID_COLS - 1) * GAP_X) / GRID_COLS;
+    const trackX = (col: number) => col * (trackUnit + GAP_X);
+    const spanW = (span: number) => span * trackUnit + (span - 1) * GAP_X;
+
+    const skyline: number[] = new Array(GRID_COLS).fill(0);
     const placed: Array<{
       group: (typeof groupedSoftware)[number];
-      cfg: { k: number; r: number; S: number; ITEM_GAP: number };
+      cfg: { k: number; r: number; itemGap: number };
+      col: number;
+      span: number;
       x: number;
       y: number;
       w: number;
       folderH: number;
     }> = [];
+
     let height = 0;
     for (const group of filteredSoftware) {
-      const cfg = activeFolderConfigs[group.group] || activeDefaultSizes[group.group] || { k: 4, r: 2 };
-      const k = Math.min(Math.max(Math.round(Number(cfg.k)) || 4, 1), 10);
-      const r = Math.min(Math.max(Math.round(Number(cfg.r)) || 2, 1), 8);
-      const w = Math.min(cw, k * S + (k - 1) * ITEM_GAP + FOLDER_PAD);
+      const cfg = activeFolderConfigs[group.group] || activeDefaultSizes[group.group] || { k: 3, r: 2 };
+      const k =
+        filteredSoftware.length === 1
+          ? GRID_COLS
+          : Math.min(GRID_COLS, Math.max(1, Math.round(Number(cfg.k)) || 3));
+      const r = Math.min(8, Math.max(1, Math.round(Number(cfg.r)) || 2));
       const shown = searchQuery ? group.items.length : Math.min(group.items.length, k * r);
       const rows = Math.max(1, Math.ceil(shown / k));
-      // 文件夹内部包含标题栏(48px) + 上下内边距(32px) + 图标网格（全部按钮已收进标题栏右侧）
-      const folderH = 32 + 48 + rows * S + (rows - 1) * ITEM_GAP;
-      const totalH = folderH + GAP_Y;
-      const wWithGapCells = Math.max(1, Math.ceil((w + GAP_X) / CELL));
-      const wOnlyCells = Math.max(1, Math.ceil(w / CELL));
-      let bestX = 0, bestH = Infinity;
-      const maxStart = Math.max(0, cells - wOnlyCells);
-      for (let x0 = 0; x0 <= maxStart; x0++) {
+      const folderH = FOLDER_PAD_Y + HEADER_H + rows * ITEM_H + (rows - 1) * ITEM_GAP;
+
+      let bestCol = 0;
+      let bestH = Infinity;
+      const maxCol = Math.max(0, GRID_COLS - k);
+      for (let col0 = 0; col0 <= maxCol; col0++) {
         let h = 0;
-        for (let i = x0; i < Math.min(cells, x0 + wOnlyCells); i++) {
-          h = Math.max(h, skyline[i]);
+        for (let c = col0; c < Math.min(GRID_COLS, col0 + k); c++) {
+          h = Math.max(h, skyline[c]);
         }
-        if (h < bestH) { bestH = h; bestX = x0; }
+        if (h < bestH) {
+          bestH = h;
+          bestCol = col0;
+        }
       }
-      for (let i = bestX; i < Math.min(cells, bestX + wWithGapCells); i++) {
-        skyline[i] = bestH + totalH;
+
+      for (let c = bestCol; c < Math.min(GRID_COLS, bestCol + k); c++) {
+        skyline[c] = bestH + folderH + GAP_Y;
       }
+
       height = Math.max(height, bestH + folderH);
-      placed.push({ group, cfg: { ...cfg, k, r, S, ITEM_GAP }, x: bestX * CELL, y: bestH, w, folderH });
+      placed.push({
+        group,
+        cfg: { k, r, itemGap: ITEM_GAP },
+        col: bestCol,
+        span: k,
+        x: trackX(bestCol),
+        y: bestH,
+        w: spanW(k),
+        folderH,
+      });
     }
-    return { placed, height };
+
+    // 行对齐修正：若某一连续水平行右侧仍有未被纵向遮挡的轨道，按比例均分给该行文件夹，消除右侧空白
+    const rowBuckets = new Map<number, typeof placed>();
+    for (const item of placed) {
+      const list = rowBuckets.get(item.y) || [];
+      list.push(item);
+      rowBuckets.set(item.y, list);
+    }
+
+    for (const [rowY, rowItems] of Array.from(rowBuckets.entries())) {
+      rowItems.sort((a, b) => a.col - b.col);
+      let idx = 0;
+      while (idx < rowItems.length) {
+        const run: typeof placed = [rowItems[idx]];
+        while (
+          idx + 1 < rowItems.length &&
+          rowItems[idx + 1].col === run[run.length - 1].col + run[run.length - 1].span
+        ) {
+          idx++;
+          run.push(rowItems[idx]);
+        }
+        idx++;
+
+        const runStartCol = run[0].col;
+        const runEndCol = run[run.length - 1].col + run[run.length - 1].span;
+        const runBottom = Math.max(...run.map((it) => it.y + it.folderH));
+
+        let rightBoundCol = GRID_COLS;
+        for (const other of placed) {
+          if (other.y === rowY) continue;
+          const overlapsY = other.y < runBottom && other.y + other.folderH > rowY;
+          if (overlapsY && other.col >= runEndCol) {
+            rightBoundCol = Math.min(rightBoundCol, other.col);
+          }
+        }
+
+        if (rightBoundCol > runStartCol) {
+          const runStartX = runStartCol === 0 ? 0 : Math.round(trackX(runStartCol));
+          const runRightX =
+            rightBoundCol === GRID_COLS
+              ? cw
+              : Math.round(trackX(rightBoundCol) - GAP_X);
+          const availInnerW = runRightX - runStartX - (run.length - 1) * GAP_X;
+          const totalSpan = run.reduce((acc, item) => acc + item.span, 0);
+          let cursorX = runStartX;
+          for (let i = 0; i < run.length; i++) {
+            const item = run[i];
+            const isLast = i === run.length - 1;
+            const wPx = isLast
+              ? runRightX - cursorX
+              : Math.round((availInnerW * item.span) / totalSpan);
+            item.x = cursorX;
+            item.w = Math.max(120, wPx);
+            cursorX += item.w + GAP_X;
+          }
+        }
+      }
+    }
+
+    return { placed, height, trackUnit, gridCols: GRID_COLS };
   }, [activeFolderConfigs, activeDefaultSizes, collapsed, containerW, filteredSoftware, searchQuery, isMobile]);
+
+  gridMetricsRef.current = { trackUnit: layout.trackUnit, gridCols: layout.gridCols };
 
 
   const totalToolCount = useMemo(
@@ -859,26 +952,42 @@ export default function Home() {
       {/* 第一屏：左清爽教程引导 + 右缩放嵌入 3D 数字书房 */}
       <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-1.5 pb-1.5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
-          <div className="lg:col-span-5 space-y-2">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-raised border border-line-subtle shadow-sm text-xs font-medium text-brand-primary shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
-                <span>{t.eyebrow}</span>
+          <MistGlassSpotlight variant="hero" className="lg:col-span-5 rounded-2xl p-3 sm:p-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-raised border border-line-subtle shadow-sm text-xs font-medium text-brand-primary shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
+                  <span>{t.eyebrow}</span>
+                </div>
+                <span data-brand-meaning className="text-[11.5px] text-content-muted tracking-wide">
+                  {t.brandMeaning}
+                </span>
               </div>
-              <span data-brand-meaning className="text-[11.5px] text-content-muted tracking-wide">
-                {t.brandMeaning}
-              </span>
-            </div>
 
-            <h1 className="font-display text-[28px] sm:text-[32px] xl:text-[34px] 2xl:text-[42px] font-bold text-content-primary leading-[1.28] tracking-tight">
-              {t.titleLine1}
-              <br />
-              <span className="text-brand-primary whitespace-nowrap">{t.titleLine2}</span>
-            </h1>
+              <h1 className="font-display text-[28px] sm:text-[32px] xl:text-[34px] 2xl:text-[42px] font-bold text-content-primary leading-[1.28] tracking-tight">
+                {t.titleLine1}
+                <br />
+                <span
+                  className="whitespace-nowrap font-black"
+                  style={{
+                    backgroundImage: isDark
+                      ? 'linear-gradient(var(--glass-angle, 125deg), #F8FAFC 0%, #BAE6FD 46%, #38BDF8 78%, #E0F2FE 100%)'
+                      : 'linear-gradient(var(--glass-angle, 125deg), #0F1D33 0%, #0369A1 45%, #38BDF8 78%, #1E3A8A 100%)',
+                    WebkitBackgroundClip: 'text',
+                    backgroundClip: 'text',
+                    color: 'transparent',
+                    filter: isDark
+                      ? 'drop-shadow(0 6px 16px rgba(56, 189, 248, 0.25))'
+                      : 'drop-shadow(0 4px 12px rgba(2, 132, 199, 0.16))',
+                  }}
+                >
+                  {t.titleLine2}
+                </span>
+              </h1>
 
-            <p className="text-sm sm:text-[14.5px] text-content-secondary leading-relaxed max-w-md">
-              {t.subtitle}
-            </p>
+              <p className="text-sm sm:text-[14.5px] text-content-secondary leading-relaxed max-w-md">
+                {t.subtitle}
+              </p>
 
             <div className="pt-0.5 flex flex-wrap items-center gap-3">
               <Link
@@ -1007,7 +1116,8 @@ export default function Home() {
                 </span>
               </Link>
             </div>
-          </div>
+            </div>
+          </MistGlassSpotlight>
 
           <div className="lg:col-span-7">
             <SanctuaryHero embedded focusTarget={hoveredFocus} />
@@ -1080,15 +1190,15 @@ export default function Home() {
 
         {arsenalExpanded && (
           <>
-            {/* 双态桌面文件夹舞台（方向 A 通透玻璃工作台 + 分类胶囊 + 行内即时搜工具 + 最近打开 + 顶边微光 + 标题区全部按钮） */}
+            {/* 双态桌面文件夹舞台（通透雾蓝毛玻璃底座 + 分层立体文件夹 + 行对齐装箱） */}
             <div
               data-arsenal-stage
-              className="rounded-3xl p-4 md:p-6 border shadow-xl transition-colors"
+              className="rounded-3xl p-4 md:p-6 border backdrop-blur-xl shadow-xl transition-colors"
               style={{
                 background: isDark
-                  ? 'linear-gradient(145deg, #131720 0%, #191F2B 55%, #11151D 100%)'
-                  : 'linear-gradient(145deg, #F8F9FB 0%, #FFFFFF 55%, #F2F4F8 100%)',
-                borderColor: isDark ? 'rgba(212, 173, 114, 0.24)' : 'rgba(27, 59, 111, 0.14)',
+                  ? 'linear-gradient(145deg, rgba(16, 21, 31, 0.88) 0%, rgba(22, 29, 42, 0.88) 100%)'
+                  : 'linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(244, 249, 255, 0.56) 55%, rgba(248, 251, 255, 0.66) 100%)',
+                borderColor: isDark ? 'rgba(212, 173, 114, 0.24)' : 'rgba(27, 59, 111, 0.12)',
               }}
             >
           <div
@@ -1124,6 +1234,8 @@ export default function Home() {
                   localStorage.removeItem('folder_sizes_v2');
                   localStorage.removeItem('folder_sizes_expanded_v2');
                   localStorage.removeItem('folder_sizes_collapsed_v2');
+                  localStorage.removeItem('folder_sizes_expanded_v3');
+                  localStorage.removeItem('folder_sizes_collapsed_v3');
                 } catch {}
               }}
               className="flex-shrink-0 text-xs px-3.5 py-1.5 rounded-full font-medium transition-[transform,background-color] duration-150 active:scale-[0.96]"
@@ -1266,21 +1378,21 @@ export default function Home() {
                     className={`${mobileStyles.folder} absolute hover:z-20`}
                     style={{ left: x, top: y, width: w }}
                   >
-                    {/* 桌面文件夹容器：顶边微光高亮 + 悬停氛围光 + 标题栏右置「全部 ↗」 + 右下角安静缩放标 */}
+                    {/* 桌面文件夹容器：分层毛玻璃卡片 + 悬停微光 + 标题栏右置「全部 ↗」 + 等距自适应磁贴 + 右下角可拖拽调尺寸 */}
                     <div
-                      className={`group/folder relative rounded-[24px] p-4 transition-all duration-200 ${
+                      className={`group/folder relative rounded-[22px] p-3.5 transition-all duration-200 ${
                         resizing === group.group ? 'ring-2 ring-[#D4AD72] shadow-2xl' : ''
                       }`}
                       style={{
                         background: isDark
-                          ? 'linear-gradient(165deg, rgba(28, 34, 46, 0.92) 0%, rgba(19, 23, 32, 0.96) 100%)'
-                          : 'linear-gradient(165deg, #FFFFFF 0%, #F7F8FB 100%)',
+                          ? 'rgba(26, 33, 46, 0.94)'
+                          : 'rgba(255, 255, 255, 0.95)',
                         border: isDark
-                          ? '1px solid rgba(242, 233, 220, 0.11)'
-                          : '1px solid rgba(15, 29, 51, 0.09)',
+                          ? '1px solid rgba(242, 233, 220, 0.12)'
+                          : '1px solid rgba(15, 29, 51, 0.08)',
                         boxShadow: isDark
-                          ? '0 14px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.1)'
-                          : '0 10px 26px rgba(15, 29, 51, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
+                          ? '0 14px 32px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
+                          : '0 8px 22px rgba(15, 29, 51, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
                       }}
                     >
                       {/* 顶缘玻璃高光 + 悬停左侧品牌主题微光条 */}
@@ -1294,10 +1406,10 @@ export default function Home() {
 
                       {/* 文件夹内部标题栏：左侧分类名与总数 + 右侧轻量「全部 XX ↗」胶囊 */}
                       <div
-                        className="flex items-center justify-between gap-2 mb-3 pl-2.5 border-l-[3px] h-9"
+                        className="flex items-center justify-between gap-2 mb-3 pl-2.5 border-l-[3px] h-8"
                         style={{ borderLeftColor: barColor }}
                       >
-                        <h2 className="flex items-center gap-2 text-base md:text-lg font-bold truncate min-w-0" style={{ color: isDark ? '#F2E9DC' : '#0F1D33' }}>
+                        <h2 className="flex items-center gap-2 text-[15px] md:text-base font-bold truncate min-w-0" style={{ color: isDark ? '#F2E9DC' : '#0F1D33' }}>
                           <span className="truncate">{group.group}</span>
                           <span
                             className="text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0"
@@ -1328,12 +1440,12 @@ export default function Home() {
                         )}
                       </div>
 
-                      {/* 桌面图标网格 */}
+                      {/* 桌面图标网格：左右严格对齐文件夹内边距 */}
                       <div
                         className={`${mobileStyles.toolGrid} grid`}
                         style={{
-                          gridTemplateColumns: `repeat(${cfg.k}, ${cfg.S}px)`,
-                          gap: `${cfg.ITEM_GAP}px`,
+                          gridTemplateColumns: `repeat(${cfg.k}, minmax(0, 1fr))`,
+                          gap: `${cfg.itemGap}px`,
                         }}
                       >
                         {visibleItems.map((item) => {
@@ -1348,6 +1460,7 @@ export default function Home() {
                               desc={item.desc}
                               color={color}
                               isDark={isDark}
+                              compact
                               onVisit={recordRecentTool}
                             />
                           );
@@ -1355,17 +1468,30 @@ export default function Home() {
                       </div>
 
                       {!isSearching && !isMobile && (
-                        <div
-                          onMouseDown={(e) => { e.preventDefault(); startResize(group.group, e.clientX, e.clientY); }}
-                          onTouchStart={(e) => { startResize(group.group, e.touches[0].clientX, e.touches[0].clientY); }}
-                          title="拖动调整文件夹大小"
-                          className="absolute bottom-2.5 right-2.5 z-20 w-3.5 h-3.5 cursor-nwse-resize transition-opacity opacity-20 group-hover/folder:opacity-75 hover:!opacity-100"
-                          style={{ color: isDark ? '#D4AD72' : '#1B3B6F' }}
-                        >
-                          <svg viewBox="0 0 16 16" className="w-full h-full" fill="none">
-                            <path d="M15 15H7M15 15V7M15 15L5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                          </svg>
-                        </div>
+                        <>
+                          {resizing === group.group && (
+                            <span
+                              className="pointer-events-none absolute bottom-2 right-7 z-20 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold shadow-sm"
+                              style={{
+                                background: isDark ? 'rgba(212, 173, 114, 0.92)' : 'rgba(27, 59, 111, 0.92)',
+                                color: isDark ? '#0E1116' : '#FFFFFF',
+                              }}
+                            >
+                              {cfg.k} 列 × {cfg.r} 行
+                            </span>
+                          )}
+                          <div
+                            onMouseDown={(e) => { e.preventDefault(); startResize(group.group, e.clientX, e.clientY); }}
+                            onTouchStart={(e) => { startResize(group.group, e.touches[0].clientX, e.touches[0].clientY); }}
+                            title="拖动调整文件夹列数与行数"
+                            className="absolute bottom-2 right-2 z-20 w-3.5 h-3.5 cursor-nwse-resize transition-opacity opacity-30 group-hover/folder:opacity-85 hover:!opacity-100"
+                            style={{ color: isDark ? '#D4AD72' : '#1B3B6F' }}
+                          >
+                            <svg viewBox="0 0 16 16" className="w-full h-full" fill="none">
+                              <path d="M15 15H7M15 15V7M15 15L5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                            </svg>
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>

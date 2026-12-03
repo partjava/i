@@ -6,6 +6,8 @@ import type { EChartsInstance } from 'echarts-for-react';
 import Link from 'next/link';
 import BrandLogo from '../_shared/components/BrandLogo';
 import SiteFooter from '../_shared/components/SiteFooter';
+import { DomainIcon } from '../_shared/components/DomainIcon';
+import MistGlassSpotlight from '../_shared/components/effects/MistGlassSpotlight';
 import {
   buildGlobalKnowledgeGraph,
   CAREER_SECOND_CURVE_NODES,
@@ -684,51 +686,56 @@ export default function GlobalKnowledgeGraphPage() {
   return (
     <div className="min-h-[calc(100vh-70px)] bg-transparent text-content-primary relative overflow-x-clip py-4 sm:py-5 transition-colors flex flex-col">
       <div className="flex-1 w-full relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
-        {/* 顶部横向玻璃顶栏：品牌标题与星系核心统计 */}
-        <header className="rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <BrandLogo variant="full" priority className="h-9 sm:h-10 w-auto shrink-0 drop-shadow-sm" />
-            <span className="hidden sm:block w-px h-7 bg-line-subtle shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-content-primary leading-tight">
-                  全栈知识星系图谱
-                </h1>
-                <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-muted border border-line-subtle text-brand-primary text-[10px] font-mono font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
-                  <span>KNOWLEDGE GALAXY</span>
-                </span>
+        {/* 顶部横向玻璃顶栏：品牌标题与星系核心统计（雾蓝追光玻璃材质） */}
+        <MistGlassSpotlight
+          variant="header"
+          className="rounded-2xl shadow-sm px-4 sm:px-5 py-3"
+        >
+          <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogo variant="full" priority className="h-9 sm:h-10 w-auto shrink-0 drop-shadow-sm" />
+              <span className="hidden sm:block w-px h-7 bg-line-subtle shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-content-primary leading-tight">
+                    全栈知识星系图谱
+                  </h1>
+                  <span className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-muted border border-line-subtle text-brand-primary text-[10px] font-mono font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4AD72]" />
+                    <span>KNOWLEDGE GALAXY</span>
+                  </span>
+                </div>
+                <p className="text-[11px] sm:text-xs text-content-secondary truncate mt-0.5">
+                  四大核心技术域 · {stats.totalSubjects} 门主干学科 · {stats.totalChapters}+ 知识章节 · 先后置学习依赖导航与 3D 算法演练直达
+                </p>
               </div>
-              <p className="text-[11px] sm:text-xs text-content-secondary truncate mt-0.5">
-                四大核心技术域 · {stats.totalSubjects} 门主干学科 · {stats.totalChapters}+ 知识章节 · 先后置学习依赖导航与 3D 算法演练直达
-              </p>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
-              <Layers className="w-3.5 h-3.5 text-brand-primary shrink-0" />
-              <span className="text-content-secondary">学科</span>
-              <strong className="font-mono text-content-primary">
-                {stats.totalSubjects} 门 / {stats.totalChapters} 节
-              </strong>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+              <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+                <Layers className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+                <span className="text-content-secondary">学科</span>
+                <strong className="font-mono text-content-primary">
+                  {stats.totalSubjects} 门 / {stats.totalChapters} 节
+                </strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="text-content-secondary">已掌握</span>
+                <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                  {stats.masteredCount}
+                </strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
+                <Flame className="w-3.5 h-3.5 text-[#D4AD72] shrink-0" />
+                <span className="text-content-secondary">攻克中</span>
+                <strong className="font-mono text-[#9A7234] dark:text-[#D4AD72]">
+                  {stats.learningCount}
+                </strong>
+              </div>
             </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="text-content-secondary">已掌握</span>
-              <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                {stats.masteredCount}
-              </strong>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface-muted/80 border border-line-subtle flex items-center gap-1.5 whitespace-nowrap">
-              <Flame className="w-3.5 h-3.5 text-[#D4AD72] shrink-0" />
-              <span className="text-content-secondary">攻克中</span>
-              <strong className="font-mono text-[#9A7234] dark:text-[#D4AD72]">
-                {stats.learningCount}
-              </strong>
-            </div>
-          </div>
-        </header>
+          </header>
+        </MistGlassSpotlight>
 
         {/* 视图模式切换 + 领域筛选 + 节点快速检索条（左右两组均衡布局） */}
         <div className="p-2 sm:p-2.5 rounded-2xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle shadow-sm flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
@@ -792,16 +799,16 @@ export default function GlobalKnowledgeGraphPage() {
                   key={dom}
                   type="button"
                   onClick={() => setDomainFilter(dom)}
-                  className={`px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-semibold border transition-all whitespace-nowrap ${
                     domainFilter === dom
                       ? 'bg-brand-primary text-content-inverse border-transparent shadow-sm'
                       : 'bg-surface-muted text-content-secondary border-line-subtle hover:bg-brand-soft hover:text-content-primary'
                   }`}
                 >
                   {dom !== '全部' && (
-                    <span className="mr-0.5">{DOMAIN_META[dom]?.icon}</span>
+                    <DomainIcon domainKey={dom} className="w-3 h-3 shrink-0" />
                   )}
-                  {dom}
+                  <span>{dom}</span>
                 </button>
               ))}
 
@@ -902,8 +909,11 @@ export default function GlobalKnowledgeGraphPage() {
                         className="rounded-2xl p-4 sm:p-5 border border-line-subtle dark:border-indigo-500/30 shadow-sm dark:shadow-xl bg-white/90 dark:bg-[#0e172e]/95 backdrop-blur-md text-content-primary"
                       >
                         <div className="flex items-center gap-3 mb-3.5 pb-3 border-b border-black/10 dark:border-white/10">
-                          <span className="text-2xl w-10 h-10 rounded-xl bg-brand-soft dark:bg-white/10 flex items-center justify-center shrink-0">
-                            {track.icon}
+                          <span className="w-10 h-10 rounded-xl bg-brand-soft dark:bg-white/10 flex items-center justify-center shrink-0">
+                            <DomainIcon
+                              domainKey={track.id}
+                              className="w-5 h-5 text-brand-primary dark:text-[#D4AD72]"
+                            />
                           </span>
                           <div>
                             <h2 className="text-base sm:text-lg font-bold text-content-primary">
@@ -942,11 +952,16 @@ export default function GlobalKnowledgeGraphPage() {
                                           : 'bg-surface-muted text-content-muted dark:bg-slate-800 dark:text-slate-400'
                                       }`}
                                     >
-                                      {status === 'mastered'
-                                        ? '✓ 已掌握'
-                                        : status === 'learning'
-                                        ? '🔥 学习中'
-                                        : '待解锁'}
+                                      {status === 'mastered' ? (
+                                        '✓ 已掌握'
+                                      ) : status === 'learning' ? (
+                                        <span className="inline-flex items-center gap-1">
+                                          <Flame className="w-3 h-3" />
+                                          学习中
+                                        </span>
+                                      ) : (
+                                        '待解锁'
+                                      )}
                                     </span>
                                   </div>
                                   <h3 className="text-sm font-bold text-content-primary mb-1">
@@ -1126,12 +1141,15 @@ export default function GlobalKnowledgeGraphPage() {
 
                 {/* 画布底端交互与掌握状态图例 */}
                 <div className="absolute bottom-3 left-4 right-4 z-10 pointer-events-none flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-300/90 bg-slate-950/75 px-2.5 py-1 rounded-lg backdrop-blur-sm border border-white/10">
-                    {viewMode === 'radial'
-                      ? radial3D
-                        ? '💡 左键 360° 拖拽旋转星系 · 滚轮缩放 · 点击学科星球飞向聚焦并展开章节卫星'
-                        : '💡 点击任意学科节点仅展开该分支章节（手风琴聚焦），点击领域可 360° 单域展开'
-                      : '💡 四象限星系集群 · 滚轮缩放与拖拽 · 悬停高亮相邻前置/进阶依赖'}
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-300/90 bg-slate-950/75 px-2.5 py-1 rounded-lg backdrop-blur-sm border border-white/10">
+                    <Compass className="w-3.5 h-3.5 text-[#D4AD72] shrink-0" />
+                    <span>
+                      {viewMode === 'radial'
+                        ? radial3D
+                          ? '左键 360° 拖拽旋转星系 · 滚轮缩放 · 点击学科星球飞向聚焦并展开章节卫星'
+                          : '点击任意学科节点仅展开该分支章节（手风琴聚焦），点击领域可 360° 单域展开'
+                        : '四象限星系集群 · 滚轮缩放与拖拽 · 悬停高亮相邻前置/进阶依赖'}
+                    </span>
                   </span>
                   <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-300 bg-slate-950/75 px-3 py-1 rounded-lg backdrop-blur-sm border border-white/10">
                     <span className="inline-flex items-center gap-1.5">
