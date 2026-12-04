@@ -48,14 +48,49 @@ public class AdminStatsController {
         this.challengeMapper = challengeMapper;
     }
 
-    private void addAuditLog(String type, String msg) {
+    public void recordAuditLog(String type, String msg) {
+        String safeType = (type != null && !type.isBlank()) ? type.trim().toUpperCase() : "INFO";
+        if (safeType.length() > 16) safeType = safeType.substring(0, 16);
+        String safeMsg = msg != null ? msg.trim() : "";
+        if (safeMsg.length() > 500) safeMsg = safeMsg.substring(0, 500);
+
         Map<String, String> entry = new LinkedHashMap<>();
         entry.put("time", java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")));
-        entry.put("type", type != null ? type : "INFO");
-        entry.put("msg", msg != null ? msg : "");
+        entry.put("type", safeType);
+        entry.put("msg", safeMsg);
         AUDIT_LOGS.addFirst(entry);
         while (AUDIT_LOGS.size() > MAX_AUDIT_LOGS) {
             AUDIT_LOGS.pollLast();
+        }
+
+        if (jdbcTemplate != null && !safeMsg.isEmpty()) {
+            try {
+                String operator = "";
+                var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                if (auth != null && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
+                    operator = auth.getName();
+                }
+                if (operator.length() > 64) operator = operator.substring(0, 64);
+                jdbcTemplate.update(
+                        "INSERT INTO admin_audit_logs (log_type, message, operator) VALUES (?, ?, ?)",
+                        safeType, safeMsg, operator
+                );
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void addAuditLog(String type, String msg) {
+        recordAuditLog(type, msg);
+    }
+
+    private long safeLongQuery(String sql, Object... args) {
+        if (jdbcTemplate == null) return 0L;
+        try {
+            Long val = jdbcTemplate.queryForObject(sql, Long.class, args);
+            return val != null ? val : 0L;
+        } catch (Exception ignored) {
+            return 0L;
         }
     }
 
@@ -77,6 +112,21 @@ public class AdminStatsController {
         data.put("admins", adminCount);
         data.put("banned", bannedCount);
         data.put("publicNotes", publicNoteCount);
+
+        // 扩展多模块实时经营指标
+        data.put("vipTotal", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
+        data.put("vip1Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 1 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
+        data.put("vip2Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 2 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
+        data.put("vip3Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 3"));
+        data.put("vipExpiringSoon", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level IN (1, 2) AND vip_expire_time > NOW() AND vip_expire_time <= DATE_ADD(NOW(), INTERVAL 7 DAY)"));
+        data.put("pdfBooks", safeLongQuery("SELECT COUNT(*) FROM pdf_books"));
+        data.put("pdfUserBooks", safeLongQuery("SELECT COUNT(*) FROM pdf_books WHERE is_demo = 0"));
+        data.put("pdfTotalBytes", safeLongQuery("SELECT COALESCE(SUM(file_size), 0) FROM pdf_books"));
+        data.put("customCourses", safeLongQuery("SELECT COUNT(*) FROM custom_courses"));
+        data.put("customCategories", safeLongQuery("SELECT COUNT(*) FROM custom_course_categories"));
+        data.put("comments", safeLongQuery("SELECT COUNT(*) FROM comments"));
+        data.put("aiConversations", safeLongQuery("SELECT COUNT(*) FROM ai_conversations"));
+        data.put("aiMessages", safeLongQuery("SELECT COUNT(*) FROM ai_messages"));
 
         // 近7天真实活跃与提交趋势
         Map<String, Long> activeUsersByDate = new HashMap<>();
@@ -153,20 +203,62 @@ public class AdminStatsController {
         return ApiResponse.success(data);
     }
 
-    /** 管理端获取所有笔记（分页） */
+    /** 管理端获取所有笔记（服务端分页 + 可见性筛选 + 批量填充作者名） */
     @GetMapping("/notes")
     public ApiResponse<Page<Note>> getAdminNotes(
             @RequestParam(defaultValue = "1") Integer page,
-            @RequestParam(defaultValue = "20") Integer limit,
-            @RequestParam(required = false) String search) {
-        Page<Note> notePage = new Page<>(page, limit);
+            @RequestParam(defaultValue = "10") Integer limit,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String visibility) {
+        int safePage = Math.max(1, page != null ? page : 1);
+        int safeLimit = Math.min(100, Math.max(1, limit != null ? limit : 10));
+        Page<Note> notePage = new Page<>(safePage, safeLimit);
         LambdaQueryWrapper<Note> query = new LambdaQueryWrapper<Note>()
                 .orderByDesc(Note::getUpdatedAt);
+        if ("public".equalsIgnoreCase(visibility)) {
+            query.eq(Note::getIsPublic, true);
+        } else if ("private".equalsIgnoreCase(visibility)) {
+            query.eq(Note::getIsPublic, false);
+        }
         if (search != null && !search.trim().isEmpty()) {
-            query.and(q -> q.like(Note::getTitle, search.trim())
-                    .or().like(Note::getCategory, search.trim()));
+            String kw = search.trim();
+            Long numericId = null;
+            if (kw.matches("\\d+")) {
+                try {
+                    numericId = Long.parseLong(kw);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            final Long exactId = numericId;
+            query.and(q -> {
+                q.like(Note::getTitle, kw).or().like(Note::getCategory, kw);
+                if (exactId != null) {
+                    q.or().eq(Note::getId, exactId).or().eq(Note::getAuthorId, exactId);
+                }
+            });
         }
         noteMapper.selectPage(notePage, query);
+
+        List<Note> records = notePage.getRecords();
+        if (records != null && !records.isEmpty()) {
+            Set<Long> authorIds = new HashSet<>();
+            for (Note n : records) {
+                if (n.getAuthorId() != null) authorIds.add(n.getAuthorId());
+            }
+            if (!authorIds.isEmpty()) {
+                Map<Long, String> authorNames = new HashMap<>();
+                for (User u : userMapper.selectBatchIds(authorIds)) {
+                    if (u != null && u.getId() != null) {
+                        authorNames.put(u.getId(), u.getUsername());
+                    }
+                }
+                for (Note n : records) {
+                    if (n.getAuthorId() != null && authorNames.containsKey(n.getAuthorId())) {
+                        n.setAuthorName(authorNames.get(n.getAuthorId()));
+                    }
+                }
+            }
+        }
         return ApiResponse.success(notePage);
     }
 
@@ -197,7 +289,14 @@ public class AdminStatsController {
         return ApiResponse.success(note);
     }
 
-    /** 评测沙箱容器状态（基于真实 JVM 运行时） */
+    private String formatBytesReadable(long bytes) {
+        if (bytes < 1024L) return bytes + " B";
+        if (bytes < 1024L * 1024L) return String.format("%.1f KB", bytes / 1024.0);
+        if (bytes < 1024L * 1024L * 1024L) return String.format("%.1f MB", bytes / (1024.0 * 1024.0));
+        return String.format("%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
+    /** 运行时节点与基础设施遥测（真实 JVM + MySQL + 存储/沙箱节点） */
     @GetMapping("/containers")
     public ApiResponse<List<Map<String, String>>> getContainers() {
         List<Map<String, String>> list = new ArrayList<>();
@@ -205,15 +304,65 @@ public class AdminStatsController {
         long usedMB = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
         long maxMB = rt.maxMemory() / (1024 * 1024);
 
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("id", "jvm-main");
-        m.put("name", "PartJava Backend JVM");
-        m.put("status", "RUNNING");
-        m.put("cpu", String.format("%.1f%%", 100.0 * rt.availableProcessors() / Math.max(1, rt.availableProcessors())));
-        m.put("memory", usedMB + "MB / " + maxMB + "MB");
-        m.put("uptime", ManagementFactory.getRuntimeMXBean().getUptime() / (1000 * 3600) + "h");
-        list.add(m);
+        String cpuStr = "—";
+        var osBean = ManagementFactory.getOperatingSystemMXBean();
+        if (osBean instanceof com.sun.management.OperatingSystemMXBean sunOs) {
+            double procCpu = sunOs.getProcessCpuLoad();
+            double sysCpu = sunOs.getCpuLoad();
+            double val = procCpu >= 0 ? procCpu : sysCpu;
+            if (val >= 0) {
+                cpuStr = String.format("%.1f%%", val * 100.0);
+            }
+        }
+        long uptimeSec = ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+        String uptimeStr = uptimeSec >= 3600
+                ? (uptimeSec / 3600) + "h " + ((uptimeSec % 3600) / 60) + "m"
+                : Math.max(1, uptimeSec / 60) + "m";
+
+        Map<String, String> jvm = new LinkedHashMap<>();
+        jvm.put("id", "jvm-main");
+        jvm.put("name", "PartJava 后端 JVM 引擎");
+        jvm.put("status", "RUNNING");
+        jvm.put("cpu", cpuStr);
+        jvm.put("memory", usedMB + "MB / " + maxMB + "MB");
+        jvm.put("uptime", uptimeStr);
+        list.add(jvm);
+
+        boolean dbUp = safeLongQuery("SELECT 1") == 1L;
+        Map<String, String> dbNode = new LinkedHashMap<>();
+        dbNode.put("id", "mysql-db");
+        dbNode.put("name", "MySQL 主数据库节点");
+        dbNode.put("status", dbUp ? "RUNNING" : "ERROR");
+        dbNode.put("cpu", dbUp ? "正常" : "异常");
+        dbNode.put("memory", safeLongQuery("SELECT COUNT(*) FROM users") + " 用户 / " + safeLongQuery("SELECT COUNT(*) FROM notes") + " 笔记");
+        dbNode.put("uptime", dbUp ? "在线" : "断开");
+        list.add(dbNode);
+
+        java.io.File rootDisk = new java.io.File("/");
+        long freeDiskGB = rootDisk.getUsableSpace() / (1024L * 1024L * 1024L);
+        long pdfBytes = safeLongQuery("SELECT COALESCE(SUM(file_size), 0) FROM pdf_books");
+        Map<String, String> storageNode = new LinkedHashMap<>();
+        storageNode.put("id", "storage-sandbox");
+        storageNode.put("name", "PDF 存储与沙箱网关");
+        storageNode.put("status", "RUNNING");
+        storageNode.put("cpu", freeDiskGB + "GB 可用");
+        storageNode.put("memory", "PDF " + formatBytesReadable(pdfBytes));
+        storageNode.put("uptime", safeLongQuery("SELECT COUNT(*) FROM challenge_submissions") + " 次评测");
+        list.add(storageNode);
+
         return ApiResponse.success(list);
+    }
+
+    /** 实时刷新运行时节点（针对 JVM 节点可执行一次 GC 并记录审计日志） */
+    @PostMapping("/containers/{id}/refresh")
+    public ApiResponse<List<Map<String, String>>> refreshContainer(@PathVariable("id") String id) {
+        if ("jvm-main".equals(id)) {
+            System.gc();
+            addAuditLog("INFO", "管理员触发 JVM 内存整理并刷新节点遥测 (jvm-main)");
+        } else {
+            addAuditLog("INFO", "管理员刷新基础设施节点状态 (" + id + ")");
+        }
+        return getContainers();
     }
 
     /** 记录管理员终端/管理操作日志 */
@@ -229,15 +378,40 @@ public class AdminStatsController {
         return ApiResponse.success(latest != null ? latest : Map.of("time", "", "type", type, "msg", msg));
     }
 
-    /** 系统运行日志 */
+    /** 系统运行日志（优先读取 MySQL 持久化审计日志） */
     @GetMapping("/logs")
     public ApiResponse<List<Map<String, String>>> getSystemLogs() {
-        List<Map<String, String>> logs = new ArrayList<>(AUDIT_LOGS);
+        List<Map<String, String>> logs = new ArrayList<>();
+
+        boolean loadedPersisted = false;
+        if (jdbcTemplate != null) {
+            try {
+                List<Map<String, Object>> persisted = jdbcTemplate.queryForList(
+                        "SELECT log_type, message, operator, DATE_FORMAT(created_at, '%m-%d %H:%i:%s') AS t " +
+                                "FROM admin_audit_logs ORDER BY id DESC LIMIT 30"
+                );
+                for (Map<String, Object> row : persisted) {
+                    Map<String, String> item = new LinkedHashMap<>();
+                    String op = row.get("operator") != null ? String.valueOf(row.get("operator")).trim() : "";
+                    String messageText = row.get("message") != null ? String.valueOf(row.get("message")) : "";
+                    item.put("time", row.get("t") != null ? String.valueOf(row.get("t")) : "--:--:--");
+                    item.put("type", row.get("log_type") != null ? String.valueOf(row.get("log_type")) : "INFO");
+                    item.put("msg", op.isEmpty() ? messageText : ("[" + op + "] " + messageText));
+                    logs.add(item);
+                }
+                loadedPersisted = !persisted.isEmpty();
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (!loadedPersisted && !AUDIT_LOGS.isEmpty()) {
+            logs.addAll(AUDIT_LOGS);
+        }
 
         if (jdbcTemplate != null) {
             try {
                 List<Map<String, Object>> recentSubs = jdbcTemplate.queryForList(
-                        "SELECT id, challenge_id, user_id, status, DATE_FORMAT(submitted_at, '%H:%i:%s') AS t " +
+                        "SELECT id, challenge_id, user_id, status, DATE_FORMAT(submitted_at, '%m-%d %H:%i:%s') AS t " +
                                 "FROM challenge_submissions ORDER BY id DESC LIMIT 5"
                 );
                 for (Map<String, Object> row : recentSubs) {
@@ -253,7 +427,7 @@ public class AdminStatsController {
 
             try {
                 List<Map<String, Object>> recentNotes = jdbcTemplate.queryForList(
-                        "SELECT id, title, author_id, DATE_FORMAT(created_at, '%H:%i:%s') AS t " +
+                        "SELECT id, title, author_id, DATE_FORMAT(created_at, '%m-%d %H:%i:%s') AS t " +
                                 "FROM notes ORDER BY id DESC LIMIT 5"
                 );
                 for (Map<String, Object> row : recentNotes) {

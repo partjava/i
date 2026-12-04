@@ -393,6 +393,41 @@ public class PdfBookServiceImpl implements PdfBookService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PdfBook adminDeleteBook(Long bookId, boolean allowDemo) {
+        PdfBook book = pdfBookMapper.selectById(bookId);
+        if (book == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到该 PDF 图书");
+        }
+        if (Boolean.TRUE.equals(book.getIsDemo()) && !allowDemo) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "官方演示书籍受保护，如需删除请确认强制下架");
+        }
+        pdfAnnotationMapper.delete(
+                new LambdaQueryWrapper<PdfAnnotation>().eq(PdfAnnotation::getBookId, bookId)
+        );
+        pdfBookmarkMapper.delete(
+                new LambdaQueryWrapper<PdfBookmark>().eq(PdfBookmark::getBookId, bookId)
+        );
+        pdfBookMapper.deleteById(bookId);
+
+        Path base = baseStoragePath();
+        Path subDir = Boolean.TRUE.equals(book.getIsDemo())
+                ? base.resolve("demo")
+                : base.resolve(String.valueOf(book.getUserId()));
+        if (book.getStoredFilename() != null && !book.getStoredFilename().isBlank()) {
+            Path filePath = subDir.resolve(book.getStoredFilename()).normalize();
+            if (filePath.startsWith(base)) {
+                try {
+                    Files.deleteIfExists(filePath);
+                } catch (IOException e) {
+                    log.warn("管理员删除磁盘 PDF 文件失败: {}", filePath, e);
+                }
+            }
+        }
+        return book;
+    }
+
+    @Override
     public PdfAnnotation addAnnotation(Integer userId, Long bookId, PdfAnnotation req) {
         PdfBook book = getReadableBook(userId, bookId);
         if (req.getNoteContent() == null || req.getNoteContent().isBlank()) {

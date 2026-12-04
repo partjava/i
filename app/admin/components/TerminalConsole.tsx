@@ -81,9 +81,10 @@ export default function TerminalConsole({ users, onLogAdd, sysInfo, stats, logs 
       case 'stats':
         response = [
           '--- REALTIME PLATFORM STATS ---',
-          `Total Users      : ${stats?.users ?? users.length} (Admins: ${stats?.admins ?? 0}, Banned: ${stats?.banned ?? 0})`,
-          `Total Notes      : ${stats?.notes ?? 0} (Public: ${stats?.publicNotes ?? 0})`,
-          `Published Levels : ${stats?.challenges ?? 0}`,
+          `Total Users      : ${stats?.users ?? users.length} (VIP: ${stats?.vipTotal ?? 0}, Admins: ${stats?.admins ?? 0}, Banned: ${stats?.banned ?? 0})`,
+          `Notes & Comments : Notes ${stats?.notes ?? 0} (Public: ${stats?.publicNotes ?? 0}) / Comments ${stats?.comments ?? 0}`,
+          `PDF & Courses    : PDF Books ${stats?.pdfBooks ?? 0} / Custom Courses ${stats?.customCourses ?? 0}`,
+          `AI & Challenges  : AI Conversations ${stats?.aiConversations ?? 0} (Msgs ${stats?.aiMessages ?? 0}) / Levels ${stats?.challenges ?? 0}`,
         ];
         break;
       case 'users':

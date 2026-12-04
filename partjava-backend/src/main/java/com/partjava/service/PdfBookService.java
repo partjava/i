@@ -30,6 +30,8 @@ public interface PdfBookService {
 
     void deleteBook(Integer userId, Long bookId);
 
+    PdfBook adminDeleteBook(Long bookId, boolean allowDemo);
+
     PdfAnnotation addAnnotation(Integer userId, Long bookId, PdfAnnotation req);
 
     PdfAnnotation updateAnnotation(Integer userId, Long bookId, Long annId, PdfAnnotation req);

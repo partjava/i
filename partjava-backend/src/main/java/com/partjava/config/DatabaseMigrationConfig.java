@@ -280,6 +280,17 @@ public class DatabaseMigrationConfig {
                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
             log.info("user_knowledge_mastery 表迁移成功");
 
+            // 13.5 创建管理端操作审计日志表（admin_audit_logs）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS admin_audit_logs (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  log_type VARCHAR(16) NOT NULL DEFAULT 'INFO',\n" +
+                    "  message VARCHAR(512) NOT NULL,\n" +
+                    "  operator VARCHAR(64) NOT NULL DEFAULT '',\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_admin_audit_created (created_at)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("admin_audit_logs 表迁移成功");
+
             // 14. 幂等种子化 AI 第二曲线公开示范课程
             seedAiAgentEngineeringCourse();
 

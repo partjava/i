@@ -3,8 +3,9 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import { Row, Col, Card, Statistic, Table, Button, Tag } from 'antd';
-import { Users, FileText, Cpu, Activity, Database, Server, RefreshCw, GraduationCap } from 'lucide-react';
+import { Users, FileText, Cpu, Activity, Database, Server, RefreshCw, GraduationCap, Crown, BookOpen, MessageSquare, Bot } from 'lucide-react';
 import TerminalConsole from './TerminalConsole';
+import { formatBytes } from '../lib/adminApi';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
 
@@ -18,6 +19,7 @@ interface DashboardTabProps {
   sysInfo: any;
   stats?: any;
   isDark?: boolean;
+  onNavigateTab?: (tab: 'dashboard' | 'users' | 'challenges' | 'notes' | 'comments' | 'courses' | 'library' | 'ai') => void;
 }
 
 export default function DashboardTab({
@@ -30,6 +32,7 @@ export default function DashboardTab({
   sysInfo,
   stats,
   isDark = false,
+  onNavigateTab,
 }: DashboardTabProps) {
   const axisColor = isDark ? '#94A3B8' : '#64748B';
   const gridColor = isDark ? '#252D3A' : '#E2E8F0';
@@ -123,51 +126,116 @@ export default function DashboardTab({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* 核心统计指标卡 */}
+      {/* 核心统计指标卡（第一排：用户/内容/PDF/AI） */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            bordered={false}
+            className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl cursor-pointer hover:border-line-strong transition-colors"
+            onClick={() => onNavigateTab?.('users')}
+          >
             <Statistic
-              title={<span className="text-content-muted text-xs font-medium">注册学员总量</span>}
+              title={<span className="text-content-muted text-xs font-medium">注册学员 / VIP 会员</span>}
               value={stats?.users ?? 0}
+              suffix={<span className="text-xs font-medium text-amber-600 dark:text-amber-300 ml-1">/ VIP {stats?.vipTotal ?? 0}</span>}
               prefix={<Users className="text-brand-primary mr-2" size={18} />}
               valueStyle={{ color: isDark ? '#F2EDE4' : '#0F1D33', fontWeight: 800 }}
             />
-            <div className="text-[11px] text-emerald-600 mt-2">管理员 {stats?.admins ?? 0} 人</div>
+            <div className="text-[11px] text-content-muted mt-2">
+              管理员 {stats?.admins ?? 0} 人 · 7天内到期 {stats?.vipExpiringSoon ?? 0} 人 · 封禁 {stats?.banned ?? 0}
+            </div>
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            bordered={false}
+            className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl cursor-pointer hover:border-line-strong transition-colors"
+            onClick={() => onNavigateTab?.('notes')}
+          >
             <Statistic
-              title={<span className="text-content-muted text-xs font-medium">学员笔记总量</span>}
+              title={<span className="text-content-muted text-xs font-medium">随堂笔记 / 社区评论</span>}
               value={stats?.notes ?? 0}
+              suffix={<span className="text-xs font-medium text-sky-600 dark:text-sky-300 ml-1">/ {stats?.comments ?? 0} 评</span>}
               prefix={<FileText className="text-emerald-600 mr-2" size={18} />}
               valueStyle={{ color: isDark ? '#F2EDE4' : '#0F1D33', fontWeight: 800 }}
             />
-            <div className="text-[11px] text-emerald-600 mt-2">公开 {stats?.publicNotes ?? 0} 篇</div>
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-2">公开笔记 {stats?.publicNotes ?? 0} 篇</div>
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            bordered={false}
+            className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl cursor-pointer hover:border-line-strong transition-colors"
+            onClick={() => onNavigateTab?.('library')}
+          >
             <Statistic
-              title={<span className="text-content-muted text-xs font-medium">沙箱评测容器</span>}
-              value={containers.filter(c => c.status === 'RUNNING').length}
-              suffix={`/ ${containers.length || 3}`}
-              prefix={<Cpu className="text-[#D4AD72] mr-2" size={18} />}
+              title={<span className="text-content-muted text-xs font-medium">PDF 图书馆藏书</span>}
+              value={stats?.pdfBooks ?? 0}
+              suffix={<span className="text-xs font-medium text-content-muted ml-1">本</span>}
+              prefix={<BookOpen className="text-[#C68B59] mr-2" size={18} />}
               valueStyle={{ color: isDark ? '#F2EDE4' : '#0F1D33', fontWeight: 800 }}
             />
-            <div className="text-[11px] text-content-muted mt-2">Docker 沙箱隔离评测中</div>
+            <div className="text-[11px] text-content-muted mt-2">
+              用户上传 {stats?.pdfUserBooks ?? 0} 本 · 占用 {formatBytes(stats?.pdfTotalBytes)}
+            </div>
           </Card>
         </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            bordered={false}
+            className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl cursor-pointer hover:border-line-strong transition-colors"
+            onClick={() => onNavigateTab?.('ai')}
+          >
             <Statistic
-              title={<span className="text-content-muted text-xs font-medium">已发布关卡</span>}
-              value={stats?.challenges ?? 0}
-              prefix={<Activity className="text-[#C68B59] mr-2" size={18} />}
+              title={<span className="text-content-muted text-xs font-medium">AI 对话与消息总量</span>}
+              value={stats?.aiConversations ?? 0}
+              suffix={<span className="text-xs font-medium text-content-muted ml-1">会话</span>}
+              prefix={<Bot className="text-[#D4AD72] mr-2" size={18} />}
               valueStyle={{ color: isDark ? '#F2EDE4' : '#0F1D33', fontWeight: 800 }}
             />
-            <div className="text-[11px] text-content-muted mt-2">封禁用户 {stats?.banned ?? 0} 人</div>
+            <div className="text-[11px] text-content-muted mt-2">
+              累计消息 {stats?.aiMessages ?? 0} 条 · 课程 {stats?.customCourses ?? 0} 门
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
+      {/* 第二排精简经营快览 */}
+      <Row gutter={[16, 16]}>
+        <Col xs={12} sm={6}>
+          <Card bordered={false} size="small" className="bg-surface-raised border border-line-subtle rounded-xl cursor-pointer hover:border-line-strong" onClick={() => onNavigateTab?.('challenges')}>
+            <div className="flex items-center justify-between text-xs text-content-muted">
+              <span>已发布关卡</span>
+              <Activity size={14} className="text-brand-primary" />
+            </div>
+            <div className="text-lg font-bold text-content-primary mt-1">{stats?.challenges ?? 0}</div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card bordered={false} size="small" className="bg-surface-raised border border-line-subtle rounded-xl cursor-pointer hover:border-line-strong" onClick={() => onNavigateTab?.('courses')}>
+            <div className="flex items-center justify-between text-xs text-content-muted">
+              <span>自建翻书课程</span>
+              <GraduationCap size={14} className="text-emerald-600" />
+            </div>
+            <div className="text-lg font-bold text-content-primary mt-1">{stats?.customCourses ?? 0} <span className="text-xs font-normal text-content-muted">({stats?.customCategories ?? 0} 学科)</span></div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card bordered={false} size="small" className="bg-surface-raised border border-line-subtle rounded-xl cursor-pointer hover:border-line-strong" onClick={() => onNavigateTab?.('comments')}>
+            <div className="flex items-center justify-between text-xs text-content-muted">
+              <span>社区评论流</span>
+              <MessageSquare size={14} className="text-sky-600" />
+            </div>
+            <div className="text-lg font-bold text-content-primary mt-1">{stats?.comments ?? 0}</div>
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card bordered={false} size="small" className="bg-surface-raised border border-line-subtle rounded-xl cursor-pointer hover:border-line-strong" onClick={() => onNavigateTab?.('users')}>
+            <div className="flex items-center justify-between text-xs text-content-muted">
+              <span>永久共创 VIP3</span>
+              <Crown size={14} className="text-amber-500" />
+            </div>
+            <div className="text-lg font-bold text-content-primary mt-1">{stats?.vip3Count ?? 0} <span className="text-xs font-normal text-content-muted">(V1:{stats?.vip1Count ?? 0} / V2:{stats?.vip2Count ?? 0})</span></div>
           </Card>
         </Col>
       </Row>
@@ -202,7 +270,7 @@ export default function DashboardTab({
       {/* 沙箱节点监控 & 交互命令终端 */}
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>
-          <Card title={<span className="text-content-primary font-bold flex items-center gap-2"><Server size={16} className="text-brand-primary" /> Docker 隔离评测容器监视器</span>} bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
+          <Card title={<span className="text-content-primary font-bold flex items-center gap-2"><Server size={16} className="text-brand-primary" /> 运行时节点与基础设施遥测</span>} bordered={false} className="bg-surface-raised border border-line-subtle shadow-sm rounded-2xl">
             <Table
               dataSource={containers}
               rowKey="id"
@@ -210,11 +278,11 @@ export default function DashboardTab({
               pagination={false}
               size="small"
               columns={[
-                { title: '容器名称', dataIndex: 'name', key: 'name', render: text => <span className="font-mono text-xs">{text}</span> },
-                { title: '状态', dataIndex: 'status', key: 'status', render: val => <Tag color={val === 'RUNNING' ? 'green' : 'default'}>{val}</Tag> },
-                { title: 'CPU 负载', dataIndex: 'cpu', key: 'cpu', render: val => <span className="font-mono text-xs text-amber-500">{val}</span> },
-                { title: '内存开销', dataIndex: 'memory', key: 'memory', render: val => <span className="font-mono text-xs">{val}</span> },
-                { title: '运行时长', dataIndex: 'uptime', key: 'uptime' },
+                { title: '节点名称', dataIndex: 'name', key: 'name', render: text => <span className="font-mono text-xs text-content-primary">{text}</span> },
+                { title: '状态', dataIndex: 'status', key: 'status', render: val => <Tag color={val === 'RUNNING' ? 'green' : 'red'}>{val}</Tag> },
+                { title: '负载 / 可用', dataIndex: 'cpu', key: 'cpu', render: val => <span className="font-mono text-xs text-amber-600 dark:text-amber-300">{val}</span> },
+                { title: '内存 / 占用', dataIndex: 'memory', key: 'memory', render: val => <span className="font-mono text-xs text-content-secondary">{val}</span> },
+                { title: '运行时长 / 规模', dataIndex: 'uptime', key: 'uptime' },
                 {
                   title: '运维',
                   key: 'reboot',
@@ -225,7 +293,7 @@ export default function DashboardTab({
                       disabled={restartingId !== null}
                       onClick={() => onRebootContainer(record.id)}
                     >
-                      重启
+                      {record.id === 'jvm-main' ? 'GC 刷新' : '刷新'}
                     </Button>
                   )
                 }
