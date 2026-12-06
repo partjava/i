@@ -203,7 +203,7 @@ export default function SanctuaryHero({
         {/* 被有机非对称曲线裁切的 3D 交互空间容器 */}
         <div
           data-sanctuary-clipped-viewport
-          className="relative w-full h-full bg-[#0E1116] overflow-hidden"
+          className="relative w-full h-full bg-transparent overflow-hidden"
           style={{
             clipPath: 'url(#sanctuary-organic-clip)',
             WebkitClipPath: 'url(#sanctuary-organic-clip)',
@@ -224,7 +224,7 @@ export default function SanctuaryHero({
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(88% 84% at 50% 50%, transparent 66%, rgba(10, 13, 19, 0.58) 100%)',
+                'transparent',
             }}
           />
 

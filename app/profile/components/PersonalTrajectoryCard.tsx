@@ -38,34 +38,34 @@ const CARD_STAGE_ZONES: Record<
   }
 > = {
   bedrock: {
-    x: 8,
-    width: 216,
+    x: 6,
+    width: 268,
     minX: 28,
-    maxX: 204,
+    maxX: 252,
     color: '#0EA5E9',
     shortTitle: '01 编程基础',
   },
   kernel: {
-    x: 232,
-    width: 216,
-    minX: 252,
-    maxX: 428,
+    x: 282,
+    width: 268,
+    minX: 304,
+    maxX: 528,
     color: '#6366F1',
     shortTitle: '02 计算机核心',
   },
   architecture: {
-    x: 456,
-    width: 216,
-    minX: 476,
-    maxX: 652,
+    x: 558,
+    width: 268,
+    minX: 580,
+    maxX: 804,
     color: '#D4AD72',
     shortTitle: '03 工程与架构',
   },
   synthesis: {
-    x: 680,
-    width: 232,
-    minX: 702,
-    maxX: 892,
+    x: 834,
+    width: 280,
+    minX: 858,
+    maxX: 1090,
     color: '#10B981',
     shortTitle: '04 AI 与 Agent',
   },
@@ -77,20 +77,20 @@ const SVG_MONO =
   '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 const CURVE_START_X = 24;
-const CURVE_END_X = 896;
+const CURVE_END_X = 1096;
 
 function sampleElevationY(x: number): number {
   const clamped = Math.max(CURVE_START_X, Math.min(CURVE_END_X, x));
   const t = (clamped - CURVE_START_X) / (CURVE_END_X - CURVE_START_X);
-  return 174 - 98 * t - 4 * Math.sin(t * Math.PI * 4);
+  return 172 - 96 * t - 4 * Math.sin(t * Math.PI * 4);
 }
 
 function estimateBadgeWidth(text: string): number {
-  let w = 20;
+  let w = 22;
   for (const ch of text) {
-    w += ch.charCodeAt(0) > 127 ? 11.2 : 6.4;
+    w += ch.charCodeAt(0) > 127 ? 12.2 : 7;
   }
-  return Math.max(66, Math.round(w));
+  return Math.max(74, Math.round(w));
 }
 
 export default function PersonalTrajectoryCard({
@@ -170,7 +170,7 @@ export default function PersonalTrajectoryCard({
     const linePath = pts
       .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
       .join(' ');
-    const areaPath = `${linePath} L ${CURVE_END_X} 200 L ${CURVE_START_X} 200 Z`;
+    const areaPath = `${linePath} L ${CURVE_END_X} 196 L ${CURVE_START_X} 196 Z`;
 
     const grouped: Record<CareerStageId, typeof trackNodes> = {
       bedrock: [],
@@ -342,7 +342,7 @@ export default function PersonalTrajectoryCard({
 
               {/* 四阶叠峰渐变成长轨迹图 */}
               <div className="pt-0.5">
-                <svg viewBox="0 0 920 218" className="w-full h-36 sm:h-44 overflow-visible">
+                <svg viewBox="0 0 1120 212" className="w-full h-auto block overflow-visible">
                   <defs>
                     <linearGradient id="profileAreaGrad" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.18" />
@@ -378,7 +378,7 @@ export default function PersonalTrajectoryCard({
                           x={zone.x}
                           y={10}
                           width={zone.width}
-                          height={194}
+                          height={190}
                           rx={12}
                           fill={zone.color}
                           fillOpacity={0.045}
@@ -388,8 +388,8 @@ export default function PersonalTrajectoryCard({
                         />
                         <text
                           x={zone.x + 12}
-                          y={27}
-                          fontSize={10.5}
+                          y={28}
+                          fontSize={11.5}
                           fontWeight={700}
                           fontFamily={SVG_FONT}
                           fill={st.id === 'architecture' ? '#9A7234' : zone.color}
@@ -398,9 +398,9 @@ export default function PersonalTrajectoryCard({
                         </text>
                         <text
                           x={zone.x + zone.width - 12}
-                          y={27}
+                          y={28}
                           textAnchor="end"
-                          fontSize={10}
+                          fontSize={11}
                           fontWeight={700}
                           fontFamily={SVG_MONO}
                           className="fill-slate-500 dark:fill-slate-400"
@@ -409,21 +409,21 @@ export default function PersonalTrajectoryCard({
                         </text>
                         <rect
                           x={zone.x + 12}
-                          y={34}
+                          y={35}
                           width={zone.width - 24}
-                          height={3}
+                          height={3.2}
                           rx={1.5}
                           className="fill-slate-200/90 dark:fill-slate-700/70"
                         />
                         <rect
                           x={zone.x + 12}
-                          y={34}
+                          y={35}
                           width={
                             stageNodes.length > 0
                               ? Math.max(4, Math.round((zone.width - 24) * ratio))
                               : 0
                           }
-                          height={3}
+                          height={3.2}
                           rx={1.5}
                           fill={zone.color}
                         />
@@ -500,27 +500,27 @@ export default function PersonalTrajectoryCard({
                   {/* 4. 关键里程碑防溢出标签（起点 / 当前坐标 / 顶峰终点） */}
                   {startPoint &&
                     startPoint.node.id !== curPoint.node.id &&
-                    Math.abs(curPoint.px - startPoint.px) >= 110 && (() => {
+                    Math.abs(curPoint.px - startPoint.px) >= 130 && (() => {
                       const label = `起点 · ${startPoint.node.shortLabel}`;
                       const w = estimateBadgeWidth(label);
-                      const lx = Math.max(14 + w / 2, startPoint.px);
-                      const ly = Math.min(187, startPoint.py + 18);
+                      const lx = Math.max(12 + w / 2, startPoint.px);
+                      const ly = Math.min(186, startPoint.py + 19);
                       return (
                         <g>
                           <rect
                             x={lx - w / 2}
-                            y={ly - 10}
+                            y={ly - 11}
                             width={w}
-                            height={20}
+                            height={22}
                             rx={7}
                             className="fill-white/95 dark:fill-slate-900/95 stroke-sky-500/40"
                             strokeWidth={1}
                           />
                           <text
                             x={lx}
-                            y={ly + 3.5}
+                            y={ly + 3.8}
                             textAnchor="middle"
-                            fontSize={10}
+                            fontSize={11}
                             fontWeight={600}
                             fontFamily={SVG_FONT}
                             className="fill-slate-700 dark:fill-slate-200"
@@ -533,27 +533,27 @@ export default function PersonalTrajectoryCard({
 
                   {endPoint &&
                     endPoint.node.id !== curPoint.node.id &&
-                    Math.abs(endPoint.px - curPoint.px) >= 130 && (() => {
+                    Math.abs(endPoint.px - curPoint.px) >= 150 && (() => {
                       const label = `终点 · ${endPoint.node.shortLabel}`;
                       const w = estimateBadgeWidth(label);
-                      const lx = Math.min(906 - w / 2, endPoint.px);
-                      const ly = endPoint.py + 21;
+                      const lx = Math.min(1108 - w / 2, endPoint.px);
+                      const ly = endPoint.py + 22;
                       return (
                         <g>
                           <rect
                             x={lx - w / 2}
-                            y={ly - 10}
+                            y={ly - 11}
                             width={w}
-                            height={20}
+                            height={22}
                             rx={7}
                             className="fill-emerald-50/95 dark:fill-emerald-950/90 stroke-emerald-500/50"
                             strokeWidth={1}
                           />
                           <text
                             x={lx}
-                            y={ly + 3.5}
+                            y={ly + 3.8}
                             textAnchor="middle"
-                            fontSize={10}
+                            fontSize={11}
                             fontWeight={700}
                             fontFamily={SVG_FONT}
                             className="fill-emerald-800 dark:fill-emerald-200"
@@ -567,16 +567,16 @@ export default function PersonalTrajectoryCard({
                   {/* 当前坐标胶囊标签 + 上方小黑猫徽记 */}
                   {(() => {
                     const w = estimateBadgeWidth(curPoint.node.shortLabel);
-                    const lx = Math.max(14 + w / 2, Math.min(906 - w / 2, curPoint.px));
-                    const ly = Math.min(187, curPoint.py + 21);
-                    const catY = Math.max(52, curPoint.py - 20);
+                    const lx = Math.max(12 + w / 2, Math.min(1108 - w / 2, curPoint.px));
+                    const ly = Math.min(186, curPoint.py + 22);
+                    const catY = Math.max(52, curPoint.py - 21);
                     return (
                       <g>
                         <rect
                           x={lx - w / 2}
-                          y={ly - 10.5}
+                          y={ly - 11}
                           width={w}
-                          height={21}
+                          height={22}
                           rx={8}
                           fill="#1B3B6F"
                           stroke="#D4AD72"
@@ -584,9 +584,9 @@ export default function PersonalTrajectoryCard({
                         />
                         <text
                           x={lx}
-                          y={ly + 3.5}
+                          y={ly + 3.8}
                           textAnchor="middle"
-                          fontSize={10.5}
+                          fontSize={11}
                           fontWeight={700}
                           fontFamily={SVG_FONT}
                           fill="#FFFFFF"

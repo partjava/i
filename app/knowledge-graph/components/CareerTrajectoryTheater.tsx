@@ -949,9 +949,9 @@ export default function CareerTrajectoryTheater({
               </div>
             </div>
 
-            <div className="px-3.5 py-2.5 rounded-xl bg-surface-muted/70 border border-line-subtle flex flex-col justify-between gap-1.5 lg:h-[138px] lg:overflow-hidden">
+            <div className="px-3.5 py-2 rounded-xl bg-surface-muted/70 border border-line-subtle flex flex-col justify-between gap-1.5 lg:h-[164px]">
               {/* 第 1 行：左侧标题与技术栈 + 右侧操作按钮 */}
-              <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:h-[26px]">
+              <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:h-[28px] shrink-0">
                 <div className="flex items-center gap-2 text-xs min-w-0 overflow-hidden">
                   <span className="font-mono font-bold text-[#9A7234] dark:text-[#D4AD72] shrink-0">
                     {activeStageMeta.label}
@@ -1032,13 +1032,13 @@ export default function CareerTrajectoryTheater({
               {/* 第 2 行：单行简介 */}
               <p
                 title={focusedCareerNode.summary}
-                className="text-xs text-content-secondary leading-[18px] lg:h-[18px] lg:truncate"
+                className="text-xs text-content-secondary leading-[22px] lg:h-[22px] shrink-0 lg:truncate"
               >
                 {focusedCareerNode.summary}
               </p>
 
               {/* 第 3 行：独立实战产出徽条 */}
-              <div className="flex items-center lg:h-[24px] min-w-0">
+              <div className="flex items-center lg:h-[26px] shrink-0 min-w-0">
                 <div
                   title={focusedCareerNode.deliverable}
                   className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#D4AD72]/12 border border-[#D4AD72]/35 text-[11px] text-[#8A6220] dark:text-[#F3D39B] max-w-full min-w-0"
@@ -1049,8 +1049,8 @@ export default function CareerTrajectoryTheater({
                 </div>
               </div>
 
-              {/* 第 4 行：前置与进阶脉络行（固定单行不折行） */}
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto lg:h-[22px] no-scrollbar">
+              {/* 第 4 行：前置与进阶脉络行（固定单行不折行，隐藏垂直滚动条） */}
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden lg:h-[26px] shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {focusedCareerNode.prerequisites.map((preName) => {
                   const preNode = nodeByName.get(preName);
                   return preNode ? (
@@ -1079,8 +1079,8 @@ export default function CareerTrajectoryTheater({
                 })}
               </div>
 
-              {/* 第 5 行：核心要点行（固定单行不折行） */}
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto lg:h-[22px] no-scrollbar">
+              {/* 第 5 行：核心要点行（固定单行不折行，隐藏垂直滚动条） */}
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden lg:h-[26px] shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <span className="text-[10.5px] font-semibold text-content-muted shrink-0">
                   核心要点：
                 </span>

@@ -9,8 +9,10 @@
     const isEmbedded = Boolean(window.__SANCTUARY_EMBEDDED__);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f1318);
-    scene.fog = new THREE.FogExp2(0x0f1318, 0.055);
+    if (!isEmbedded) {
+      scene.background = new THREE.Color(0x0f1318);
+      scene.fog = new THREE.FogExp2(0x0f1318, 0.055);
+    }
 
     // 采用 34° 中焦镜头，彻底消除广角边缘拉伸畸变；嵌入视窗模式采用 38° 居中构图
     const camera = new THREE.PerspectiveCamera(
@@ -68,8 +70,10 @@
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
+      alpha: true,
       powerPreference: 'high-performance'
     });
+    if (isEmbedded) renderer.setClearColor(0x000000, 0);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
     renderer.shadowMap.enabled = true;
@@ -246,6 +250,8 @@
     );
     backWall.position.set(0, 1.4, -1.15);
     backWall.receiveShadow = true;
+    // 嵌入态隐藏墙面，全屏态保持可见
+    backWall.visible = !isEmbedded;
     studioGroup.add(backWall);
 
     // 墙面水平建筑凹槽与暖色搁板（呼应参考图1背景层次）
@@ -292,6 +298,7 @@
       }));
       sp.position.set(b.x, b.y, b.z);
       sp.scale.set(b.s, b.s, 1);
+      sp.visible = !isEmbedded;
       studioGroup.add(sp);
       bokehSprites.push({ sprite: sp, baseScale: b.s, phase: idx * 1.1 });
     });
