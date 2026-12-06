@@ -50,8 +50,13 @@
       byId('ds-code-content').textContent=page.code.join('\n');
       byId('ds-knowledge-points').innerHTML=page.points.map(pt=>`<div class="ds-note">${escapeCodeHtml(pt)}</div>`).join('');
       byId('ds-page-cards').innerHTML = folios.map(renderLessonCard).join('');
-      byId('ds-progress').textContent=`${String(page.page).padStart(2,'0')} / 10 · 书页 / 全息卡片 / 屏幕同步`;
-      byId('ds-next-lesson').textContent=page.page===10?'回到第一章 ↺':'下一知识点 →';
+      const isEn = window.__SANCTUARY_LOCALE__ === 'en';
+      byId('ds-progress').textContent = isEn
+        ? `${String(page.page).padStart(2,'0')} / 10 · Synced Book & Hologram`
+        : `${String(page.page).padStart(2,'0')} / 10 · 书页 / 全息卡片 / 屏幕同步`;
+      byId('ds-next-lesson').textContent = page.page===10
+        ? (isEn ? 'Back to Ch.1 ↺' : '回到第一章 ↺')
+        : (isEn ? 'Next Topic →' : '下一知识点 →');
     }
     const totalSpreads = Math.floor(MANUSCRIPT_PAGES.length / 2);
     let currentSpread = 0;
@@ -130,17 +135,19 @@
     });
     document.getElementById('ds-copy-code').addEventListener('click',async e=>{
       const content=MANUSCRIPT_PAGES[currentSpread*2+activeLessonSide].code.join('\n');
+      const isEn = window.__SANCTUARY_LOCALE__ === 'en';
+      const defaultLabel = isEn ? 'Copy Code' : '复制代码';
       try{
         await navigator.clipboard.writeText(content);
-        e.currentTarget.textContent='已复制 ✓';
-        setTimeout(()=>{e.currentTarget.textContent='复制代码';},1300);
+        e.currentTarget.textContent = isEn ? 'Copied ✓' : '已复制 ✓';
+        setTimeout(()=>{e.currentTarget.textContent = window.__SANCTUARY_LOCALE__ === 'en' ? 'Copy Code' : '复制代码';},1300);
       }catch(_){
         // file:// 或未授权剪贴板时，可直接从可选择的代码面板手动复制。
         const sel=window.getSelection();const range=document.createRange();
         range.selectNodeContents(document.getElementById('ds-code-content'));
         sel.removeAllRanges();sel.addRange(range);
-        e.currentTarget.textContent='已选中 · Ctrl+C';
-        setTimeout(()=>{e.currentTarget.textContent='复制代码';},1800);
+        e.currentTarget.textContent = isEn ? 'Selected · Ctrl+C' : '已选中 · Ctrl+C';
+        setTimeout(()=>{e.currentTarget.textContent = window.__SANCTUARY_LOCALE__ === 'en' ? 'Copy Code' : '复制代码';},1800);
       }
     });
 

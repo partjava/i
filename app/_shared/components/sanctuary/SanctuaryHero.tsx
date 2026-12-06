@@ -28,7 +28,19 @@ export default function SanctuaryHero({
   const st = UI_DICT[locale].sanctuary;
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const fullscreenIframeRef = useRef<HTMLIFrameElement>(null);
+  const downWheelAccRef = useRef({ sum: 0, lastAt: 0 });
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
+  const postLocaleToIframe = (
+    win: Window | null | undefined,
+    targetLocale: 'zh' | 'en',
+    isFullscreenModal = false
+  ) => {
+    try {
+      win?.postMessage({ type: 'SANCTUARY_LOCALE', locale: targetLocale, fullscreenModal: isFullscreenModal }, '*');
+    } catch {}
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -48,6 +60,30 @@ export default function SanctuaryHero({
 
     const handleMessage = (event: MessageEvent) => {
       if (!event.data || typeof event.data !== 'object') return;
+
+      if (fullscreenOpen) {
+        if (event.data.type === 'SANCTUARY_SCROLL_DOWN') {
+          downWheelAccRef.current = { sum: 0, lastAt: 0 };
+          setFullscreenOpen(false);
+          return;
+        }
+        if (event.data.type === 'SANCTUARY_WHEEL' && typeof event.data.deltaY === 'number') {
+          const dy = event.data.deltaY;
+          if (dy > 0) {
+            const now = Date.now();
+            const prev = downWheelAccRef.current;
+            const nextSum = now - prev.lastAt <= 320 ? prev.sum + dy : dy;
+            downWheelAccRef.current = { sum: nextSum, lastAt: now };
+            if (dy >= 28 || nextSum >= 48) {
+              downWheelAccRef.current = { sum: 0, lastAt: 0 };
+              setFullscreenOpen(false);
+            }
+          } else if (dy < 0) {
+            downWheelAccRef.current = { sum: 0, lastAt: 0 };
+          }
+          return;
+        }
+      }
 
       if (event.data.type === 'SANCTUARY_SCROLL_DOWN') {
         const scrollParent = getScrollParent(container);
@@ -98,6 +134,15 @@ export default function SanctuaryHero({
     );
   }, [embedded, focusTarget, fullscreenOpen]);
 
+  // 站点语言切换联动：实时同步给嵌入态与全屏态 3D 书房
+  useEffect(() => {
+    downWheelAccRef.current = { sum: 0, lastAt: 0 };
+    postLocaleToIframe(iframeRef.current?.contentWindow, locale, false);
+    if (fullscreenOpen) {
+      postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, locale, true);
+    }
+  }, [locale, fullscreenOpen]);
+
   useEffect(() => {
     if (!fullscreenOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -117,6 +162,7 @@ export default function SanctuaryHero({
         <iframe
           ref={iframeRef}
           src="/sanctuary/index.html"
+          onLoad={() => postLocaleToIframe(iframeRef.current?.contentWindow, locale)}
           title="禾硙 3D 数字书房与技术架构空间"
           className="w-full h-full border-0 block"
           allow="autoplay"
@@ -166,6 +212,7 @@ export default function SanctuaryHero({
           <iframe
             ref={iframeRef}
             src="/sanctuary/index.html?embedded=1"
+            onLoad={() => postLocaleToIframe(iframeRef.current?.contentWindow, locale)}
             title="禾硙 3D 交互书房视窗"
             className="w-full h-full border-0 block"
             allow="autoplay"
@@ -252,7 +299,9 @@ export default function SanctuaryHero({
             <span>{st.exitFullscreen}</span>
           </button>
           <iframe
+            ref={fullscreenIframeRef}
             src="/sanctuary/index.html"
+            onLoad={() => postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, locale, true)}
             title="禾硙全屏 3D 数字书房"
             className="w-full h-full border-0 block"
             allow="autoplay"

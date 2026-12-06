@@ -5,18 +5,22 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
+  Code2,
   Compass,
   LayoutGrid,
   Pause,
   Play,
   Sparkles,
+  Target,
 } from 'lucide-react';
 import {
-  AI_CODING_TOOL_ITEMS,
+  CAREER_EDGES,
   CAREER_NODES,
   CAREER_STAGES,
+  CAREER_TRACKS,
   type CareerNode,
   type CareerStageId,
+  type CareerTrackId,
 } from '@shared/data/career-trajectory';
 import type { MasteryStatus } from '@shared/lib/global-knowledge-graph';
 import type { AtlasDomainId } from '@shared/data/atlas';
@@ -31,70 +35,53 @@ export interface CareerTrajectoryTheaterProps {
   onOpenAtlasItem?: (domain: AtlasDomainId, itemId: string) => void;
 }
 
-const CURVE1_PATH = 'M 126 448 C 224 382, 328 224, 430 76';
-const DECLINE_FORK_PATH = 'M 430 76 C 464 98, 480 172, 496 244';
-const SHIFT_TRANSITION_PATH =
-  'M 430 76 C 464 106, 474 282, 522 318 C 562 346, 588 362, 612 354';
-const CURVE2_PATH = 'M 612 354 C 654 314, 698 162, 776 86';
-const CONTINUE_PATH = 'M 776 86 Q 822 62 876 52';
-
-const STAGE_X_ANNOTATIONS = [
-  { x: 156, label: '入门夯基' },
-  { x: 276, label: 'CS 四大件' },
-  { x: 384, label: '工程实战' },
-  { x: 522, label: 'AI 分水岭' },
-  { x: 735, label: '智能体第二曲线' },
-] as const;
-
-function getPhaseRingColor(phase: CareerNode['phase']): string {
-  if (phase === 'curve2') return '#10b981';
-  if (phase === 'shift') return '#f43f5e';
-  return '#38bdf8';
-}
-
-function MiniHeweiCat({ x, y }: { x: number; y: number }) {
-  return (
-    <g
-      style={{
-        transform: `translate(${x}px, ${y - 24}px)`,
-        transition: 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-      className="pointer-events-none"
-    >
-      <ellipse cx="0" cy="21" rx="13" ry="4" fill="#D4AD72" fillOpacity="0.34" />
-      <path
-        d="M 8 15 Q 17 11 16 3"
-        fill="none"
-        stroke="#181E29"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
-      <ellipse cx="0" cy="11" rx="9" ry="8" fill="#181E29" stroke="#D4AD72" strokeWidth="1" />
-      <ellipse cx="0" cy="13" rx="4.5" ry="5" fill="#F8F5EE" />
-      <polygon points="-9,-2 -11,-12 -2,-6" fill="#181E29" stroke="#D4AD72" strokeWidth="0.9" />
-      <polygon points="9,-2 11,-12 2,-6" fill="#181E29" stroke="#D4AD72" strokeWidth="0.9" />
-      <polygon points="-8,-4 -9,-9 -4,-6" fill="#F4A5AE" />
-      <polygon points="8,-4 9,-9 4,-6" fill="#F4A5AE" />
-      <circle cx="0" cy="0" r="9.5" fill="#181E29" stroke="#D4AD72" strokeWidth="1.1" />
-      <path d="M -5 2 Q 0 -1 5 2 Q 6 8 0 9 Q -6 8 -5 2 Z" fill="#F8F5EE" />
-      <circle cx="-3.6" cy="-1.2" r="2" fill="#FBBF24" />
-      <circle cx="3.6" cy="-1.2" r="2" fill="#FBBF24" />
-      <circle cx="-3.6" cy="-1.2" r="1" fill="#0F172A" />
-      <circle cx="3.6" cy="-1.2" r="1" fill="#0F172A" />
-      <circle cx="-4.1" cy="-1.8" r="0.5" fill="#FFFFFF" />
-      <circle cx="3.1" cy="-1.8" r="0.5" fill="#FFFFFF" />
-      <polygon points="-1.3,2.3 1.3,2.3 0,3.8" fill="#F472B6" />
-      <circle cx="0" cy="8.5" r="2.1" fill="#D4AD72" />
-    </g>
-  );
-}
-
-function estimateLabelWidth(text: string): number {
-  let w = 0;
-  for (const ch of text) {
-    w += ch.charCodeAt(0) > 127 ? 10.2 : 6.2;
+const STAGE_STYLES: Record<
+  CareerStageId,
+  {
+    accentHex: string;
+    pillActive: string;
   }
-  return Math.max(58, Math.round(w + 18));
+> = {
+  bedrock: {
+    accentHex: '#0EA5E9',
+    pillActive: 'bg-sky-600 text-white border-sky-600',
+  },
+  kernel: {
+    accentHex: '#6366F1',
+    pillActive: 'bg-indigo-600 text-white border-indigo-600',
+  },
+  architecture: {
+    accentHex: '#D4AD72',
+    pillActive:
+      'bg-[#1B3B6F] text-white border-[#1B3B6F] dark:bg-[#D4AD72] dark:text-[#0E1116]',
+  },
+  synthesis: {
+    accentHex: '#10B981',
+    pillActive: 'bg-emerald-600 text-white border-emerald-600',
+  },
+};
+
+const STAGE_ZONES: Record<
+  CareerStageId,
+  { x: number; width: number; badgeX: number; badgeW: number }
+> = {
+  bedrock: { x: 14, width: 300, badgeX: 28, badgeW: 272 },
+  kernel: { x: 320, width: 274, badgeX: 334, badgeW: 246 },
+  architecture: { x: 600, width: 256, badgeX: 614, badgeW: 228 },
+  synthesis: { x: 862, width: 404, badgeX: 876, badgeW: 238 },
+};
+
+const SVG_SANS_FONT =
+  '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", Inter, ui-sans-serif, system-ui, sans-serif';
+const SVG_MONO_FONT =
+  '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+
+function estimatePillWidth(label: string, mastered: boolean): number {
+  let width = 24 + (mastered ? 14 : 0);
+  for (const ch of label) {
+    width += ch.charCodeAt(0) > 127 ? 12.6 : 7.3;
+  }
+  return Math.max(78, Math.round(width));
 }
 
 export default function CareerTrajectoryTheater({
@@ -107,116 +94,59 @@ export default function CareerTrajectoryTheater({
   onOpenAtlasItem,
 }: CareerTrajectoryTheaterProps) {
   const [subView, setSubView] = useState<'theater' | 'cards'>('theater');
+  const [selectedTrack, setSelectedTrack] = useState<'all' | CareerTrackId>('all');
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playSpeed, setPlaySpeed] = useState<1 | 1.5>(1);
   const [playStepIdx, setPlayStepIdx] = useState<number | null>(null);
-  const [activeStage, setActiveStage] = useState<CareerStageId>('ai-shift');
-  const [isDark, setIsDark] = useState(false);
+  const [activeStage, setActiveStage] = useState<CareerStageId>('synthesis');
 
-  useEffect(() => {
-    const syncTheme = () => {
-      setIsDark(document.body.classList.contains('dark'));
-    };
-    syncTheme();
-    const obs = new MutationObserver(syncTheme);
-    obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
+  const { nodeById, nodeByName } = useMemo(() => {
+    const byId = new Map<string, CareerNode>();
+    const byName = new Map<string, CareerNode>();
+    for (const node of CAREER_NODES) {
+      byId.set(node.id, node);
+      byName.set(node.name, node);
+    }
+    return { nodeById: byId, nodeByName: byName };
   }, []);
 
-  const palette = useMemo(
+  const visibleSequence = useMemo(
     () =>
-      isDark
-        ? {
-            gridLine: 'rgba(148, 163, 184, 0.14)',
-            axisLine: 'rgba(148, 163, 184, 0.42)',
-            axisText: '#94A3B8',
-            cardBg: '#0F172A',
-            cardBorder: 'rgba(212, 173, 114, 0.45)',
-            cardTitle: '#F2EDE4',
-            cardSub: '#94A3B8',
-            toolBoxBg: '#11192D',
-            toolBoxBorder: 'rgba(99, 102, 241, 0.45)',
-            toolChipBg: '#1E293B',
-            toolChipBorder: 'rgba(255, 255, 255, 0.14)',
-            toolChipText: '#E2E8F0',
-            pillBg: '#111827',
-            pillBorder: 'rgba(255, 255, 255, 0.18)',
-            pillText: '#F1F5F9',
-            pillMasteredBg: '#064E3B',
-            pillMasteredBorder: 'rgba(52, 211, 153, 0.55)',
-            pillMasteredText: '#A7F3D0',
-            pillLearningBg: '#422006',
-            pillLearningBorder: 'rgba(212, 173, 114, 0.65)',
-            pillLearningText: '#FDE68A',
-            pillSelectedBg: '#1E3A8A',
-            pillSelectedBorder: '#38BDF8',
-            pillSelectedText: '#FFFFFF',
-            shiftStroke: 'rgba(148, 163, 184, 0.55)',
-            declineText: '#FDA4AF',
-            declineSub: 'rgba(253, 164, 175, 0.8)',
-            continueText: '#D4AD72',
-          }
-        : {
-            gridLine: 'rgba(15, 29, 51, 0.08)',
-            axisLine: 'rgba(15, 29, 51, 0.35)',
-            axisText: '#475569',
-            cardBg: '#FFFFFF',
-            cardBorder: 'rgba(212, 173, 114, 0.65)',
-            cardTitle: '#0F1D33',
-            cardSub: '#64748B',
-            toolBoxBg: '#FFFFFF',
-            toolBoxBorder: 'rgba(27, 59, 111, 0.22)',
-            toolChipBg: '#F8FAFC',
-            toolChipBorder: 'rgba(15, 29, 51, 0.12)',
-            toolChipText: '#0F1D33',
-            pillBg: '#FFFFFF',
-            pillBorder: 'rgba(15, 29, 51, 0.16)',
-            pillText: '#0F1D33',
-            pillMasteredBg: '#ECFDF5',
-            pillMasteredBorder: 'rgba(16, 185, 129, 0.55)',
-            pillMasteredText: '#065F46',
-            pillLearningBg: '#FFFBEB',
-            pillLearningBorder: 'rgba(212, 173, 114, 0.75)',
-            pillLearningText: '#92400E',
-            pillSelectedBg: '#1B3B6F',
-            pillSelectedBorder: '#D4AD72',
-            pillSelectedText: '#FFFFFF',
-            shiftStroke: 'rgba(71, 85, 105, 0.45)',
-            declineText: '#E11D48',
-            declineSub: '#BE123C',
-            continueText: '#9A7234',
-          },
-    [isDark]
+      selectedTrack === 'all'
+        ? CAREER_NODES
+        : CAREER_NODES.filter((n) => n.tracks.includes(selectedTrack)),
+    [selectedTrack]
   );
 
   const progressSummary = useMemo(() => {
-    const totalCount = CAREER_NODES.length;
-    const masteredCount = CAREER_NODES.filter(
+    const scopeNodes = visibleSequence;
+    const totalCount = scopeNodes.length;
+    const masteredCount = scopeNodes.filter(
       (n) => masteryMap[n.nodeId] === 'mastered'
     ).length;
-    const remainingSecondCurve = CAREER_NODES.filter(
-      (n) => n.phase === 'curve2' && masteryMap[n.nodeId] !== 'mastered'
+    const remainingSynthesis = scopeNodes.filter(
+      (n) => n.stage === 'synthesis' && masteryMap[n.nodeId] !== 'mastered'
     ).length;
-    const defaultCatNode =
-      CAREER_NODES.find((n) => masteryMap[n.nodeId] === 'learning') ||
-      [...CAREER_NODES]
-        .reverse()
-        .find((n) => masteryMap[n.nodeId] === 'mastered') ||
-      CAREER_NODES[0];
-    return { totalCount, masteredCount, remainingSecondCurve, defaultCatNode };
-  }, [masteryMap]);
+    const pct = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
+    const defaultNode =
+      scopeNodes.find((n) => masteryMap[n.nodeId] === 'learning') ||
+      [...scopeNodes].reverse().find((n) => masteryMap[n.nodeId] === 'mastered') ||
+      scopeNodes[0];
+    return { totalCount, masteredCount, remainingSynthesis, pct, defaultNode };
+  }, [visibleSequence, masteryMap]);
 
   useEffect(() => {
-    if (!isPlaying || CAREER_NODES.length === 0) return;
+    if (!isPlaying || visibleSequence.length === 0) return;
     const ms = Math.round(1250 / playSpeed);
     const timer = window.setInterval(() => {
       setPlayStepIdx((prev) => {
         const next = prev === null ? 0 : prev + 1;
-        if (next >= CAREER_NODES.length) {
+        if (next >= visibleSequence.length) {
           setIsPlaying(false);
           return prev;
         }
-        const target = CAREER_NODES[next];
+        const target = visibleSequence[next];
         if (target) {
           setActiveStage(target.stage);
           onSelectNodeId(target.nodeId);
@@ -225,7 +155,7 @@ export default function CareerTrajectoryTheater({
       });
     }, ms);
     return () => window.clearInterval(timer);
-  }, [isPlaying, playSpeed, onSelectNodeId]);
+  }, [isPlaying, playSpeed, visibleSequence, onSelectNodeId]);
 
   const handleTogglePlay = () => {
     if (isPlaying) {
@@ -233,9 +163,9 @@ export default function CareerTrajectoryTheater({
       return;
     }
     setPlayStepIdx(0);
-    if (CAREER_NODES[0]) {
-      setActiveStage(CAREER_NODES[0].stage);
-      onSelectNodeId(CAREER_NODES[0].nodeId);
+    if (visibleSequence[0]) {
+      setActiveStage(visibleSequence[0].stage);
+      onSelectNodeId(visibleSequence[0].nodeId);
     }
     setIsPlaying(true);
   };
@@ -243,32 +173,34 @@ export default function CareerTrajectoryTheater({
   const handleSelectStage = (stageId: CareerStageId) => {
     setIsPlaying(false);
     setActiveStage(stageId);
-    const matchIdx = CAREER_NODES.findIndex((n) => n.stage === stageId);
-    if (matchIdx >= 0) {
-      setPlayStepIdx(matchIdx);
-      onSelectNodeId(CAREER_NODES[matchIdx].nodeId);
+    const matchIdx = visibleSequence.findIndex((n) => n.stage === stageId);
+    const fallbackIdx =
+      matchIdx >= 0 ? matchIdx : CAREER_NODES.findIndex((n) => n.stage === stageId);
+    const targetNode =
+      matchIdx >= 0 ? visibleSequence[matchIdx] : CAREER_NODES[fallbackIdx];
+    if (targetNode) {
+      setPlayStepIdx(matchIdx >= 0 ? matchIdx : null);
+      onSelectNodeId(targetNode.nodeId);
     }
   };
 
   const handleClickNode = (node: CareerNode) => {
     setIsPlaying(false);
     setActiveStage(node.stage);
-    const idx = CAREER_NODES.findIndex((n) => n.id === node.id);
-    if (idx >= 0) setPlayStepIdx(idx);
+    const idx = visibleSequence.findIndex((n) => n.id === node.id);
+    setPlayStepIdx(idx >= 0 ? idx : null);
     onSelectNodeId(node.nodeId);
   };
 
-  const catTargetNode: CareerNode =
-    (isPlaying && playStepIdx !== null && CAREER_NODES[playStepIdx]) ||
-    (playStepIdx !== null && CAREER_NODES[playStepIdx]) ||
-    progressSummary.defaultCatNode ||
+  const focusedCareerNode =
+    CAREER_NODES.find((n) => n.nodeId === selectedNodeId) ||
+    progressSummary.defaultNode ||
     CAREER_NODES[0];
 
   const activeStageMeta =
     CAREER_STAGES.find((s) => s.id === activeStage) || CAREER_STAGES[3];
 
-  const focusedCareerNode =
-    CAREER_NODES.find((n) => n.nodeId === selectedNodeId) || catTargetNode;
+  const highlightNodeId = hoveredNodeId || focusedCareerNode.id;
 
   const parsedAtlasLink = useMemo(() => {
     if (!focusedCareerNode.atlasHref) return null;
@@ -282,22 +214,33 @@ export default function CareerTrajectoryTheater({
     return null;
   }, [focusedCareerNode.atlasHref]);
 
+  const catTargetX = focusedCareerNode.graphX;
+  const catTargetY =
+    focusedCareerNode.labelSide === 'above'
+      ? focusedCareerNode.graphY + 24
+      : focusedCareerNode.graphY - 25;
+
   const headerBar = (
-    <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-black/10 dark:border-white/10 bg-white/75 dark:bg-[#101827]/90">
+    <div className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-line-subtle bg-surface-raised/90">
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-content-primary">
-          <Sparkles className="w-3.5 h-3.5 text-[#D4AD72]" />
-          <span>AI 时代开发者跃迁航图</span>
+        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-content-primary">
+          <Sparkles className="w-4 h-4 text-[#D4AD72]" />
+          <span>开发者成长路线图</span>
         </span>
         <span className="hidden sm:inline-block w-px h-3.5 bg-line-subtle" />
-        <span className="font-mono text-[11px] text-content-muted tabular-nums">
-          总计 {progressSummary.totalCount} 阶 · 已掌握 {progressSummary.masteredCount}/
-          {progressSummary.totalCount} · 第二曲线剩余{' '}
-          <strong className="text-[#9A7234] dark:text-[#D4AD72]">
-            {progressSummary.remainingSecondCurve}
-          </strong>{' '}
-          阶
-        </span>
+        <div className="flex items-center gap-2 font-mono text-[11px] text-content-muted tabular-nums">
+          <span>
+            已点亮 {progressSummary.masteredCount}/{progressSummary.totalCount} ({progressSummary.pct}%)
+          </span>
+          <span className="hidden md:inline">·</span>
+          <span className="hidden md:inline">
+            AI 与 Agent 待修{' '}
+            <strong className="text-[#9A7234] dark:text-[#D4AD72]">
+              {progressSummary.remainingSynthesis}
+            </strong>{' '}
+            阶
+          </span>
+        </div>
       </div>
 
       <div className="inline-flex p-0.5 rounded-xl bg-surface-muted border border-line-subtle shrink-0">
@@ -311,7 +254,7 @@ export default function CareerTrajectoryTheater({
           }`}
         >
           <Compass className="w-3.5 h-3.5" />
-          <span>跃迁航图剧场</span>
+          <span>路线星图</span>
         </button>
         <button
           type="button"
@@ -323,7 +266,7 @@ export default function CareerTrajectoryTheater({
           }`}
         >
           <LayoutGrid className="w-3.5 h-3.5" />
-          <span>经典卡片列表</span>
+          <span>专题清单</span>
         </button>
       </div>
     </div>
@@ -331,6 +274,33 @@ export default function CareerTrajectoryTheater({
 
   return (
     <div className={fullHeight ? 'h-full flex flex-col min-h-0' : 'space-y-4'}>
+      <style jsx global>{`
+        @keyframes trajectoryFlow {
+          from {
+            stroke-dashoffset: 32;
+          }
+          to {
+            stroke-dashoffset: 0;
+          }
+        }
+        @keyframes trajectoryPulse {
+          0%,
+          100% {
+            opacity: 0.45;
+          }
+          50% {
+            opacity: 0.9;
+          }
+        }
+        .trajectory-flow-line {
+          stroke-dasharray: 6 6;
+          animation: trajectoryFlow 1.6s linear infinite;
+        }
+        .trajectory-pulse-ring {
+          animation: trajectoryPulse 2.2s ease-in-out infinite;
+        }
+      `}</style>
+
       {subView === 'cards' ? (
         <div className={fullHeight ? 'flex-1 min-h-0 flex flex-col gap-2.5' : 'space-y-3'}>
           <div className="rounded-2xl overflow-hidden border border-line-subtle shadow-sm backdrop-blur-md shrink-0">
@@ -348,425 +318,601 @@ export default function CareerTrajectoryTheater({
         </div>
       ) : (
         <div
-          className={`rounded-2xl overflow-hidden border border-line-subtle shadow-xl bg-[#FAF7F0]/95 dark:bg-[#0B1120]/95 backdrop-blur-md ${
+          className={`rounded-2xl overflow-hidden border border-line-subtle shadow-xl bg-[#FBF9F4] dark:bg-[#0B1120] ${
             fullHeight ? 'flex-1 min-h-0 flex flex-col' : ''
           }`}
         >
           {headerBar}
-          {/* 核心双峰跃迁交互 SVG 画布 */}
+
+          {/* 职业方向筛选栏 */}
+          <div className="px-4 sm:px-5 py-2 border-b border-line-subtle bg-surface-muted/45 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setSelectedTrack('all');
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition border ${
+                  selectedTrack === 'all'
+                    ? 'bg-[#1B3B6F] text-white border-transparent dark:bg-[#D4AD72] dark:text-[#0E1116]'
+                    : 'bg-surface-raised text-content-secondary border-line-subtle hover:text-content-primary'
+                }`}
+              >
+                全部路线 ({CAREER_NODES.length})
+              </button>
+              {CAREER_TRACKS.map((track) => {
+                const active = selectedTrack === track.id;
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setSelectedTrack(track.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition border ${
+                      active
+                        ? 'bg-[#1B3B6F] text-white border-transparent dark:bg-[#D4AD72] dark:text-[#0E1116]'
+                        : 'bg-surface-raised text-content-secondary border-line-subtle hover:text-content-primary'
+                    }`}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: track.accent }}
+                    />
+                    <span>{track.shortTitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {selectedTrack !== 'all' && (
+                <span className="text-[11px] text-content-muted hidden 2xl:inline truncate max-w-sm">
+                  {CAREER_TRACKS.find((t) => t.id === selectedTrack)?.subtitle}
+                </span>
+              )}
+              <div className="inline-flex items-center gap-3 px-3 py-1 rounded-full bg-surface-raised border border-line-subtle text-[11px] font-medium text-content-secondary">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>已掌握</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#D4AD72]" />
+                  <span>进行中</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-slate-600 dark:bg-slate-400" />
+                  <span>待点亮 · 悬浮查看依赖脉络</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 交互式 SVG 27 节点路线星图 */}
           <div
-            className={
-              fullHeight
-                ? 'relative flex-1 min-h-0 flex items-center justify-center overflow-x-auto overflow-y-hidden px-2 py-1'
-                : 'relative w-full overflow-x-auto'
-            }
+            className={`${
+              fullHeight ? 'flex-1 min-h-0 flex items-center justify-center' : ''
+            } overflow-x-auto overflow-y-hidden p-1 sm:p-1.5`}
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.2) 1px, transparent 0)',
+              backgroundSize: '20px 20px',
+            }}
           >
-            <svg
-              viewBox="0 0 920 510"
-              preserveAspectRatio="xMidYMid meet"
-              className={
-                fullHeight
-                  ? 'w-full h-full max-h-full min-w-[600px] select-none block'
-                  : 'w-full min-w-[680px] h-auto select-none block'
-              }
-              role="img"
-              aria-label="AI 时代开发者多轨跃迁航图"
+            <div
+              className={`w-full min-w-[920px] ${
+                fullHeight ? 'h-full flex items-center justify-center' : 'mx-auto'
+              }`}
             >
-              <defs>
-                <linearGradient id="curve1Grad" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#0ea5e9" />
-                  <stop offset="65%" stopColor="#6366f1" />
-                  <stop offset="100%" stopColor="#D4AD72" />
-                </linearGradient>
-                <linearGradient id="curve2Grad" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#8b5cf6" />
-                  <stop offset="55%" stopColor="#D4AD72" />
-                  <stop offset="100%" stopColor="#10b981" />
-                </linearGradient>
-                <radialGradient id="curve1Glow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity={isDark ? 0.2 : 0.14} />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                </radialGradient>
-                <radialGradient id="curve2Glow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity={isDark ? 0.2 : 0.14} />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-                </radialGradient>
-                <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="3" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-                <filter id="pillShadow" x="-15%" y="-20%" width="130%" height="150%">
-                  <feDropShadow
-                    dx="0"
-                    dy="2"
-                    stdDeviation="2.2"
-                    floodColor={isDark ? '#000000' : '#0F1D33'}
-                    floodOpacity={isDark ? 0.38 : 0.09}
-                  />
-                </filter>
-              </defs>
-
-              {/* 双峰环境柔光光晕 */}
-              <circle cx="415" cy="145" r="145" fill="url(#curve1Glow)" />
-              <circle cx="745" cy="145" r="150" fill="url(#curve2Glow)" />
-
-              {/* 坐标系与背景网格 */}
-              <g stroke={palette.gridLine} strokeWidth="1">
-                {[120, 210, 300, 390].map((y) => (
-                  <line key={y} x1="36" y1={y} x2="888" y2={y} strokeDasharray="4 6" />
-                ))}
-              </g>
-              <line
-                x1="36"
-                y1="472"
-                x2="892"
-                y2="472"
-                stroke={palette.axisLine}
-                strokeWidth="1.4"
-              />
-              <line
-                x1="36"
-                y1="472"
-                x2="36"
-                y2="28"
-                stroke={palette.axisLine}
-                strokeWidth="1.4"
-              />
-              <polygon points="36,22 32,31 40,31" fill={palette.axisLine} />
-              <text
-                x="46"
-                y="26"
-                fontSize="10.5"
-                fontWeight="600"
-                fill={palette.axisText}
-                className="font-mono"
+              <svg
+                viewBox="8 8 1264 524"
+                preserveAspectRatio="xMidYMid meet"
+                className={`w-full ${
+                  fullHeight ? 'h-full' : 'h-auto'
+                } select-none overflow-visible`}
+                role="img"
+                aria-label="开发者成长路线星图"
               >
-                工程深度与不可替代性
-              </text>
+                <defs>
+                  <linearGradient id="ridgeLayerOne" x1="0" y1="1" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.06" />
+                    <stop offset="55%" stopColor="#D4AD72" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#10B981" stopOpacity="0.12" />
+                  </linearGradient>
+                  <linearGradient id="ridgeLayerTwo" x1="0" y1="1" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#6366F1" stopOpacity="0.05" />
+                    <stop offset="60%" stopColor="#1B3B6F" stopOpacity="0.07" />
+                    <stop offset="100%" stopColor="#10B981" stopOpacity="0.1" />
+                  </linearGradient>
+                  <linearGradient id="ridgeLayerThree" x1="0" y1="1" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.03" />
+                    <stop offset="100%" stopColor="#D4AD72" stopOpacity="0.09" />
+                  </linearGradient>
+                  <radialGradient id="hubGoldGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#D4AD72" stopOpacity="0.34" />
+                    <stop offset="60%" stopColor="#D4AD72" stopOpacity="0.1" />
+                    <stop offset="100%" stopColor="#D4AD72" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="summitEmeraldGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#10B981" stopOpacity="0.34" />
+                    <stop offset="55%" stopColor="#D4AD72" stopOpacity="0.14" />
+                    <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+                  </radialGradient>
+                  <linearGradient id="trackFlowGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#38BDF8" />
+                    <stop offset="50%" stopColor="#D4AD72" />
+                    <stop offset="100%" stopColor="#10B981" />
+                  </linearGradient>
+                  <filter id="pillShadow" x="-15%" y="-25%" width="130%" height="160%">
+                    <feDropShadow
+                      dx="0"
+                      dy="1.5"
+                      stdDeviation="2"
+                      floodColor="#0F172A"
+                      floodOpacity="0.08"
+                    />
+                  </filter>
+                </defs>
 
-              {/* 左峰顶部气泡（与左侧 Y 轴标题及下方节点彻底错开） */}
-              <g filter="url(#pillShadow)">
-                <rect
-                  x="192"
-                  y="14"
-                  width="174"
-                  height="38"
-                  rx="10"
-                  fill={palette.cardBg}
-                  stroke={palette.cardBorder}
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="279"
-                  y="30"
-                  textAnchor="middle"
-                  fontSize="10.5"
-                  fontWeight="700"
-                  fill={palette.cardTitle}
-                >
-                  传统工程积累巅峰
-                </text>
-                <text
-                  x="279"
-                  y="44"
-                  textAnchor="middle"
-                  fontSize="9.2"
-                  fill={palette.cardSub}
-                >
-                  “曾以为自己已不可替代”
-                </text>
-                <path
-                  d="M 366 34 Q 402 38 422 65"
-                  fill="none"
-                  stroke="#D4AD72"
-                  strokeWidth="1.4"
-                  strokeDasharray="3 3"
-                />
-              </g>
+                {/* 1. 四阶递进海拔分区框 + 顶部徽章 + 1~3阶底部达成标尺 */}
+                {CAREER_STAGES.map((stage) => {
+                  const zone = STAGE_ZONES[stage.id];
+                  const stStyle = STAGE_STYLES[stage.id];
+                  const isStageActive = activeStage === stage.id;
+                  const stageNodes = CAREER_NODES.filter((n) => n.stage === stage.id);
+                  const stageMastered = stageNodes.filter(
+                    (n) => masteryMap[n.nodeId] === 'mastered'
+                  ).length;
+                  const stagePct =
+                    stageNodes.length > 0 ? stageMastered / stageNodes.length : 0;
 
-              {/* 双轨分叉对比：下行虚线衰退路径 */}
-              <path
-                d={DECLINE_FORK_PATH}
-                fill="none"
-                stroke="#f43f5e"
-                strokeOpacity="0.72"
-                strokeWidth="1.9"
-                strokeDasharray="5 4"
-              />
-              <circle cx="496" cy="244" r="3.6" fill="#f43f5e" />
-              <text
-                x="505"
-                y="238"
-                fontSize="9.5"
-                fontWeight="700"
-                fill={palette.declineText}
-              >
-                仅写表层 CRUD
-              </text>
-              <text
-                x="505"
-                y="251"
-                fontSize="8.8"
-                fill={palette.declineSub}
-              >
-                易被编码工具替代
-              </text>
-
-              {/* 第一曲线发光主轨迹 */}
-              <path
-                d={CURVE1_PATH}
-                fill="none"
-                stroke="url(#curve1Grad)"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                filter="url(#softGlow)"
-              />
-
-              {/* 转折谷底与第二曲线跃迁 */}
-              <path
-                d={SHIFT_TRANSITION_PATH}
-                fill="none"
-                stroke={palette.shiftStroke}
-                strokeWidth="2.2"
-                strokeDasharray="4 3"
-              />
-              <path
-                d={CURVE2_PATH}
-                fill="none"
-                stroke="url(#curve2Grad)"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                filter="url(#softGlow)"
-              />
-              <path
-                d={CONTINUE_PATH}
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="2"
-                strokeDasharray="4 4"
-              />
-              <polygon points="874,48 883,51 876,57" fill="#10b981" />
-              <text
-                x="784"
-                y="42"
-                fontSize="10.5"
-                fontWeight="700"
-                fill={palette.continueText}
-              >
-                ……攀登，还在继续
-              </text>
-
-              {/* AI 编程时代工具矩阵框（国产 × 全球 4×2 矩阵，带品牌色点） */}
-              <g filter="url(#pillShadow)">
-                <rect
-                  x="328"
-                  y="378"
-                  width="312"
-                  height="84"
-                  rx="14"
-                  fill={palette.toolBoxBg}
-                  stroke={palette.toolBoxBorder}
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="484"
-                  y="396"
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="700"
-                  fill={palette.cardTitle}
-                >
-                  国产 × 全球 AI 编程时代工具杠杆
-                </text>
-                {AI_CODING_TOOL_ITEMS.map((tool, i) => {
-                  const col = i % 4;
-                  const row = Math.floor(i / 4);
-                  const bx = 336 + col * 75;
-                  const by = 406 + row * 26;
                   return (
-                    <g key={tool.name}>
+                    <g key={stage.id}>
                       <rect
-                        x={bx}
-                        y={by}
-                        width="71"
-                        height="20"
-                        rx="6"
-                        fill={palette.toolChipBg}
-                        stroke={palette.toolChipBorder}
-                        strokeWidth="0.9"
+                        x={zone.x}
+                        y={14}
+                        width={zone.width}
+                        height={512}
+                        rx={16}
+                        fill={stStyle.accentHex}
+                        fillOpacity={isStageActive ? 0.055 : 0.015}
+                        stroke={stStyle.accentHex}
+                        strokeOpacity={isStageActive ? 0.42 : 0.14}
+                        strokeWidth={isStageActive ? 1.4 : 1}
+                        strokeDasharray={isStageActive ? undefined : '4 5'}
                       />
-                      <circle cx={bx + 9} cy={by + 10} r="2.6" fill={tool.color} />
-                      <text
-                        x={bx + 15.5}
-                        y={by + 13.3}
-                        fontSize="8.4"
-                        fontWeight="600"
-                        fill={palette.toolChipText}
-                        className="font-mono"
+
+                      <g
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleSelectStage(stage.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectStage(stage.id);
+                          }
+                        }}
+                        className="cursor-pointer focus:outline-none"
                       >
-                        {tool.name}
+                        <rect
+                          x={zone.badgeX}
+                          y={18}
+                          width={zone.badgeW}
+                          height={54}
+                          rx={12}
+                          className="fill-white/95 dark:fill-slate-900/95 stroke-slate-300 dark:stroke-slate-700"
+                          strokeWidth={1}
+                          filter="url(#pillShadow)"
+                        />
+                        <text
+                          x={zone.badgeX + 12}
+                          y={35}
+                          fontSize={10.5}
+                          fontFamily={SVG_MONO_FONT}
+                          fontWeight={700}
+                          className={
+                            stage.id === 'architecture'
+                              ? 'fill-[#9A7234] dark:fill-[#E5C287]'
+                              : undefined
+                          }
+                          fill={
+                            stage.id === 'architecture' ? undefined : stStyle.accentHex
+                          }
+                        >
+                          STAGE {stage.step}
+                        </text>
+                        <text
+                          x={zone.badgeX + 66}
+                          y={35}
+                          fontSize={12.5}
+                          fontWeight={700}
+                          fontFamily={SVG_SANS_FONT}
+                          className="fill-slate-800 dark:fill-slate-100"
+                        >
+                          {stage.id === 'synthesis'
+                            ? 'AI 与 Agent'
+                            : stage.label.replace(/^\d+\s*/, '')}
+                        </text>
+                        <text
+                          x={zone.badgeX + zone.badgeW - 12}
+                          y={35}
+                          textAnchor="end"
+                          fontSize={11.5}
+                          fontFamily={SVG_MONO_FONT}
+                          fontWeight={700}
+                          className="fill-slate-600 dark:fill-slate-300"
+                        >
+                          {stageMastered}/{stageNodes.length}
+                        </text>
+                        <text
+                          x={zone.badgeX + 12}
+                          y={51}
+                          fontSize={10}
+                          fontFamily={SVG_SANS_FONT}
+                          fontWeight={500}
+                          className="fill-slate-500 dark:fill-slate-400"
+                        >
+                          {stage.shortTag}
+                        </text>
+                        <rect
+                          x={zone.badgeX + 12}
+                          y={61}
+                          width={zone.badgeW - 24}
+                          height={3.5}
+                          rx={2}
+                          className="fill-slate-200 dark:fill-slate-800"
+                        />
+                        <rect
+                          x={zone.badgeX + 12}
+                          y={61}
+                          width={Math.max(4, Math.round((zone.badgeW - 24) * stagePct))}
+                          height={3.5}
+                          rx={2}
+                          fill={stStyle.accentHex}
+                        />
+                      </g>
+
+                      <text
+                        x={zone.x + zone.width / 2}
+                        y={512}
+                        textAnchor="middle"
+                        fontSize={11}
+                        fontFamily={SVG_SANS_FONT}
+                        fontWeight={500}
+                        className="fill-slate-500/95 dark:fill-slate-400/95 pointer-events-none"
+                      >
+                        阶段目标：{stage.milestone}
                       </text>
                     </g>
                   );
                 })}
-              </g>
 
-              {/* X 轴阶段刻度标签 */}
-              <g>
-                {STAGE_X_ANNOTATIONS.map((mark) => (
-                  <text
-                    key={mark.label}
-                    x={mark.x}
-                    y="492"
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fontWeight="600"
-                    fill={palette.axisText}
-                    opacity="0.85"
-                  >
-                    {mark.label}
-                  </text>
+                {/* 2. 分层阶梯山脊剪影与枢纽/顶峰同心等高线 */}
+                <path
+                  d="M 14 526 L 14 480 C 160 442, 260 412, 390 374 C 520 336, 650 278, 825 238 C 965 202, 1085 142, 1266 102 L 1266 526 Z"
+                  fill="url(#ridgeLayerOne)"
+                />
+                <path
+                  d="M 14 526 L 14 498 C 190 466, 320 426, 460 394 C 610 360, 725 312, 875 272 C 1020 232, 1135 180, 1266 154 L 1266 526 Z"
+                  fill="url(#ridgeLayerTwo)"
+                />
+                <path
+                  d="M 300 526 C 490 466, 660 400, 860 342 C 1020 296, 1150 240, 1266 212 L 1266 526 Z"
+                  fill="url(#ridgeLayerThree)"
+                />
+
+                {[54, 88, 128].map((radius) => (
+                  <circle
+                    key={`hub-contour-${radius}`}
+                    cx={926}
+                    cy={224}
+                    r={radius}
+                    fill="none"
+                    stroke="#D4AD72"
+                    strokeOpacity={0.16}
+                    strokeWidth={1}
+                    strokeDasharray="3 6"
+                  />
                 ))}
-              </g>
+                {[48, 84, 124].map((radius) => (
+                  <circle
+                    key={`summit-contour-${radius}`}
+                    cx={1188}
+                    cy={104}
+                    r={radius}
+                    fill="none"
+                    stroke="#10B981"
+                    strokeOpacity={0.16}
+                    strokeWidth={1}
+                    strokeDasharray="4 6"
+                  />
+                ))}
 
-              {/* 18 个可交互航图节点（全量高清展示） */}
-              {CAREER_NODES.map((node) => {
-                const status = masteryMap[node.nodeId] || 'locked';
-                const isSelected =
-                  selectedNodeId === node.nodeId || focusedCareerNode?.id === node.id;
-                const isStageFocused = node.stage === activeStage;
+                <circle cx={926} cy={224} r={62} fill="url(#hubGoldGlow)" />
+                <circle cx={1188} cy={104} r={68} fill="url(#summitEmeraldGlow)" />
 
-                const fillColor =
-                  status === 'mastered'
-                    ? '#10b981'
-                    : status === 'learning'
-                    ? '#D4AD72'
-                    : node.phase === 'shift'
-                    ? '#f43f5e'
-                    : '#64748B';
+                {/* 3. 平滑三次贝塞尔依赖脉络 */}
+                {CAREER_EDGES.map((edge) => {
+                  const fromNode = nodeById.get(edge.from);
+                  const toNode = nodeById.get(edge.to);
+                  if (!fromNode || !toNode) return null;
 
-                const labelText =
-                  status === 'mastered' ? `✓ ${node.shortLabel}` : node.shortLabel;
-                const labelWidth = estimateLabelWidth(labelText);
+                  const mx = (fromNode.graphX + toNode.graphX) / 2;
+                  const pathD = `M ${fromNode.graphX} ${fromNode.graphY} C ${mx} ${fromNode.graphY}, ${mx} ${toNode.graphY}, ${toNode.graphX} ${toNode.graphY}`;
 
-                let pillX: number;
-                let pillY: number;
-                if (node.phase === 'shift') {
-                  pillX = node.x - labelWidth / 2;
-                  pillY = node.y - 32;
-                } else if (node.phase === 'curve2') {
-                  pillX = node.x + 12;
-                  pillY = node.y - 10.5;
-                } else {
-                  pillX = node.x - 12 - labelWidth;
-                  pillY = node.y - 10.5;
-                }
+                  const bothInTrack =
+                    selectedTrack === 'all' ||
+                    (fromNode.tracks.includes(selectedTrack) &&
+                      toNode.tracks.includes(selectedTrack));
 
-                const pillBg = isSelected
-                  ? palette.pillSelectedBg
-                  : status === 'mastered'
-                  ? palette.pillMasteredBg
-                  : status === 'learning'
-                  ? palette.pillLearningBg
-                  : palette.pillBg;
-                const pillBorder = isSelected
-                  ? palette.pillSelectedBorder
-                  : status === 'mastered'
-                  ? palette.pillMasteredBorder
-                  : status === 'learning'
-                  ? palette.pillLearningBorder
-                  : palette.pillBorder;
-                const pillTextColor = isSelected
-                  ? palette.pillSelectedText
-                  : status === 'mastered'
-                  ? palette.pillMasteredText
-                  : status === 'learning'
-                  ? palette.pillLearningText
-                  : palette.pillText;
+                  const touchesHighlight =
+                    edge.from === highlightNodeId || edge.to === highlightNodeId;
 
-                return (
-                  <g
-                    key={node.id}
-                    opacity={1}
-                    onClick={() => handleClickNode(node)}
-                    className="cursor-pointer"
-                  >
-                    {isSelected && (
-                      <circle
-                        cx={node.x}
-                        cy={node.y}
-                        r="10.5"
+                  const bothMastered =
+                    masteryMap[fromNode.nodeId] === 'mastered' &&
+                    masteryMap[toNode.nodeId] === 'mastered';
+
+                  let stroke = '#94A3B8';
+                  let strokeOpacity = edge.primary ? 0.36 : 0.2;
+                  let strokeWidth = edge.primary ? 2.1 : 1.3;
+
+                  if (!bothInTrack) {
+                    strokeOpacity = 0.08;
+                  } else if (touchesHighlight) {
+                    stroke = '#D4AD72';
+                    strokeOpacity = 0.95;
+                    strokeWidth = 2.9;
+                  } else if (bothMastered) {
+                    stroke = '#10B981';
+                    strokeOpacity = 0.85;
+                    strokeWidth = 2.5;
+                  } else if (selectedTrack !== 'all' && bothInTrack) {
+                    stroke = 'url(#trackFlowGrad)';
+                    strokeOpacity = 0.78;
+                    strokeWidth = 2.3;
+                  }
+
+                  return (
+                    <g key={`${edge.from}->${edge.to}`}>
+                      <path
+                        d={pathD}
                         fill="none"
-                        stroke="#38bdf8"
-                        strokeWidth="2"
-                        className="animate-pulse"
+                        stroke={stroke}
+                        strokeOpacity={strokeOpacity}
+                        strokeWidth={strokeWidth}
+                        strokeLinecap="round"
+                        style={{ transition: 'stroke-opacity 220ms ease, stroke-width 220ms ease' }}
                       />
-                    )}
-                    {isStageFocused && !isSelected && (
-                      <circle
-                        cx={node.x}
-                        cy={node.y}
-                        r="8.5"
-                        fill="none"
-                        stroke={getPhaseRingColor(node.phase)}
-                        strokeOpacity="0.65"
-                        strokeWidth="1.4"
-                      />
-                    )}
+                      {((selectedTrack !== 'all' && bothInTrack) || touchesHighlight) && (
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke={touchesHighlight ? '#FDE68A' : '#FFFFFF'}
+                          strokeOpacity={touchesHighlight ? 0.75 : 0.42}
+                          strokeWidth={1.5}
+                          strokeLinecap="round"
+                          className="trajectory-flow-line"
+                        />
+                      )}
+                    </g>
+                  );
+                })}
 
-                    <circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={node.phase === 'shift' ? 6.4 : 5.2}
-                      fill={fillColor}
-                      stroke="#FFFFFF"
-                      strokeWidth="1.6"
-                    />
+                {/* 4. 24 个可交互星轨节点 + 自适应胶囊标签 + 悬浮/选中副标 */}
+                {CAREER_NODES.map((node) => {
+                  const status = masteryMap[node.nodeId] || 'locked';
+                  const isMastered = status === 'mastered';
+                  const isLearning = status === 'learning';
+                  const isSelected = focusedCareerNode.id === node.id;
+                  const isHovered = hoveredNodeId === node.id;
+                  const inTrack =
+                    selectedTrack === 'all' || node.tracks.includes(selectedTrack);
+                  const isHub = node.id === 'shift-ai-era';
+                  const isSummit = node.id === 'c2-harness';
 
-                    {/* 高对比度标签胶囊 */}
-                    <rect
-                      x={pillX}
-                      y={pillY}
-                      width={labelWidth}
-                      height="21"
-                      rx="6"
-                      fill={pillBg}
-                      stroke={pillBorder}
-                      strokeWidth={isSelected ? 1.5 : 1}
-                      filter="url(#pillShadow)"
-                    />
-                    <text
-                      x={pillX + labelWidth / 2}
-                      y={pillY + 13.8}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight={isSelected ? '700' : '600'}
-                      fill={pillTextColor}
+                  const nodeRadius = isHub || isSummit ? 10 : isSelected ? 9 : 7.8;
+                  const pillW = estimatePillWidth(node.shortLabel, isMastered);
+                  const pillH = 25;
+
+                  const pillCenterX = isSummit
+                    ? Math.min(node.graphX - 6, 1260 - pillW / 2)
+                    : Math.max(20 + pillW / 2, Math.min(1260 - pillW / 2, node.graphX));
+                  const pillCenterY = isSummit
+                    ? 68
+                    : node.labelSide === 'above'
+                    ? node.graphY - 28
+                    : node.graphY + 28;
+
+                  const subLabelY =
+                    isSummit
+                      ? pillCenterY - 20
+                      : node.labelSide === 'above'
+                      ? pillCenterY - 20
+                      : pillCenterY + 22;
+
+                  const labelText = isMastered ? `✓ ${node.shortLabel}` : node.shortLabel;
+
+                  return (
+                    <g
+                      key={node.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${node.name} (${isMastered ? '已掌握' : isLearning ? '进行中' : '未点亮'})`}
+                      onClick={() => handleClickNode(node)}
+                      onMouseEnter={() => setHoveredNodeId(node.id)}
+                      onMouseLeave={() => setHoveredNodeId(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleClickNode(node);
+                        }
+                      }}
+                      className="cursor-pointer focus:outline-none"
+                      style={{
+                        opacity: inTrack ? 1 : 0.22,
+                        transition: 'opacity 220ms ease',
+                      }}
                     >
-                      {labelText}
-                    </text>
-                  </g>
-                );
-              })}
+                      {isHub && (
+                        <>
+                          <circle
+                            cx={node.graphX}
+                            cy={node.graphY}
+                            r={18}
+                            fill="none"
+                            stroke="#D4AD72"
+                            strokeOpacity={0.55}
+                            strokeWidth={1.2}
+                            strokeDasharray="3 3"
+                          />
+                          <polygon
+                            points={`${node.graphX},${node.graphY - 14.5} ${node.graphX + 3.5},${node.graphY - 11} ${node.graphX},${node.graphY - 7.5} ${node.graphX - 3.5},${node.graphY - 11}`}
+                            fill="#D4AD72"
+                          />
+                        </>
+                      )}
 
-              {/* 「禾硙」奶牛猫领航员坐标 */}
-              <MiniHeweiCat x={catTargetNode.x} y={catTargetNode.y} />
-            </svg>
+                      {isSummit && (
+                        <path
+                          d={`M ${node.graphX} ${node.graphY - 17} L ${node.graphX + 3} ${node.graphY - 12} L ${node.graphX + 8} ${node.graphY - 9} L ${node.graphX + 3} ${node.graphY - 6} L ${node.graphX} ${node.graphY - 1} L ${node.graphX - 3} ${node.graphY - 6} L ${node.graphX - 8} ${node.graphY - 9} L ${node.graphX - 3} ${node.graphY - 12} Z`}
+                          fill="#10B981"
+                          fillOpacity={0.28}
+                        />
+                      )}
+
+                      {(isSelected || isLearning || isHovered) && (
+                        <circle
+                          cx={node.graphX}
+                          cy={node.graphY}
+                          r={nodeRadius + (isSelected ? 6.5 : 4.5)}
+                          fill="none"
+                          stroke={
+                            isSelected
+                              ? '#D4AD72'
+                              : isMastered
+                              ? '#10B981'
+                              : '#D4AD72'
+                          }
+                          strokeWidth={1.6}
+                          className="trajectory-pulse-ring"
+                        />
+                      )}
+
+                      <circle
+                        cx={node.graphX}
+                        cy={node.graphY}
+                        r={nodeRadius}
+                        fill={
+                          isMastered
+                            ? '#10B981'
+                            : isLearning
+                            ? '#D4AD72'
+                            : isSelected
+                            ? '#1B3B6F'
+                            : '#475569'
+                        }
+                        stroke={isSelected ? '#FDE68A' : '#FFFFFF'}
+                        strokeWidth={isSelected ? 2.4 : 1.7}
+                      />
+
+                      {isMastered && (
+                        <path
+                          d={`M ${node.graphX - 3} ${node.graphY + 0.2} L ${node.graphX - 0.7} ${node.graphY + 2.6} L ${node.graphX + 3.4} ${node.graphY - 2.2}`}
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth={1.7}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
+
+                      <rect
+                        x={pillCenterX - pillW / 2}
+                        y={pillCenterY - pillH / 2}
+                        width={pillW}
+                        height={pillH}
+                        rx={10}
+                        filter="url(#pillShadow)"
+                        className={
+                          isSelected
+                            ? 'fill-[#1B3B6F] stroke-[#D4AD72] dark:fill-[#1E3A8A]'
+                            : isMastered
+                            ? 'fill-emerald-50/95 stroke-emerald-500/70 dark:fill-emerald-950/90 dark:stroke-emerald-400/60'
+                            : isLearning
+                            ? 'fill-amber-50/95 stroke-[#D4AD72]/80 dark:fill-amber-950/90 dark:stroke-[#D4AD72]/70'
+                            : 'fill-white/95 stroke-slate-300 dark:fill-slate-900/95 dark:stroke-slate-600'
+                        }
+                        strokeWidth={isSelected ? 1.5 : 1}
+                      />
+                      <text
+                        x={pillCenterX}
+                        y={pillCenterY + 4.2}
+                        textAnchor="middle"
+                        fontSize={12}
+                        fontFamily={SVG_SANS_FONT}
+                        fontWeight={isSelected || isMastered ? 700 : 600}
+                        className={
+                          isSelected
+                            ? 'fill-white'
+                            : isMastered
+                            ? 'fill-emerald-800 dark:fill-emerald-200'
+                            : isLearning
+                            ? 'fill-amber-900 dark:fill-amber-200'
+                            : 'fill-slate-800 dark:fill-slate-100'
+                        }
+                      >
+                        {labelText}
+                      </text>
+
+                      <text
+                        x={pillCenterX}
+                        y={subLabelY}
+                        textAnchor="middle"
+                        fontSize={isSelected || isHovered ? 10 : 9.5}
+                        fontFamily={SVG_MONO_FONT}
+                        fontWeight={isSelected || isHovered ? 600 : 500}
+                        className={
+                          isSelected || isHovered
+                            ? 'fill-[#9A7234] dark:fill-[#E8CA96] pointer-events-none'
+                            : 'fill-slate-400/90 dark:fill-slate-500 pointer-events-none'
+                        }
+                      >
+                        {node.subLabel}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* 5. 小黑猫坐标滑行徽记 */}
+                <g
+                  aria-hidden="true"
+                  style={{
+                    transform: `translate(${catTargetX}px, ${catTargetY}px)`,
+                    transition: 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <circle cx={0} cy={0} r={13} fill="#D4AD72" fillOpacity={0.22} />
+                  <polygon points="-7,-3 -9,-11 -2,-7" fill="#181E29" stroke="#D4AD72" strokeWidth={1} />
+                  <polygon points="7,-3 9,-11 2,-7" fill="#181E29" stroke="#D4AD72" strokeWidth={1} />
+                  <circle cx={0} cy={0} r={7.5} fill="#181E29" stroke="#D4AD72" strokeWidth={1.2} />
+                  <path d="M -3.8 1.8 Q 0 -1 3.8 1.8 Q 3.8 5.5 0 6 Q -3.8 5.5 -3.8 1.8 Z" fill="#F8F5EE" />
+                  <circle cx={-2.6} cy={-1} r={1.3} fill="#FBBF24" />
+                  <circle cx={2.6} cy={-1} r={1.3} fill="#FBBF24" />
+                </g>
+              </svg>
+            </div>
           </div>
 
-          {/* 底部 15 秒故事播映控制台 */}
-          <div
-            className={`px-4 sm:px-5 ${
-              fullHeight ? 'py-2.5 space-y-2 shrink-0' : 'py-3.5 space-y-3'
-            } border-t border-black/10 dark:border-white/10 bg-white/80 dark:bg-[#0E1526]/95`}
-          >
+          {/* 底部学习指挥台：按钮上移首行右端对齐，下方全宽展示内容与前后置跳转 */}
+          <div className="px-4 sm:px-5 py-2 space-y-1.5 border-t border-line-subtle bg-surface-raised/95 shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {CAREER_STAGES.map((st) => {
                   const active = st.id === activeStage;
+                  const stStyle = STAGE_STYLES[st.id];
                   return (
                     <button
                       key={st.id}
@@ -774,7 +920,7 @@ export default function CareerTrajectoryTheater({
                       onClick={() => handleSelectStage(st.id)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition border ${
                         active
-                          ? 'bg-brand-primary text-content-inverse border-transparent shadow-xs'
+                          ? `${stStyle.pillActive} shadow-xs`
                           : 'bg-surface-muted/80 text-content-secondary border-line-subtle hover:text-content-primary'
                       }`}
                     >
@@ -788,83 +934,164 @@ export default function CareerTrajectoryTheater({
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D4AD72] hover:bg-[#e0bd86] text-[#0E1116] text-xs font-bold shadow-xs transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#D4AD72] hover:bg-[#e0bd86] text-[#0E1116] text-xs font-bold shadow-xs transition"
                 >
                   {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlaying ? '暂停剧场' : '播映跃迁故事'}</span>
+                  <span>{isPlaying ? '暂停导览' : '循迹导览'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPlaySpeed((s) => (s === 1 ? 1.5 : 1))}
-                  className="px-2 py-1.5 rounded-xl bg-surface-muted border border-line-subtle text-[11px] font-mono font-bold text-content-primary"
+                  className="px-2 py-1 rounded-xl bg-surface-muted border border-line-subtle text-[11px] font-mono font-bold text-content-primary"
                 >
                   {playSpeed}x
                 </button>
               </div>
             </div>
 
-            {/* 同步旁白与当前聚焦节点直达条 */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-surface-muted/70 border border-line-subtle">
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-mono font-bold text-[#9A7234] dark:text-[#D4AD72]">
+            <div className="px-3.5 py-2.5 rounded-xl bg-surface-muted/70 border border-line-subtle flex flex-col justify-between gap-1.5 lg:h-[138px] lg:overflow-hidden">
+              {/* 第 1 行：左侧标题与技术栈 + 右侧操作按钮 */}
+              <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:h-[26px]">
+                <div className="flex items-center gap-2 text-xs min-w-0 overflow-hidden">
+                  <span className="font-mono font-bold text-[#9A7234] dark:text-[#D4AD72] shrink-0">
                     {activeStageMeta.label}
                   </span>
-                  <span className="text-content-muted">·</span>
-                  <span className="font-semibold text-content-primary truncate">
-                    当前坐标：{focusedCareerNode.name}
+                  <span className="text-content-muted shrink-0">·</span>
+                  <span className="text-sm font-bold text-content-primary shrink-0">
+                    {focusedCareerNode.name}
                   </span>
+                  <div className="hidden sm:flex items-center gap-1 overflow-hidden">
+                    {focusedCareerNode.techStack.map((tech) => (
+                      <span
+                        key={tech}
+                        className="px-1.5 py-0.5 rounded bg-surface-raised border border-line-subtle text-[10px] font-mono text-content-secondary shrink-0"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-xs text-content-secondary leading-relaxed">
-                  {activeStageMeta.caption}
-                </p>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cur = masteryMap[focusedCareerNode.nodeId] || 'locked';
+                      onSetMastery(
+                        focusedCareerNode.nodeId,
+                        cur === 'mastered' ? 'learning' : 'mastered'
+                      );
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
+                  >
+                    {(masteryMap[focusedCareerNode.nodeId] || 'locked') === 'mastered'
+                      ? '✓ 已掌握'
+                      : '点亮当前节点'}
+                  </button>
+                  {focusedCareerNode.atlasHref &&
+                    (onOpenAtlasItem && parsedAtlasLink ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenAtlasItem(parsedAtlasLink.domain, parsedAtlasLink.item)
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#D4AD72]" />
+                        <span>图鉴溯源</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href={focusedCareerNode.atlasHref}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#D4AD72]" />
+                        <span>图鉴溯源</span>
+                      </Link>
+                    ))}
+                  {focusedCareerNode.practiceHref && (
+                    <Link
+                      href={focusedCareerNode.practiceHref}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-sky-500/50 transition"
+                    >
+                      <Code2 className="w-3 h-3 text-sky-500" />
+                      <span>闯关 / 实操</span>
+                    </Link>
+                  )}
+                  <Link
+                    href={focusedCareerNode.studyHref}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-bold bg-brand-primary text-content-inverse hover:bg-brand-hover transition"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    <span>进入学习</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cur = masteryMap[focusedCareerNode.nodeId] || 'locked';
-                    onSetMastery(
-                      focusedCareerNode.nodeId,
-                      cur === 'mastered' ? 'learning' : 'mastered'
-                    );
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
+              {/* 第 2 行：单行简介 */}
+              <p
+                title={focusedCareerNode.summary}
+                className="text-xs text-content-secondary leading-[18px] lg:h-[18px] lg:truncate"
+              >
+                {focusedCareerNode.summary}
+              </p>
+
+              {/* 第 3 行：独立实战产出徽条 */}
+              <div className="flex items-center lg:h-[24px] min-w-0">
+                <div
+                  title={focusedCareerNode.deliverable}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#D4AD72]/12 border border-[#D4AD72]/35 text-[11px] text-[#8A6220] dark:text-[#F3D39B] max-w-full min-w-0"
                 >
-                  {(masteryMap[focusedCareerNode.nodeId] || 'locked') === 'mastered'
-                    ? '✓ 已掌握'
-                    : '点亮当前节点'}
-                </button>
-                {focusedCareerNode.atlasHref &&
-                  (onOpenAtlasItem && parsedAtlasLink ? (
+                  <Target className="w-3 h-3 shrink-0" />
+                  <span className="font-semibold shrink-0">实战产出：</span>
+                  <span className="truncate">{focusedCareerNode.deliverable}</span>
+                </div>
+              </div>
+
+              {/* 第 4 行：前置与进阶脉络行（固定单行不折行） */}
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto lg:h-[22px] no-scrollbar">
+                {focusedCareerNode.prerequisites.map((preName) => {
+                  const preNode = nodeByName.get(preName);
+                  return preNode ? (
                     <button
+                      key={`pre-${preName}`}
                       type="button"
-                      onClick={() =>
-                        onOpenAtlasItem(parsedAtlasLink.domain, parsedAtlasLink.item)
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                      onClick={() => handleClickNode(preNode)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-[10.5px] font-medium text-sky-700 dark:text-sky-300 transition shrink-0"
                     >
-                      <Sparkles className="w-3 h-3 text-[#D4AD72]" />
-                      <span>图鉴溯源</span>
+                      <span>前置：{preName}</span>
                     </button>
-                  ) : (
-                    <Link
-                      href={focusedCareerNode.atlasHref}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface-raised text-content-primary border border-line-subtle hover:border-[#D4AD72]/50 transition"
+                  ) : null;
+                })}
+                {focusedCareerNode.nextSteps.map((nextName) => {
+                  const nextNode = nodeByName.get(nextName);
+                  return nextNode ? (
+                    <button
+                      key={`next-${nextName}`}
+                      type="button"
+                      onClick={() => handleClickNode(nextNode)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300 transition shrink-0"
                     >
-                      <Sparkles className="w-3 h-3 text-[#D4AD72]" />
-                      <span>图鉴溯源</span>
-                    </Link>
-                  ))}
-                <Link
-                  href={focusedCareerNode.studyHref}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-brand-primary text-content-inverse hover:bg-brand-hover transition"
-                >
-                  <BookOpen className="w-3 h-3" />
-                  <span>进入学习</span>
-                  <ArrowRight className="w-3 h-3" />
-                </Link>
+                      <span>进阶：{nextName} →</span>
+                    </button>
+                  ) : null;
+                })}
+              </div>
+
+              {/* 第 5 行：核心要点行（固定单行不折行） */}
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto lg:h-[22px] no-scrollbar">
+                <span className="text-[10.5px] font-semibold text-content-muted shrink-0">
+                  核心要点：
+                </span>
+                {focusedCareerNode.keyPoints.map((kp) => (
+                  <span
+                    key={kp}
+                    className="px-2 py-0.5 rounded-md bg-surface-raised border border-line-subtle text-[10.5px] text-content-muted shrink-0"
+                  >
+                    {kp}
+                  </span>
+                ))}
               </div>
             </div>
           </div>

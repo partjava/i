@@ -27,8 +27,8 @@
       justify-content: flex-end !important;
     }
     html.is-embedded #bottom-bar {
-      padding: 12px 16px !important;
-      justify-content: space-between !important;
+      padding: 12px 68px 18px 24px !important;
+      justify-content: flex-end !important;
     }
   </style>
 </head>
@@ -109,7 +109,7 @@
 
       <div class="pt-2 flex flex-wrap items-center gap-3.5">
         <button id="btn-hero-explore" class="btn-primary-gold px-6 py-3 rounded-full text-xs sm:text-sm font-medium tracking-wide flex items-center gap-2">
-          <span>开始探索</span>
+          <span id="btn-hero-explore-label">开始探索</span>
           <span>→</span>
         </button>
         <button id="btn-hero-projects" class="btn-secondary-ghost px-6 py-3 rounded-full text-xs sm:text-sm font-medium tracking-wide">
@@ -132,7 +132,7 @@
     <!-- 中部：向下滚动浏览平台引导按钮 & 聚焦“技术手稿 (Knowledge)”模式时显现的翻页控制条 -->
     <div class="flex items-center gap-3">
       <button id="btn-scroll-down" class="pointer-events-auto glass-pill rounded-full px-4 py-1.5 text-[11px] font-mono-code text-[#D4AD72] hover:text-[#F2E9DC] border border-[#D4AD72]/35 hover:border-[#D4AD72]/70 transition flex items-center gap-2 shadow-lg">
-        <span>向下滚动浏览平台</span>
+        <span id="btn-scroll-down-label">向下滚动浏览平台</span>
         <span class="animate-bounce inline-block">↓</span>
       </button>
 
@@ -148,22 +148,22 @@
 
     <!-- 右侧：可展开的「工作台控制」微件（收纳番茄钟、灯光色温、翻页与重播） -->
     <div class="pointer-events-auto relative">
-      <button id="btn-studio-settings" class="glass-pill rounded-full px-4 py-1.5 text-[11px] font-mono-code text-[#F2E9DC]/80 hover:text-[#D4AD72] hover:border-[#D4AD72]/40 transition flex items-center gap-2">
-        <span>Studio Controls</span>
+      <button id="btn-studio-settings" class="glass-pill rounded-full px-4 py-1.5 text-[11px] font-mono-code text-[#F2E9DC]/80 hover:text-[#D4AD72] hover:border-[#D4AD72]/40 transition flex items-center gap-2 whitespace-nowrap">
+        <span id="btn-studio-settings-label">Studio Controls</span>
         <span id="pomo-mini-badge" class="text-[#D4AD72]">25:00</span>
       </button>
 
       <!-- 弹出式控制面板 -->
       <div id="studio-settings-popover" class="hidden absolute bottom-11 right-0 w-72 glass-panel rounded-2xl p-4 space-y-4 border border-white/10">
         <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
-          <span class="text-[11px] font-mono-code uppercase tracking-wider text-[#D4AD72]">Workspace Controls</span>
+          <span id="popover-title" class="text-[11px] font-mono-code uppercase tracking-wider text-[#D4AD72]">Workspace Controls</span>
           <button id="btn-replay-intro" class="text-[11px] font-mono-code text-[#67D9D2] hover:underline">↺ 重播开屏</button>
         </div>
 
         <!-- 番茄专注时钟 -->
         <div class="flex items-center justify-between">
           <div>
-            <div class="text-xs font-medium text-[#F2E9DC]">Pomodoro 专注计时</div>
+            <div id="pomo-title" class="text-xs font-medium text-[#F2E9DC]">Pomodoro 专注计时</div>
             <div id="pomo-time-display" class="text-sm font-mono-code text-[#D4AD72]">25:00</div>
           </div>
           <div class="flex items-center gap-1.5">
@@ -174,13 +174,13 @@
 
         <!-- 台灯色温与开关 -->
         <div class="flex items-center justify-between">
-          <span class="text-xs text-[#F2E9DC]/80">建筑台灯照明</span>
+          <span id="lamp-title" class="text-xs text-[#F2E9DC]/80">建筑台灯照明</span>
           <button id="btn-lamp-cycle" class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-mono-code text-[#D4AD72]">2850K 暖光</button>
         </div>
 
         <!-- 手稿快速翻页 -->
         <div class="flex items-center justify-between">
-          <span class="text-xs text-[#F2E9DC]/80">技术手稿翻页</span>
+          <span id="manuscript-flip-title" class="text-xs text-[#F2E9DC]/80">技术手稿翻页</span>
           <div class="flex items-center gap-1.5">
             <button id="btn-pop-prev" class="px-2.5 py-1 rounded-full bg-white/5 text-xs text-[#F2E9DC]">←</button>
             <button id="btn-pop-next" class="px-2.5 py-1 rounded-full bg-white/5 text-xs text-[#F2E9DC]">→</button>
@@ -232,7 +232,7 @@
           </div>
           <section class="ds-preview">
             <div class="ds-preview-top">
-              <div class="ds-preview-label">显示器代码预览</div>
+              <div id="ds-preview-title" class="ds-preview-label">显示器代码预览</div>
               <div class="ds-side-switch">
                 <button id="ds-left-page" type="button" class="ds-folio active" data-ds-side="0">左页代码</button>
                 <button id="ds-right-page" type="button" class="ds-folio" data-ds-side="1">右页代码</button>
@@ -300,13 +300,13 @@
   </div>
 
   <!-- 按职责拆分的 8 个核心脚本模块 -->
-  <script src="./js/01-audio.js"></script>
-  <script src="./js/02-manuscript-data.js"></script>
-  <script src="./js/03-scene-room.js"></script>
-  <script src="./js/04-display-ide.js"></script>
-  <script src="./js/05-book-hologram.js"></script>
-  <script src="./js/06-desk-props.js"></script>
-  <script src="./js/07-controllers-director.js"></script>
-  <script src="./js/08-interactions-main.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/manuscript-data.js"></script>
+  <script src="./js/scene-room.js"></script>
+  <script src="./js/display-ide.js"></script>
+  <script src="./js/book-hologram.js"></script>
+  <script src="./js/desk-props.js"></script>
+  <script src="./js/controllers-director.js"></script>
+  <script src="./js/interactions-main.js"></script>
 </body>
 </html>

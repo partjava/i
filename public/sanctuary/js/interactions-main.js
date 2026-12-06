@@ -11,19 +11,117 @@
     let hoveredKeyItem = null;
     let rightCornerHover = 0, leftCornerHover = 0;
 
+    let sanctuaryLocale = (() => {
+      try {
+        return window.localStorage.getItem('language') === 'en' ? 'en' : 'zh';
+      } catch {
+        return 'zh';
+      }
+    })();
+    let isFullscreenModal = false;
+    window.__SANCTUARY_LOCALE__ = sanctuaryLocale;
+
+    const SANCTUARY_I18N = {
+      zh: {
+        nav: { home: '首页', projects: '代码实验', knowledge: '技术手稿', about: '关于' },
+        skipIntro: '跳过开屏 →',
+        ambientTitle: '夜雨环境白噪音',
+        heroExplore: '开始探索',
+        heroProjects: '查看项目',
+        bottomHint: '悬停并点击显示器、手稿或台灯进行交互 · 移动鼠标感受空间景深',
+        scrollDown: '向下滚动浏览平台',
+        scrollExitFullscreen: '向下滑动退出全屏',
+        bookPrev: '← 上一页',
+        bookNext: '下一页 →',
+        readFull: '阅读全文',
+        bookBack: '返回全景',
+        studioControls: '书房控制',
+        popoverTitle: '书房控制台',
+        replayIntro: '↺ 重播开屏',
+        pomoTitle: '番茄专注计时',
+        pomoReset: '重置',
+        pomoStates: { idle: '开始', running: '暂停', paused: '继续', done: '完成' },
+        lampTitle: '建筑台灯照明',
+        lampModes: ['2850K 暖光', '4200K 柔白', '台灯: 待机'],
+        manuscriptFlipTitle: '技术手稿翻页',
+        wsKey: '⌨ \u00a0敲击键盘',
+        wsPage: '▤ \u00a0翻阅书页',
+        wsExit: '↖ \u00a0返回首页',
+        projectsToBook: '翻阅书本 →',
+        closeProjects: '返回书房 (ESC)',
+        dsPreviewTitle: '显示器代码预览',
+        dsLeftPage: '左页代码',
+        dsRightPage: '右页代码',
+        dsCopyCode: '复制代码',
+        closeDrawer: '关闭 ✕',
+        drawerPrev: '← 上一跨页',
+        drawerNext: '下一跨页 →',
+        closeAbout: '返回 (ESC)',
+        kbKeyActionSub: '点击同步算法代码并进入实验室 (Code Lab)',
+        kbKeySub: '点击触发局部机械轴体 · 双击打开代码实验室',
+        kbKeyTitlePrefix: 'CNC 机械键盘',
+        hover: {
+          MONITOR: { title: 'Studio Display', sub: '点击进入 C++ 数据结构实验室 (Code Lab)', color: '#67D9D2' },
+          BOOK_RIGHT: { title: '精装技术手稿', sub: '点击翻阅或进入 Knowledge', color: '#D4AD72' },
+          BOOK_LEFT: { title: '精装技术手稿', sub: '点击回翻或进入 Knowledge', color: '#D4AD72' },
+          LAMP: { title: '建筑平衡臂台灯', sub: '点击切换色温与照明', color: '#D4AD72' },
+          KEYBOARD: { title: 'CNC 机械键盘', sub: '点击按下键帽，触发触觉音效与代码反馈', color: '#67D9D2' },
+          COFFEE: { title: '手冲浓缩咖啡', sub: '点击品尝或续杯', color: '#D4AD72' },
+        },
+      },
+      en: {
+        nav: { home: 'Home', projects: 'Code Lab', knowledge: 'Knowledge', about: 'About' },
+        skipIntro: 'Skip Intro →',
+        ambientTitle: 'Ambient Rain Audio',
+        heroExplore: 'Explore',
+        heroProjects: 'Code Lab',
+        bottomHint: 'Hover & click display, book, or lamp to interact · Move cursor for depth',
+        scrollDown: 'Scroll to Platform',
+        scrollExitFullscreen: 'Scroll Down to Exit',
+        bookPrev: '← Prev',
+        bookNext: 'Next →',
+        readFull: 'Read Full',
+        bookBack: 'Overview',
+        studioControls: 'Studio Controls',
+        popoverTitle: 'Workspace Controls',
+        replayIntro: '↺ Replay',
+        pomoTitle: 'Pomodoro Timer',
+        pomoReset: 'Reset',
+        pomoStates: { idle: 'Start', running: 'Pause', paused: 'Resume', done: 'Done' },
+        lampTitle: 'Desk Lamp',
+        lampModes: ['2850K Warm', '4200K Daylight', 'Lamp: Off'],
+        manuscriptFlipTitle: 'Flip Manuscript',
+        wsKey: '⌨ \u00a0Type Key',
+        wsPage: '▤ \u00a0Flip Page',
+        wsExit: '↖ \u00a0Back Home',
+        projectsToBook: 'Open Book →',
+        closeProjects: 'Back (ESC)',
+        dsPreviewTitle: 'Display Code Preview',
+        dsLeftPage: 'Left Page',
+        dsRightPage: 'Right Page',
+        dsCopyCode: 'Copy Code',
+        closeDrawer: 'Close ✕',
+        drawerPrev: '← Prev Spread',
+        drawerNext: 'Next Spread →',
+        closeAbout: 'Back (ESC)',
+        kbKeyActionSub: 'Click to sync algorithm & launch Code Lab',
+        kbKeySub: 'Click for tactile keystroke · Double-click to open Code Lab',
+        kbKeyTitlePrefix: 'Mechanical Keyboard',
+        hover: {
+          MONITOR: { title: 'Studio Display', sub: 'Click to open C++ Data Structures Code Lab', color: '#67D9D2' },
+          BOOK_RIGHT: { title: 'Technical Manuscript', sub: 'Click to flip forward or enter Knowledge', color: '#D4AD72' },
+          BOOK_LEFT: { title: 'Technical Manuscript', sub: 'Click to flip back or enter Knowledge', color: '#D4AD72' },
+          LAMP: { title: 'Architect Desk Lamp', sub: 'Click to cycle lighting temperature', color: '#D4AD72' },
+          KEYBOARD: { title: 'Mechanical Keyboard', sub: 'Click keys for tactile sound & live code flash', color: '#67D9D2' },
+          COFFEE: { title: 'Pour-over Espresso', sub: 'Click to sip or refill', color: '#D4AD72' },
+        },
+      },
+    };
+
     const hoverTooltip = document.getElementById('hover-tooltip');
     const tooltipTitle = document.getElementById('tooltip-title');
     const tooltipSub = document.getElementById('tooltip-sub');
     const tooltipDot = document.getElementById('tooltip-dot');
-
-    const HOVER_METADATA = {
-      MONITOR: { title: 'Studio Display', sub: '点击进入 C++ 数据结构实验室 (Code Lab)', color: '#67D9D2' },
-      BOOK_RIGHT: { title: '精装技术手稿', sub: '点击翻阅或进入 Knowledge', color: '#D4AD72' },
-      BOOK_LEFT: { title: '精装技术手稿', sub: '点击回翻或进入 Knowledge', color: '#D4AD72' },
-      LAMP: { title: '建筑平衡臂台灯', sub: '点击切换色温与照明', color: '#D4AD72' },
-      KEYBOARD: { title: 'CNC 机械键盘', sub: '点击按下键帽，触发触觉音效与代码反馈', color: '#67D9D2' },
-      COFFEE: { title: '手冲浓缩咖啡', sub: '点击品尝或续杯', color: '#D4AD72' }
-    };
 
     const interactiveObjects = [
       screenMesh, monitorChassis,
@@ -57,13 +155,12 @@
         hoveredKeyItem = hitObj.userData.keyItem || null;
         document.body.style.cursor = 'pointer';
 
-        const meta = HOVER_METADATA[type];
+        const dict = SANCTUARY_I18N[sanctuaryLocale] || SANCTUARY_I18N.zh;
+        const meta = dict.hover[type];
         if (meta) {
           if (type === 'KEYBOARD' && hoveredKeyItem) {
-            tooltipTitle.textContent = `CNC 机械键盘 [${hoveredKeyItem.label}]`;
-            tooltipSub.textContent = hoveredKeyItem.isActionKey
-              ? '点击同步算法代码并进入实验室 (Code Lab)'
-              : '点击触发局部机械轴体 · 双击打开代码实验室';
+            tooltipTitle.textContent = `${dict.kbKeyTitlePrefix} [${hoveredKeyItem.label}]`;
+            tooltipSub.textContent = hoveredKeyItem.isActionKey ? dict.kbKeyActionSub : dict.kbKeySub;
           } else {
             tooltipTitle.textContent = meta.title;
             tooltipSub.textContent = meta.sub;
@@ -130,20 +227,19 @@
     function cycleLampKelvinMode() {
       lampMode = (lampMode + 1) % 3;
       SoundEngine.playClick(760);
+      const dict = SANCTUARY_I18N[sanctuaryLocale] || SANCTUARY_I18N.zh;
       if (lampMode === 0) {
         lampKeySpot.color.setHex(0xffdfb0);
         lightConeMat.color.setHex(0xffdfb0);
         setLampIllumination(1.0);
-        btnLampCycle.textContent = '2850K 暖光';
       } else if (lampMode === 1) {
         lampKeySpot.color.setHex(0xf2f7ff);
         lightConeMat.color.setHex(0xf2f7ff);
         setLampIllumination(1.1);
-        btnLampCycle.textContent = '4200K 柔白';
       } else {
         setLampIllumination(0.0);
-        btnLampCycle.textContent = '台灯: 待机';
       }
+      if (btnLampCycle) btnLampCycle.textContent = dict.lampModes[lampMode];
     }
 
     // 机械键盘真实局部按键下压 (1~3 个相邻键帽) + 柔和青白背光扩散 + 屏幕代码刷新 + 渐进式模块切换
@@ -383,6 +479,7 @@
     // 番茄专注计时器
     let pomoSeconds = 25 * 60;
     let pomoInterval = null;
+    let pomoState = 'idle'; // 'idle' | 'running' | 'paused' | 'done'
     const pomoDisplay = document.getElementById('pomo-time-display');
     const pomoMiniBadge = document.getElementById('pomo-mini-badge');
     const btnPomoToggle = document.getElementById('btn-pomo-toggle');
@@ -394,14 +491,21 @@
       pomoMiniBadge.textContent = `${m}:${s}`;
     }
 
+    function syncPomoToggleLabel() {
+      const dict = SANCTUARY_I18N[sanctuaryLocale] || SANCTUARY_I18N.zh;
+      if (btnPomoToggle) btnPomoToggle.textContent = dict.pomoStates[pomoState];
+    }
+
     btnPomoToggle.addEventListener('click', () => {
       SoundEngine.playClick(680);
       if (pomoInterval) {
         clearInterval(pomoInterval);
         pomoInterval = null;
-        btnPomoToggle.textContent = '继续';
+        pomoState = 'paused';
+        syncPomoToggleLabel();
       } else {
-        btnPomoToggle.textContent = '暂停';
+        pomoState = 'running';
+        syncPomoToggleLabel();
         pomoInterval = setInterval(() => {
           if (pomoSeconds > 0) {
             pomoSeconds--;
@@ -409,7 +513,8 @@
           } else {
             clearInterval(pomoInterval);
             pomoInterval = null;
-            btnPomoToggle.textContent = '完成';
+            pomoState = 'done';
+            syncPomoToggleLabel();
           }
         }, 1000);
       }
@@ -420,7 +525,68 @@
       pomoInterval = null;
       pomoSeconds = 25 * 60;
       updatePomoText();
-      btnPomoToggle.textContent = '开始';
+      pomoState = 'idle';
+      syncPomoToggleLabel();
+    });
+
+    function applySanctuaryLocale(nextLocale) {
+      sanctuaryLocale = nextLocale === 'en' ? 'en' : 'zh';
+      window.__SANCTUARY_LOCALE__ = sanctuaryLocale;
+      document.documentElement.lang = sanctuaryLocale === 'en' ? 'en' : 'zh-CN';
+      const dict = SANCTUARY_I18N[sanctuaryLocale];
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+
+      document.querySelectorAll('.nav-link').forEach((btn) => {
+        const route = btn.dataset.route;
+        if (route && dict.nav[route]) btn.textContent = dict.nav[route];
+      });
+
+      setText('btn-skip-intro', dict.skipIntro);
+      const ambientBtn = document.getElementById('btn-ambient-audio');
+      if (ambientBtn) ambientBtn.setAttribute('title', dict.ambientTitle);
+      setText('btn-hero-explore-label', dict.heroExplore);
+      setText('btn-hero-projects', dict.heroProjects);
+      setText('bottom-hint-text', dict.bottomHint);
+      setText('btn-scroll-down-label', isFullscreenModal ? dict.scrollExitFullscreen : dict.scrollDown);
+      setText('btn-book-prev', dict.bookPrev);
+      setText('btn-book-next', dict.bookNext);
+      setText('btn-open-manuscript-drawer', dict.readFull);
+      setText('btn-book-back', dict.bookBack);
+      setText('btn-studio-settings-label', dict.studioControls);
+      setText('popover-title', dict.popoverTitle);
+      setText('btn-replay-intro', dict.replayIntro);
+      setText('pomo-title', dict.pomoTitle);
+      setText('btn-pomo-reset', dict.pomoReset);
+      syncPomoToggleLabel();
+      setText('lamp-title', dict.lampTitle);
+      if (btnLampCycle) btnLampCycle.textContent = dict.lampModes[lampMode] || dict.lampModes[0];
+      setText('manuscript-flip-title', dict.manuscriptFlipTitle);
+      setText('workspace-key-demo', dict.wsKey);
+      setText('workspace-page-demo', dict.wsPage);
+      setText('workspace-exit', dict.wsExit);
+      setText('btn-projects-to-book', dict.projectsToBook);
+      setText('btn-close-projects', dict.closeProjects);
+      setText('ds-preview-title', dict.dsPreviewTitle);
+      setText('ds-left-page', dict.dsLeftPage);
+      setText('ds-right-page', dict.dsRightPage);
+      setText('ds-copy-code', dict.dsCopyCode);
+      setText('btn-close-drawer', dict.closeDrawer);
+      setText('btn-drawer-prev', dict.drawerPrev);
+      setText('btn-drawer-next', dict.drawerNext);
+      setText('btn-close-about', dict.closeAbout);
+      if (typeof updateLearningConsole === 'function') {
+        updateLearningConsole();
+      }
+    }
+    applySanctuaryLocale(sanctuaryLocale);
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'language') {
+        applySanctuaryLocale(e.newValue === 'en' ? 'en' : 'zh');
+      }
     });
 
     window.addEventListener('keydown', (e) => {
@@ -563,7 +729,7 @@
       renderer.render(scene, camera);
     }
 
-    // 视口可见性控制、首页悬停联动与父窗口向下滚动联动
+    // 视口可见性控制、首页悬停联动、语言联动与父窗口向下滚动联动
     window.addEventListener('message', (event) => {
       if (!event.data || typeof event.data !== 'object') return;
       if (event.data.type === 'SANCTUARY_VISIBILITY') {
@@ -574,8 +740,43 @@
           targetMouseX = 0;
           targetMouseY = 0;
         }
+      } else if (event.data.type === 'SANCTUARY_LOCALE') {
+        if (typeof event.data.fullscreenModal === 'boolean') {
+          isFullscreenModal = event.data.fullscreenModal;
+        }
+        applySanctuaryLocale(event.data.locale);
       }
     });
+
+    // 移动端触控上滑（相当于向下浏览页面）：在非弹窗区域上滑直接触发退出全屏/向下浏览
+    let touchSwipeStartY = null;
+    window.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) {
+        touchSwipeStartY = null;
+        return;
+      }
+      if (
+        e.target &&
+        e.target.closest &&
+        e.target.closest('.custom-scroll, #projects-dialog, #about-dialog, #manuscript-drawer')
+      ) {
+        touchSwipeStartY = null;
+        return;
+      }
+      if (currentRoute === 'PROJECTS' || currentRoute === 'ABOUT') {
+        touchSwipeStartY = null;
+        return;
+      }
+      touchSwipeStartY = e.touches[0].clientY;
+    }, { passive: true });
+    window.addEventListener('touchend', (e) => {
+      if (touchSwipeStartY === null || !e.changedTouches || !e.changedTouches.length) return;
+      const dy = touchSwipeStartY - e.changedTouches[0].clientY;
+      touchSwipeStartY = null;
+      if (!isEmbedded && dy > 56 && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'SANCTUARY_SCROLL_DOWN' }, '*');
+      }
+    }, { passive: true });
 
     const btnScrollDown = document.getElementById('btn-scroll-down');
     if (btnScrollDown) {

@@ -110,6 +110,8 @@ export const UI_DICT = {
     engines: {
       heading: '三大核心学习模块',
       sub: '点击卡片直达对应模块 · 悬停卡片上方浮出页面实时预览，卡片二支持点击数组演示二分',
+      itAtlasLink: 'IT 发展演进 120',
+      aiRoadmapLink: 'AI 跃迁航图',
       academyLink: '进入课程书院',
       card1Unit: '道精选题目',
       card1Title: '星图闯关训练',
@@ -232,6 +234,8 @@ export const UI_DICT = {
     engines: {
       heading: 'Core Learning Engines',
       sub: 'Hover cards for live mini-window previews · Click array cells in Card 2 to run Binary Search',
+      itAtlasLink: 'IT Atlas 120',
+      aiRoadmapLink: 'AI Roadmap',
       academyLink: 'Course Academy',
       card1Unit: 'Challenges',
       card1Title: 'Star-Map Coding Arena',
