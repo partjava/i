@@ -42,7 +42,7 @@ export function generateMachineLearningSteps(
       return genLstm3DSteps();
     case 'flow-matching':
     case 'xgboost':
-      return generateMachineLearning2026Steps(algorithm, params);
+      return generateMachineLearning2026Steps(algorithm);
     default:
       return genKMeans3DSteps(params);
   }

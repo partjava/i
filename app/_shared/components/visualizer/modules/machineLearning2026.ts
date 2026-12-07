@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MLHyperParams, VisualizationStep } from '../types';
+import { VisualizationStep } from '../types';
 import {
   createEnergyArc,
   createGlowingBeam,
@@ -8,8 +8,7 @@ import {
 } from '../core/HudSpriteCache';
 
 export function generateMachineLearning2026Steps(
-  algorithm: string,
-  _params?: MLHyperParams
+  algorithm: string
 ): VisualizationStep[] {
   switch (algorithm) {
     case 'flow-matching':

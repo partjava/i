@@ -497,7 +497,7 @@ function genKmpSteps(): VisualizationStep[] {
     { i: 9, j: 4, matched: true, stageLabel: '5. 全模式串精确命中返回', phase: 'done', desc: 'KMP 演示完结：最大边框 next[] 将历史匹配信息无损转化为前跳势能' },
   ];
 
-  return events.map((ev, idx) => ({
+  return events.map((ev) => ({
     type: 'search-kmp',
     txt,
     pat,

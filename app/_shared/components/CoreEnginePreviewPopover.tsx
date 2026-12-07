@@ -3,6 +3,7 @@
 import React from 'react';
 import { CheckCircle2, Play, Sparkles, Network } from 'lucide-react';
 import { UI_DICT, type Locale } from '../lib/i18n';
+import { ALGORITHM_REGISTRY } from './visualizer/registry';
 
 export type EnginePreviewKind = 'challenges' | 'visualizer' | 'galaxy';
 
@@ -170,7 +171,7 @@ export default function CoreEnginePreviewPopover({
                 <span className="w-4 rounded-t bg-[#475569] h-9" />
               </div>
               <div className="flex items-center justify-between text-[9px] font-code text-[#C5CBD6]">
-                <span>37 · 3D Scene</span>
+                <span>{ALGORITHM_REGISTRY.length} · 3D Scene</span>
                 <span className="inline-flex items-center gap-0.5 text-[#D4AD72]">
                   <Play className="w-2.5 h-2.5 fill-current" /> 60 FPS
                 </span>

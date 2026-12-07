@@ -1119,7 +1119,7 @@ export default function Home() {
             </div>
           </MistGlassSpotlight>
 
-          <div className="relative z-10 lg:col-span-7 lg:-ml-16 xl:-ml-20 2xl:-ml-24">
+          <div className="relative z-10 lg:col-span-7 lg:-ml-8 xl:-ml-10 2xl:-ml-12">
             <SanctuaryHero embedded focusTarget={hoveredFocus} />
           </div>
         </div>

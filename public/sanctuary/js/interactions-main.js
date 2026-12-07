@@ -35,10 +35,10 @@
         bookNext: '下一页 →',
         readFull: '阅读全文',
         bookBack: '返回全景',
-        studioControls: '书房控制',
-        popoverTitle: '书房控制台',
+        studioControls: '禾硙书房控制',
+        popoverTitle: '禾硙书房控制台',
         replayIntro: '↺ 重播开屏',
-        pomoTitle: '番茄专注计时',
+        pomoTitle: '学习专注计时',
         pomoReset: '重置',
         pomoStates: { idle: '开始', running: '暂停', paused: '继续', done: '完成' },
         lampTitle: '建筑台灯照明',
@@ -82,10 +82,10 @@
         bookNext: 'Next →',
         readFull: 'Read Full',
         bookBack: 'Overview',
-        studioControls: 'Studio Controls',
-        popoverTitle: 'Workspace Controls',
+        studioControls: 'HeWei Study Controls',
+        popoverTitle: 'HeWei Study Console',
         replayIntro: '↺ Replay',
-        pomoTitle: 'Pomodoro Timer',
+        pomoTitle: 'Study Focus Timer',
         pomoReset: 'Reset',
         pomoStates: { idle: 'Start', running: 'Pause', paused: 'Resume', done: 'Done' },
         lampTitle: 'Desk Lamp',
@@ -805,23 +805,29 @@
       }
     }, { passive: true });
 
-    // 预编译着色器，彻底消除开屏首帧卡顿或贴图闪烁
-    window.addEventListener('DOMContentLoaded', () => {
-      const loaderBar = document.getElementById('loader-bar');
-      const loaderCurtain = document.getElementById('loader-curtain');
-
+    // 预编译着色器，立即温和浮现 3D 书房画面（取消加载进度条幕布）
+    function initSanctuary() {
+      const webglEl = document.getElementById('webgl-container');
       renderer.compile(scene, camera);
       drawIDECanvas(0);
       renderer.render(scene, camera);
 
-      loaderBar.style.width = '100%';
-      setTimeout(() => {
-        loaderCurtain.classList.add('opacity-0', 'pointer-events-none');
-        if (isEmbedded) {
-          completeIntroAndSettle();
-        } else {
-          startCinematicIntro();
+      if (isEmbedded) {
+        completeIntroAndSettle();
+      } else {
+        startCinematicIntro();
+      }
+      requestAnimationFrame(() => {
+        if (webglEl) webglEl.classList.add('is-ready');
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'SANCTUARY_READY', embedded: isEmbedded }, '*');
         }
         requestAnimationFrame(animate);
-      }, isEmbedded ? 180 : 400);
-    });
+      });
+    }
+
+    if (document.readyState !== 'loading') {
+      initSanctuary();
+    } else {
+      window.addEventListener('DOMContentLoaded', initSanctuary, { once: true });
+    }

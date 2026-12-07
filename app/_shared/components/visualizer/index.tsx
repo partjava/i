@@ -1087,7 +1087,7 @@ export default function AlgorithmVisualizer({
                       )}
                       {isFirstActive && !codeTrace.branchResult && inlineActiveVarSummary && (
                         <span className="ml-2.5 inline-flex items-center px-1.5 py-0.2 rounded bg-sky-500/15 border border-sky-400/30 text-[10.5px] font-mono font-normal text-sky-300 align-baseline">
-                          // {inlineActiveVarSummary}
+                          {'// '}{inlineActiveVarSummary}
                         </span>
                       )}
                     </div>

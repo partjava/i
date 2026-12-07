@@ -1,10 +1,64 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Maximize2, X } from 'lucide-react';
 import { useLocale, UI_DICT } from '../../lib/i18n';
 
 export type SanctuaryFocusTarget = 'monitor' | 'book' | 'lamp' | null;
+type PortalPhase = 'closed' | 'opening' | 'open' | 'closing';
+
+const ENTER_DURATION_MS = 2500;
+const EXIT_DURATION_MS = 2300;
+const MAX_REVEAL_PCT = 152;
+
+const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+
+function applyPortalFrame(
+  el: HTMLDivElement,
+  rawProgress: number,
+  exitMode: 'fade' | 'scroll',
+  reducedMotion: boolean
+) {
+  const p = Math.min(1, Math.max(0, rawProgress));
+  if (reducedMotion) {
+    el.style.webkitMaskImage = '';
+    el.style.maskImage = '';
+    el.style.opacity = p.toFixed(4);
+    el.style.transform = 'none';
+    return;
+  }
+
+  if (p >= 0.999) {
+    el.style.webkitMaskImage = '';
+    el.style.maskImage = '';
+    el.style.opacity = '1';
+    el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+    return;
+  }
+
+  if (p <= 0.001) {
+    const emptyMask =
+      'radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 100%)';
+    el.style.webkitMaskImage = emptyMask;
+    el.style.maskImage = emptyMask;
+    el.style.opacity = '0';
+    el.style.transform = 'translate3d(0, 0, 0) scale(0.955)';
+    return;
+  }
+
+  const r = p * MAX_REVEAL_PCT;
+  const mask = `radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 1) ${(r - 42).toFixed(2)}%, rgba(0, 0, 0, 0.86) ${(r - 30).toFixed(2)}%, rgba(0, 0, 0, 0.52) ${(r - 19).toFixed(2)}%, rgba(0, 0, 0, 0.18) ${(r - 9).toFixed(2)}%, rgba(0, 0, 0, 0) ${r.toFixed(2)}%)`;
+  el.style.webkitMaskImage = mask;
+  el.style.maskImage = mask;
+
+  const alpha = Math.min(1, Math.pow(p, 0.55) * 1.18);
+  el.style.opacity = alpha.toFixed(4);
+
+  const scale = 0.955 + 0.045 * p;
+  const ty = exitMode === 'scroll' ? -10 * (1 - p) : 0;
+  el.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+}
 
 interface SanctuaryHeroProps {
   /** 是否以紧凑嵌入式 3D 视窗形态呈现在首页右侧卡片中 */
@@ -13,21 +67,28 @@ interface SanctuaryHeroProps {
   focusTarget?: SanctuaryFocusTarget;
 }
 
-/** 统一的非对称有机流线廓形（消除生硬矩形边框感） */
-const ORGANIC_CLIP_PATH_NORMALIZED =
-  'M 0.055 0.018 C 0.320 0.003 0.680 0.005 0.885 0.016 C 0.955 0.020 0.990 0.058 0.992 0.145 C 0.997 0.420 0.995 0.680 0.986 0.845 C 0.978 0.938 0.936 0.986 0.845 0.990 C 0.600 0.997 0.300 0.994 0.105 0.985 C 0.032 0.980 0.006 0.932 0.008 0.835 C 0.012 0.560 0.005 0.280 0.014 0.130 C 0.020 0.050 0.032 0.022 0.055 0.018 Z';
-
 export default function SanctuaryHero({
   embedded = false,
   focusTarget = null,
 }: SanctuaryHeroProps) {
   const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const st = UI_DICT[locale].sanctuary;
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const fullscreenIframeRef = useRef<HTMLIFrameElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const downWheelAccRef = useRef({ sum: 0, lastAt: 0 });
-  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const animRafRef = useRef<number | null>(null);
+  const animProgressRef = useRef(0);
+  const exitModeRef = useRef<'fade' | 'scroll'>('fade');
+  const closingRef = useRef(false);
+
+  const [fullscreenMounted, setFullscreenMounted] = useState(false);
+  const [fullscreenPhase, setFullscreenPhase] = useState<PortalPhase>('closed');
+  const [embeddedLoaded, setEmbeddedLoaded] = useState(false);
+  const [fullscreenLoaded, setFullscreenLoaded] = useState(false);
 
   const postLocaleToIframe = (
     win: Window | null | undefined,
@@ -38,6 +99,115 @@ export default function SanctuaryHero({
       win?.postMessage({ type: 'SANCTUARY_LOCALE', locale: targetLocale, fullscreenModal: isFullscreenModal }, '*');
     } catch {}
   };
+
+  const stopPortalAnimation = useCallback(() => {
+    if (animRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+  }, []);
+
+  const runPortalAnimation = useCallback(
+    (target: 0 | 1, mode: 'fade' | 'scroll') => {
+      stopPortalAnimation();
+      const el = portalRef.current;
+      if (!el || typeof window === 'undefined') return;
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const startP = animProgressRef.current;
+      applyPortalFrame(el, startP, mode, reducedMotion);
+
+      const baseDuration = reducedMotion
+        ? 240
+        : target === 1
+        ? ENTER_DURATION_MS
+        : EXIT_DURATION_MS;
+      const duration = Math.max(120, baseDuration * Math.abs(target - startP));
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const node = portalRef.current;
+        if (!node) {
+          animRafRef.current = null;
+          return;
+        }
+        const rawT = Math.min(1, (now - startTime) / duration);
+        const eased = easeInOutSine(rawT);
+        const p = startP + (target - startP) * eased;
+        animProgressRef.current = p;
+        applyPortalFrame(node, p, mode, reducedMotion);
+
+        if (rawT < 1) {
+          animRafRef.current = requestAnimationFrame(step);
+        } else {
+          animRafRef.current = null;
+          animProgressRef.current = target;
+          applyPortalFrame(node, target, mode, reducedMotion);
+          if (target === 1) {
+            setFullscreenPhase('open');
+          } else {
+            setFullscreenMounted(false);
+            setFullscreenLoaded(false);
+            setFullscreenPhase('closed');
+            closingRef.current = false;
+          }
+        }
+      };
+
+      animRafRef.current = requestAnimationFrame(step);
+    },
+    [stopPortalAnimation]
+  );
+
+  const openFullscreen = useCallback(() => {
+    stopPortalAnimation();
+    closingRef.current = false;
+    exitModeRef.current = 'fade';
+    downWheelAccRef.current = { sum: 0, lastAt: 0 };
+    if (!fullscreenMounted) {
+      animProgressRef.current = 0;
+      setFullscreenLoaded(false);
+      setFullscreenMounted(true);
+    }
+    setFullscreenPhase('opening');
+  }, [fullscreenMounted, stopPortalAnimation]);
+
+  const closeFullscreen = useCallback(
+    (mode: 'fade' | 'scroll' = 'fade') => {
+      if (closingRef.current || !fullscreenMounted) return;
+      closingRef.current = true;
+      exitModeRef.current = mode;
+      downWheelAccRef.current = { sum: 0, lastAt: 0 };
+      setFullscreenPhase('closing');
+      runPortalAnimation(0, mode);
+    },
+    [fullscreenMounted, runPortalAnimation]
+  );
+
+  useLayoutEffect(() => {
+    if (!fullscreenMounted || !portalRef.current) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    applyPortalFrame(
+      portalRef.current,
+      animProgressRef.current,
+      exitModeRef.current,
+      reducedMotion
+    );
+  }, [fullscreenMounted]);
+
+  useEffect(() => {
+    if (fullscreenMounted && fullscreenPhase === 'opening') {
+      runPortalAnimation(1, exitModeRef.current);
+    }
+  }, [fullscreenMounted, fullscreenPhase, runPortalAnimation]);
+
+  useEffect(() => {
+    return () => {
+      stopPortalAnimation();
+    };
+  }, [stopPortalAnimation]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -58,10 +228,20 @@ export default function SanctuaryHero({
     const handleMessage = (event: MessageEvent) => {
       if (!event.data || typeof event.data !== 'object') return;
 
-      if (fullscreenOpen) {
+      if (event.data.type === 'SANCTUARY_READY') {
+        if (event.data.embedded) {
+          setEmbeddedLoaded(true);
+          postLocaleToIframe(iframeRef.current?.contentWindow, localeRef.current, false);
+        } else {
+          setFullscreenLoaded(true);
+          postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, localeRef.current, true);
+        }
+        return;
+      }
+
+      if (fullscreenMounted) {
         if (event.data.type === 'SANCTUARY_SCROLL_DOWN') {
-          downWheelAccRef.current = { sum: 0, lastAt: 0 };
-          setFullscreenOpen(false);
+          closeFullscreen('scroll');
           return;
         }
         if (event.data.type === 'SANCTUARY_WHEEL' && typeof event.data.deltaY === 'number') {
@@ -72,8 +252,7 @@ export default function SanctuaryHero({
             const nextSum = now - prev.lastAt <= 320 ? prev.sum + dy : dy;
             downWheelAccRef.current = { sum: nextSum, lastAt: now };
             if (dy >= 28 || nextSum >= 48) {
-              downWheelAccRef.current = { sum: 0, lastAt: 0 };
-              setFullscreenOpen(false);
+              closeFullscreen('scroll');
             }
           } else if (dy < 0) {
             downWheelAccRef.current = { sum: 0, lastAt: 0 };
@@ -106,7 +285,7 @@ export default function SanctuaryHero({
         const entry = entries[0];
         if (iframeRef.current?.contentWindow) {
           iframeRef.current.contentWindow.postMessage(
-            { type: 'SANCTUARY_VISIBILITY', visible: entry.isIntersecting && !fullscreenOpen },
+            { type: 'SANCTUARY_VISIBILITY', visible: entry.isIntersecting && !fullscreenMounted },
             '*'
           );
         }
@@ -120,34 +299,71 @@ export default function SanctuaryHero({
       window.removeEventListener('message', handleMessage);
       observer.disconnect();
     };
-  }, [fullscreenOpen]);
+  }, [fullscreenMounted, closeFullscreen]);
+
+  // 水合/缓存兜底：若 iframe 在 React 绑定 onLoad 前已加载完毕，直接揭示嵌入态画面并同步语言
+  useEffect(() => {
+    if (!embedded) return;
+    const doc = iframeRef.current?.contentDocument;
+    if (doc?.readyState === 'complete' && doc.body && doc.body.childElementCount > 0) {
+      setEmbeddedLoaded(true);
+      postLocaleToIframe(iframeRef.current?.contentWindow, localeRef.current, false);
+      return;
+    }
+    const fallbackTimer = setTimeout(() => {
+      setEmbeddedLoaded(true);
+      postLocaleToIframe(iframeRef.current?.contentWindow, localeRef.current, false);
+    }, 650);
+    return () => clearTimeout(fallbackTimer);
+  }, [embedded]);
+
+  // 全屏 iframe 缓存/事件兜底，避免个别情况下长时间停留在透明态
+  useEffect(() => {
+    if (!fullscreenMounted) return;
+    const doc = fullscreenIframeRef.current?.contentDocument;
+    if (doc?.readyState === 'complete' && doc.body && doc.body.childElementCount > 0) {
+      setFullscreenLoaded(true);
+      postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, localeRef.current, true);
+      return;
+    }
+    const fallbackTimer = setTimeout(() => {
+      setFullscreenLoaded(true);
+      postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, localeRef.current, true);
+    }, 800);
+    return () => clearTimeout(fallbackTimer);
+  }, [fullscreenMounted]);
 
   // 首页左侧悬停联动：同步焦点物体通知嵌入式 3D 书房内部镜头与物件高光
   useEffect(() => {
-    if (!embedded || fullscreenOpen) return;
+    if (!embedded || fullscreenMounted) return;
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'SANCTUARY_HOVER_FOCUS', target: focusTarget },
       '*'
     );
-  }, [embedded, focusTarget, fullscreenOpen]);
+  }, [embedded, focusTarget, fullscreenMounted]);
 
   // 站点语言切换联动：实时同步给嵌入态与全屏态 3D 书房
   useEffect(() => {
     downWheelAccRef.current = { sum: 0, lastAt: 0 };
     postLocaleToIframe(iframeRef.current?.contentWindow, locale, false);
-    if (fullscreenOpen) {
+    if (fullscreenMounted) {
       postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, locale, true);
     }
-  }, [locale, fullscreenOpen]);
+  }, [locale, fullscreenMounted]);
 
   useEffect(() => {
-    if (!fullscreenOpen) return;
+    if (!fullscreenMounted) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFullscreenOpen(false);
+      if (e.key === 'Escape') closeFullscreen('fade');
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreenOpen]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [fullscreenMounted, closeFullscreen]);
 
   if (!embedded) {
     return (
@@ -176,57 +392,39 @@ export default function SanctuaryHero({
         className="relative w-full h-[280px] sm:h-[320px] lg:h-[clamp(290px,calc(100vh-472px),510px)] select-none group"
         aria-label="禾硙 3D 数字书房视窗"
       >
-        {/* SVG 有机曲线裁剪定义（objectBoundingBox 自适应任意宽高比） */}
-        <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
-          <defs>
-            <clipPath id="sanctuary-organic-clip" clipPathUnits="objectBoundingBox">
-              <path d={ORGANIC_CLIP_PATH_NORMALIZED} />
-            </clipPath>
-          </defs>
-        </svg>
-
-        {/* 有机轮廓背后的柔和环境氛围光晕（随首页悬停联动呼应） */}
+        {/* 桌面下方的柔和环境氛围光晕（无边框悬浮透映） */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -inset-3 rounded-[48px] blur-2xl transition-opacity duration-500 ${
-            focusTarget ? 'opacity-90' : 'opacity-65 group-hover:opacity-85'
+          className={`pointer-events-none absolute inset-x-8 top-10 bottom-4 rounded-full blur-3xl transition-opacity duration-500 ${
+            focusTarget ? 'opacity-65' : 'opacity-45 group-hover:opacity-60'
           }`}
           style={{
             background:
-              'radial-gradient(65% 65% at 52% 48%, rgba(212, 173, 114, 0.24) 0%, rgba(27, 59, 111, 0.22) 52%, transparent 82%)',
+              'radial-gradient(60% 55% at 52% 62%, rgba(212, 173, 114, 0.22) 0%, rgba(27, 59, 111, 0.18) 54%, transparent 85%)',
           }}
         />
 
-        {/* 被有机非对称曲线裁切的 3D 交互空间容器 */}
+        {/* 无裁剪完整悬浮 3D 交互空间容器（按钮与标签始终可见，iframe 独立渐显与水合兜底） */}
         <div
           data-sanctuary-clipped-viewport
-          className="relative w-full h-full bg-transparent overflow-hidden"
-          style={{
-            clipPath: 'url(#sanctuary-organic-clip)',
-            WebkitClipPath: 'url(#sanctuary-organic-clip)',
-          }}
+          className="relative w-full h-full bg-transparent overflow-visible"
         >
           <iframe
             ref={iframeRef}
             src="/sanctuary/index.html?embedded=1"
-            onLoad={() => postLocaleToIframe(iframeRef.current?.contentWindow, locale)}
+            onLoad={() => {
+              setEmbeddedLoaded(true);
+              postLocaleToIframe(iframeRef.current?.contentWindow, locale);
+            }}
             title="禾硙 3D 交互书房视窗"
-            className="w-full h-full border-0 block"
+            className={`w-full h-full border-0 block transition-opacity duration-500 ease-out ${
+              embeddedLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
             allow="autoplay"
           />
 
-          {/* 内部柔和暗角过渡，让 3D 空间自然融入异形边线 */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'transparent',
-            }}
-          />
-
-          {/* 左上角轻量提示标签（置于安全曲线区内） */}
-          <div className="pointer-events-none absolute top-4 left-7 lg:left-16 xl:left-20 2xl:left-24 z-20 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0E1116]/75 backdrop-blur-md border border-[#D4AD72]/35 text-[11px] font-code text-[#F2EDE4]/90">
+          {/* 左上角轻量提示标签 */}
+          <div className="pointer-events-none absolute top-3 left-4 lg:left-10 xl:left-12 z-20 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0E1116]/75 backdrop-blur-md border border-[#D4AD72]/35 text-[11px] font-code text-[#F2EDE4]/90">
             <span
               className={`w-1.5 h-1.5 rounded-full transition-transform duration-300 ${
                 focusTarget ? 'bg-[#F2EDE4] scale-125' : 'bg-[#D4AD72]'
@@ -243,11 +441,11 @@ export default function SanctuaryHero({
             </span>
           </div>
 
-          {/* 右上角全屏体验入口 */}
+          {/* 右上角全屏体验入口（紧邻 iframe 右上角独立音效按钮，互不遮挡） */}
           <button
             type="button"
-            onClick={() => setFullscreenOpen(true)}
-            className="absolute top-4 left-auto right-24 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0E1116]/80 hover:bg-[#1B2230] backdrop-blur-md border border-[#D4AD72]/40 text-[11px] font-medium text-[#D4AD72] hover:text-[#F2EDE4] transition-[transform,background-color,color] duration-150 active:scale-[0.96] shadow-md"
+            onClick={openFullscreen}
+            className="absolute top-3 left-auto right-14 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0E1116]/80 hover:bg-[#1B2230] backdrop-blur-md border border-[#D4AD72]/40 text-[11px] font-medium text-[#D4AD72] hover:text-[#F2EDE4] transition-[transform,background-color,color] duration-150 active:scale-[0.96] shadow-md"
             title="全屏沉浸式浏览 3D 数字书房"
           >
             <Maximize2 className="w-3 h-3" />
@@ -256,32 +454,44 @@ export default function SanctuaryHero({
         </div>
       </div>
 
-      {/* 全屏沉浸 3D 书房模态层 */}
-      {fullscreenOpen && (
-        <div
-          className="fixed inset-0 z-[100] bg-[#0E1116] flex flex-col"
-          role="dialog"
-          aria-modal="true"
-          aria-label="禾硙全屏 3D 数字书房"
-        >
-          <button
-            type="button"
-            onClick={() => setFullscreenOpen(false)}
-            className="fixed top-5 right-5 z-[110] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0E1116]/85 hover:bg-[#1B2230] border border-[#D4AD72]/40 text-xs text-[#F2EDE4] shadow-xl backdrop-blur-md transition-[transform,background-color] duration-150 active:scale-[0.96]"
+      {/* 全屏沉浸 3D 书房模态层（Portal 挂载 + rAF 驱动 2.5s/2.3s 中心羽化漫散开合转场） */}
+      {fullscreenMounted &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={portalRef}
+            style={{ willChange: 'opacity, transform' }}
+            className={`fixed inset-0 z-[9999] bg-[#0E1116] flex flex-col ${
+              fullscreenPhase === 'closing' ? 'pointer-events-none' : ''
+            }`}
+            role="dialog"
+            aria-modal="true"
+            aria-label="禾硙全屏 3D 数字书房"
           >
-            <X className="w-3.5 h-3.5 text-[#D4AD72]" />
-            <span>{st.exitFullscreen}</span>
-          </button>
-          <iframe
-            ref={fullscreenIframeRef}
-            src="/sanctuary/index.html"
-            onLoad={() => postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, locale, true)}
-            title="禾硙全屏 3D 数字书房"
-            className="w-full h-full border-0 block"
-            allow="autoplay"
-          />
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => closeFullscreen('fade')}
+              className="fixed top-5 right-5 z-[10000] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0E1116]/85 hover:bg-[#1B2230] border border-[#D4AD72]/40 text-xs text-[#F2EDE4] shadow-xl backdrop-blur-md transition-[transform,background-color] duration-150 active:scale-[0.96]"
+            >
+              <X className="w-3.5 h-3.5 text-[#D4AD72]" />
+              <span>{st.exitFullscreen}</span>
+            </button>
+            <iframe
+              ref={fullscreenIframeRef}
+              src="/sanctuary/index.html"
+              onLoad={() => {
+                setFullscreenLoaded(true);
+                postLocaleToIframe(fullscreenIframeRef.current?.contentWindow, locale, true);
+              }}
+              title="禾硙全屏 3D 数字书房"
+              className={`w-full h-full border-0 block transition-opacity duration-500 ease-out ${
+                fullscreenLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+              allow="autoplay"
+            />
+          </div>,
+          document.body
+        )}
     </>
   );
 }

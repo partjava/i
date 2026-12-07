@@ -33,8 +33,8 @@
       },
       HERO_HOME: isEmbedded
         ? {
-            pos: new THREE.Vector3(-0.48, 0.94, 2.34),
-            look: new THREE.Vector3(0.06, 0.34, -0.10)
+            pos: new THREE.Vector3(-0.34, 1.06, 3.72),
+            look: new THREE.Vector3(0.04, 0.04, 0.02)
           }
         : {
             pos: new THREE.Vector3(isMobile ? -0.95 : -1.16, isMobile ? 1.08 : 0.86, isMobile ? 2.65 : 2.16),
@@ -325,14 +325,30 @@
     deskBrassTrim.position.set(0, -0.012, DESK_D / 2 + 0.081);
     studioGroup.add(deskBrassTrim);
 
-    const deskLegGeo = new THREE.BoxGeometry(0.065, 1.3, DESK_D - 0.16);
+    const legHeight = isEmbedded ? 0.90 : 1.30;
+    const deskLegGeo = new THREE.BoxGeometry(0.065, legHeight, DESK_D - 0.16);
+    const legCenterY = -DESK_H - legHeight / 2;
+
     const leftDeskLeg = new THREE.Mesh(deskLegGeo, anodizedDarkMat);
-    leftDeskLeg.position.set(-DESK_W / 2 + 0.14, -0.68, 0.08);
+    leftDeskLeg.position.set(-DESK_W / 2 + 0.14, legCenterY, 0.08);
+    leftDeskLeg.castShadow = true;
     studioGroup.add(leftDeskLeg);
 
     const rightDeskLeg = new THREE.Mesh(deskLegGeo, anodizedDarkMat);
-    rightDeskLeg.position.set(DESK_W / 2 - 0.14, -0.68, 0.08);
+    rightDeskLeg.position.set(DESK_W / 2 - 0.14, legCenterY, 0.08);
+    rightDeskLeg.castShadow = true;
     studioGroup.add(rightDeskLeg);
+
+    // 嵌入态下完整展示书桌与桌腿，并在两侧桌脚正下方及地面铺设接触阴影与柔和主投影
+    if (isEmbedded) {
+      const footShadowY = -DESK_H - legHeight - 0.005;
+      const leftFootShadow = addContactShadow(studioGroup, 0.55, DESK_D + 0.15, -DESK_W / 2 + 0.14, 0.08, 0.52);
+      leftFootShadow.position.y = footShadowY;
+      const rightFootShadow = addContactShadow(studioGroup, 0.55, DESK_D + 0.15, DESK_W / 2 - 0.14, 0.08, 0.52);
+      rightFootShadow.position.y = footShadowY;
+      const wideFloorShadow = addContactShadow(studioGroup, DESK_W + 0.65, DESK_D + 0.55, 0, 0.08, 0.24);
+      wideFloorShadow.position.y = -DESK_H - legHeight - 0.01;
+    }
 
     // 深炭灰微纹理皮革桌垫（偏右侧围绕显示器与键盘区域）
     const deskPadMesh = new THREE.Mesh(

@@ -48,7 +48,6 @@ function addDsPlate(group: THREE.Group, w = 17.5, d = 9.5) {
 // 1. 并查集 · 按秩合并与路径压缩 (16 steps)
 // ============================================================================
 function genUnionFindSteps(): VisualizationStep[] {
-  const n = 8;
   const parent = [0, 1, 2, 3, 4, 5, 6, 7];
   const rank = [0, 0, 0, 0, 0, 0, 0, 0];
   const steps: VisualizationStep[] = [];

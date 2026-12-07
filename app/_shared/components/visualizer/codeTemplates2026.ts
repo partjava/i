@@ -1,4 +1,3 @@
-import type { TracePhase } from './types';
 import type { CodeLanguage, CodeTemplate } from './codeTemplates';
 
 export const ALGORITHM_CODE_TEMPLATES_2026: Record<string, CodeTemplate> = {
