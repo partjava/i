@@ -294,9 +294,251 @@ public class DatabaseMigrationConfig {
             // 14. 幂等种子化 AI 第二曲线公开示范课程
             seedAiAgentEngineeringCourse();
 
+            // 15. 视频课程与章节表（video_courses / video_lessons）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS video_courses (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  slug VARCHAR(120) NOT NULL UNIQUE,\n" +
+                    "  title VARCHAR(160) NOT NULL,\n" +
+                    "  subtitle VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  category VARCHAR(64) NOT NULL DEFAULT '计算机',\n" +
+                    "  cover_url VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  description TEXT,\n" +
+                    "  sort_order INT NOT NULL DEFAULT 10,\n" +
+                    "  is_published TINYINT(1) NOT NULL DEFAULT 1,\n" +
+                    "  author_id INT NOT NULL DEFAULT 1,\n" +
+                    "  author_email VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  author_name VARCHAR(120) NOT NULL DEFAULT '',\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_video_courses_pub_order (is_published, sort_order, id)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS video_lessons (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  course_id BIGINT NOT NULL,\n" +
+                    "  lesson_order INT NOT NULL DEFAULT 1,\n" +
+                    "  title VARCHAR(200) NOT NULL,\n" +
+                    "  raw_title VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  source_type VARCHAR(24) NOT NULL DEFAULT 'bilibili',\n" +
+                    "  bvid VARCHAR(32) NOT NULL DEFAULT '',\n" +
+                    "  page_num INT NOT NULL DEFAULT 1,\n" +
+                    "  source_url VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  cover_url VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  duration_text VARCHAR(32) NOT NULL DEFAULT '',\n" +
+                    "  linked_path VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  summary VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_video_lessons_course_order (course_id, lesson_order, id)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("video_courses / video_lessons 表迁移成功");
+
+            // 16. 会员申请与审批表（vip_applications）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS vip_applications (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  user_id INT NOT NULL,\n" +
+                    "  target_level INT NOT NULL,\n" +
+                    "  requested_days INT NULL DEFAULT NULL,\n" +
+                    "  reason VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  contact VARCHAR(120) NOT NULL DEFAULT '',\n" +
+                    "  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',\n" +
+                    "  reviewer_id INT NULL DEFAULT NULL,\n" +
+                    "  reviewer_name VARCHAR(120) NULL DEFAULT NULL,\n" +
+                    "  review_note VARCHAR(500) NULL DEFAULT NULL,\n" +
+                    "  reviewed_at TIMESTAMP NULL DEFAULT NULL,\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_vip_app_user_status (user_id, status),\n" +
+                    "  INDEX idx_vip_app_status_created (status, created_at)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("vip_applications 表迁移成功");
+
+            // 16.5 顶级会员申请成为官方管理员表（admin_applications）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS admin_applications (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  user_id INT NOT NULL,\n" +
+                    "  reason VARCHAR(500) NOT NULL DEFAULT '',\n" +
+                    "  contact VARCHAR(120) NOT NULL DEFAULT '',\n" +
+                    "  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',\n" +
+                    "  reviewer_id INT NULL DEFAULT NULL,\n" +
+                    "  reviewer_name VARCHAR(120) NULL DEFAULT NULL,\n" +
+                    "  review_note VARCHAR(500) NULL DEFAULT NULL,\n" +
+                    "  reviewed_at TIMESTAMP NULL DEFAULT NULL,\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_admin_app_user_status (user_id, status),\n" +
+                    "  INDEX idx_admin_app_status_created (status, created_at)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("admin_applications 表迁移成功");
+
+            // 17. 确立唯一官方顶级管理员 (CEO: example@qq.com) 并与普通 VIP 体系剥离
+            ensureSoleCeoAccount();
+
+            // 18. 幂等种子化示范视频课程（数据结构 6 讲 + C++ 4 讲 + 计算机网络 4 讲，归属 example@qq.com）
+            seedDefaultVideoCourses();
+
             log.info("数据库 DDL 自动迁移成功！");
         } catch (Exception e) {
             log.error("数据库 DDL 迁移失败", e);
+        }
+    }
+
+    private void ensureSoleCeoAccount() {
+        try {
+            jdbcTemplate.update(
+                    "UPDATE users SET role = 'ADMIN' WHERE role = 'OWNER' AND LOWER(email) <> 'example@qq.com'"
+            );
+            jdbcTemplate.update(
+                    "UPDATE users SET role = 'OWNER', status = 'ACTIVE', vip = 0, vip_level = 0, vip_expire_time = NULL WHERE LOWER(email) = 'example@qq.com'"
+            );
+            log.info("唯一官方顶级管理员 (CEO: example@qq.com) 权限定标完成");
+        } catch (Exception e) {
+            log.warn("ensureSoleCeoAccount 执行跳过: {}", e.getMessage());
+        }
+    }
+
+    private void seedDefaultVideoCourses() {
+        seedVideoCourseIfAbsent(
+                "data-structures",
+                "数据结构",
+                "6 大核心主题 · 48 个经典数据结构与算法动画全景拆解",
+                "计算机",
+                "https://i0.hdslb.com/bfs/archive/8a0267acf93c20a37fa33fb09e4433302d7b7058.jpg",
+                "涵盖 8 大排序与查找、8 大线性结构、8 大树结构与旋转、8 大图论搜索与寻路、8 大最小生成树与区间结构，以及 8 大字符串与动态规划核心动画讲解。",
+                1,
+                "/code/editor",
+                new String[][]{
+                        {"1", "8大排序与查找全拆解", "数据结构_01：8大排序与查找全拆解", "BV1pZkQzCEEo", "01:31", "https://i0.hdslb.com/bfs/archive/8a0267acf93c20a37fa33fb09e4433302d7b7058.jpg"},
+                        {"2", "8大线性结构动画", "数据结构_02：8大线性结构动画", "BV1AZkQzCE4w", "01:48", "https://i1.hdslb.com/bfs/archive/5261558e47485cb7cef00175b745047addece145.jpg"},
+                        {"3", "8大树结构与旋转全拆解", "数据结构_03：8大树结构与旋转全拆解", "BV1wZkQzCEDA", "01:44", "https://i2.hdslb.com/bfs/archive/6e4da34a15f301757dc62ceeef84c1efdb064998.jpg"},
+                        {"4", "8大图论搜索与寻路全解", "数据结构_04：8大图论搜索与寻路全解", "BV1WZkQzCENF", "01:32", "https://i2.hdslb.com/bfs/archive/6b5130c39ee0769c2e32990082de8e702477b3a6.jpg"},
+                        {"5", "8大最小生成树与区间结构", "数据结构_05：8大最小生成树与区间结构", "BV1AZkQzCEPw", "01:43", "https://i0.hdslb.com/bfs/archive/c6eadf09d74df088c8bec59d47474a8c214efc3d.jpg"},
+                        {"6", "8大字符串与动态规划全解", "数据结构_06：8大字符串与动态规划全解", "BV1AZkQzCEGx", "01:39", "https://i2.hdslb.com/bfs/archive/23e28ba069981ea835aa15e4374e891a29b339f5.jpg"}
+                }
+        );
+
+        seedVideoCourseIfAbsent(
+                "cpp",
+                "C++",
+                "4 大底层核心 · 32 个 C++ 内存、对象模型、STL 与并发 IO 动画拆解",
+                "计算机",
+                "https://i0.hdslb.com/bfs/archive/20af08fb1853d24ec12f3a8699f6106c61ff755a.jpg",
+                "系统拆解 8 大内存与指针底层真相、8 大多态与对象底层模型、8 大 STL 容器与智能指针核心，以及 8 大并发与网络 IO 底层原理。",
+                2,
+                "/study/computer/cpp",
+                new String[][]{
+                        {"1", "8大内存与指针底层真相", "C++_01：8大内存与指针底层真相", "BV17tkQzPEHZ", "02:25", "https://i0.hdslb.com/bfs/archive/20af08fb1853d24ec12f3a8699f6106c61ff755a.jpg"},
+                        {"2", "8大多态与对象底层模型", "C++_02：8大多态与对象底层模型", "BV17tkQzPEHm", "02:31", "https://i1.hdslb.com/bfs/archive/90c871fad7b08f6ae2cbf8ae97658e180fccc6f8.jpg"},
+                        {"3", "8大STL容器与智能指针核心", "C++_03：8大STL容器与智能指针核心", "BV1ExkQzvEPw", "02:33", "https://i0.hdslb.com/bfs/archive/f9c09a0bd3e830564006c09af0c667e54cd80789.jpg"},
+                        {"4", "8大并发与网络IO底层", "C++_04：8大并发与网络IO底层", "BV1ExkQzvEME", "02:34", "https://i2.hdslb.com/bfs/archive/bc799b387a2131702268290bf1e24bb405b43ae2.jpg"}
+                }
+        );
+
+        seedVideoCourseIfAbsent(
+                "computer-networks",
+                "计算机网络",
+                "4 大核心专题 · 32 个链路路由、TCP 传输、拥塞控制与 HTTPS 全流程动画",
+                "计算机",
+                "https://i2.hdslb.com/bfs/archive/677d7179afe72517653d471d7c7bd49f49a6eba2.jpg",
+                "覆盖 8 大链路冲突与 IP 路由寻路、8 大 TCP 可靠传输核心、8 大 TCP 拥塞控制曲线，以及 8 大从输入网址到加密响应的全链路动画拆解。",
+                3,
+                "/study/computer/network",
+                new String[][]{
+                        {"1", "8大链路冲突与IP路由寻路", "计网_01：8大链路冲突与IP路由寻路", "BV1M1kQzQEyZ", "02:35", "https://i2.hdslb.com/bfs/archive/677d7179afe72517653d471d7c7bd49f49a6eba2.jpg"},
+                        {"2", "8大TCP可靠传输核心", "计网_02：8大TCP可靠传输核心", "BV1uykQzpEhe", "02:36", "https://i1.hdslb.com/bfs/archive/b58ab94316d472aff766b4a6beff81ce94a353c7.jpg"},
+                        {"3", "8大TCP拥塞控制曲线", "计网_03：8大TCP拥塞控制曲线", "BV18ykQzpENT", "02:40", "https://i1.hdslb.com/bfs/archive/975fd4fde8a8c5cf6a5faccd4932d845eab61545.jpg"},
+                        {"4", "8大从输入网址到加密响应", "计网_04：8大从输入网址到加密响应", "BV1uykQzpEiT", "02:04", "https://i0.hdslb.com/bfs/archive/127a01731e826c7ef94bfe258a1370c08c097bef.jpg"}
+                }
+        );
+    }
+
+    private void seedVideoCourseIfAbsent(
+            String slug,
+            String title,
+            String subtitle,
+            String category,
+            String coverUrl,
+            String description,
+            int sortOrder,
+            String defaultLinkedPath,
+            String[][] lessons) {
+        try {
+            Integer existing = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM video_courses WHERE slug = ?",
+                    Integer.class,
+                    slug
+            );
+            if (existing != null && existing > 0) {
+                return;
+            }
+
+            int authorId = 1;
+            String authorEmail = "example@qq.com";
+            String authorName = "CEO";
+            try {
+                Map<String, Object> ceo = jdbcTemplate.queryForMap(
+                        "SELECT id, username, name, email FROM users WHERE LOWER(email) = 'example@qq.com' LIMIT 1"
+                );
+                if (ceo.get("id") != null) {
+                    authorId = ((Number) ceo.get("id")).intValue();
+                }
+                if (ceo.get("email") != null) {
+                    authorEmail = String.valueOf(ceo.get("email"));
+                }
+                Object nick = ceo.get("name");
+                Object uname = ceo.get("username");
+                if (nick != null && !String.valueOf(nick).isBlank()) {
+                    authorName = String.valueOf(nick);
+                } else if (uname != null && !String.valueOf(uname).isBlank()) {
+                    authorName = String.valueOf(uname);
+                }
+            } catch (Exception ignored) {
+            }
+
+            jdbcTemplate.update(
+                    "INSERT INTO video_courses (slug, title, subtitle, category, cover_url, description, sort_order, is_published, author_id, author_email, author_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    slug,
+                    title,
+                    subtitle,
+                    category,
+                    coverUrl,
+                    description,
+                    sortOrder,
+                    1,
+                    authorId,
+                    authorEmail,
+                    authorName
+            );
+
+            Long courseId = jdbcTemplate.queryForObject(
+                    "SELECT id FROM video_courses WHERE slug = ? LIMIT 1",
+                    Long.class,
+                    slug
+            );
+            if (courseId == null) {
+                return;
+            }
+
+            for (String[] row : lessons) {
+                int order = Integer.parseInt(row[0]);
+                String bvid = row[3];
+                jdbcTemplate.update(
+                        "INSERT INTO video_lessons (course_id, lesson_order, title, raw_title, source_type, bvid, page_num, source_url, cover_url, duration_text, linked_path, summary) VALUES (?, ?, ?, ?, 'bilibili', ?, 1, ?, ?, ?, ?, ?)",
+                        courseId,
+                        order,
+                        row[1],
+                        row[2],
+                        bvid,
+                        "https://www.bilibili.com/video/" + bvid,
+                        row[5],
+                        row[4],
+                        defaultLinkedPath,
+                        row[2]
+                );
+            }
+            log.info("已幂等种子化示范视频课程《{}》（{} 讲，归属 {}）", title, lessons.length, authorEmail);
+        } catch (Exception e) {
+            log.warn("种子化《{}》视频课程跳过或失败: {}", title, e.getMessage());
         }
     }
 

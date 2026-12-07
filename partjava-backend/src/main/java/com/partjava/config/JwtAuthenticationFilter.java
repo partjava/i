@@ -55,23 +55,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 2. 只有当 Token 解析出了用户名，且当前安全上下文未授权时进行处理
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 if (jwtUtils.validateToken(jwt, username)) {
-                    String safeRole = (role == null || role.isBlank()) ? "USER" : role;
-                    String authority = safeRole.startsWith("ROLE_") ? safeRole : "ROLE_" + safeRole;
-                    List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(authority));
-
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            username,
-                            null,
-                            authorities
-                    );
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-
-                    // 从数据库查询 userId 并设置请求属性（供 @RequestAttribute 使用）
                     User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
-                    if (user != null) {
-                        request.setAttribute("userId", user.getId().intValue());
+                    if (user == null || !"BANNED".equalsIgnoreCase(user.getStatus())) {
+                        String effectiveRole = (user != null && user.getRole() != null && !user.getRole().isBlank())
+                                ? user.getRole().trim().toUpperCase()
+                                : ((role == null || role.isBlank()) ? "USER" : role.trim().toUpperCase());
+                        String authority = effectiveRole.startsWith("ROLE_") ? effectiveRole : "ROLE_" + effectiveRole;
+                        List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(authority));
+
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                                username,
+                                null,
+                                authorities
+                        );
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                        if (user != null) {
+                            request.setAttribute("userId", user.getId().intValue());
+                        }
                     }
                 }
             }

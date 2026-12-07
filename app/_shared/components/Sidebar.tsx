@@ -20,6 +20,7 @@ import {
   Gamepad2,
   Library,
   Crown,
+  PlaySquare,
   type LucideIcon,
 } from 'lucide-react';
 import { getAuthHeaders } from '@shared/lib/auth-client';
@@ -30,6 +31,11 @@ import {
   type CustomCourseCategory,
   type CustomCourseSummary,
 } from '@shared/lib/custom-courses';
+import {
+  fetchPublishedVideoCourses,
+  VIDEO_COURSES_UPDATED_EVENT,
+  type VideoCourse,
+} from '@shared/lib/video-courses';
 import { navigationItems, NavigationItems, NavigationItem } from '../data/navigation';
 
 // 创建侧边栏上下文
@@ -183,6 +189,8 @@ export default function Sidebar() {
   const { status: authStatus } = useAuth();
   const [recentPdfBooks, setRecentPdfBooks] = useState<Array<{ id: number; title: string; lastPage: number; pageCount: number; isDemo?: boolean }>>([]);
   const [bookshelfOpen, setBookshelfOpen] = useState(false);
+  const [videoCourses, setVideoCourses] = useState<VideoCourse[]>([]);
+  const [videoShelfOpen, setVideoShelfOpen] = useState(false);
   const [customCourses, setCustomCourses] = useState<CustomCourseSummary[]>([]);
   const [customCategories, setCustomCategories] = useState<CustomCourseCategory[]>([]);
 
@@ -246,8 +254,30 @@ export default function Sidebar() {
   }, [authStatus]);
 
   useEffect(() => {
+    let cancelled = false;
+    const loadVideoCourses = () => {
+      fetchPublishedVideoCourses()
+        .then((list) => {
+          if (!cancelled && Array.isArray(list)) {
+            setVideoCourses(list);
+          }
+        })
+        .catch(() => {});
+    };
+    loadVideoCourses();
+    window.addEventListener(VIDEO_COURSES_UPDATED_EVENT, loadVideoCourses);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(VIDEO_COURSES_UPDATED_EVENT, loadVideoCourses);
+    };
+  }, []);
+
+  useEffect(() => {
     if (pathname.startsWith('/study/library')) {
       setBookshelfOpen(true);
+    }
+    if (pathname.startsWith('/study/videos')) {
+      setVideoShelfOpen(true);
     }
   }, [pathname]);
   const dragStartX = useRef(0);
@@ -715,6 +745,89 @@ export default function Sidebar() {
                             <span className="truncate">{book.title}</span>
                             <span className="text-[10px] text-gray-400 shrink-0 tabular-nums">
                               P.{book.lastPage || 1}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 视频课程（B 站课程合集入口，紧邻我的书架下方） */}
+            <div>
+              {(() => {
+                const videoActive = pathname.startsWith('/study/videos');
+                return (
+                  <div
+                    className={`w-full flex items-center gap-1 rounded-lg transition-colors ${
+                      videoActive
+                        ? 'text-gray-900 bg-white/70 font-semibold dark:text-[#F2EDE4] dark:bg-[rgba(212,173,114,0.14)] dark:shadow-[inset_2px_0_0_#D4AD72]'
+                        : 'text-gray-600 hover:bg-white/50 hover:text-gray-900 dark:text-[#C5CBD6] dark:hover:bg-white/[0.06] dark:hover:text-[#F2EDE4]'
+                    }`}
+                  >
+                    <Link
+                      href="/study/videos"
+                      onClick={handleLinkClick}
+                      className="flex-1 flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium min-w-0 text-inherit"
+                    >
+                      <span
+                        className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+                        style={{ background: '#1B3B6F18', color: '#1B3B6F' }}
+                      >
+                        <PlaySquare className="w-4 h-4" />
+                      </span>
+                      <span className="flex-1 text-left truncate">视频课程</span>
+                      {videoCourses.length > 0 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-brand-primary/10 text-brand-primary dark:bg-[#D4AD72]/15 dark:text-[#E8CA96] tabular-nums">
+                          {videoCourses.length}
+                        </span>
+                      )}
+                    </Link>
+                    {videoCourses.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setVideoShelfOpen((prev) => !prev)}
+                        aria-label="展开视频课程列表"
+                        aria-expanded={videoShelfOpen}
+                        className="p-2 mr-1 rounded-md text-gray-400 hover:text-gray-800 dark:text-[#8B95A8] dark:hover:text-[#F2EDE4] transition-colors"
+                      >
+                        <svg
+                          className={`w-3.5 h-3.5 transition-transform duration-300 ${videoShelfOpen ? 'rotate-90' : ''}`}
+                          fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {videoCourses.length > 0 && (
+                <div className={`grid transition-all duration-300 ${videoShelfOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                  <div className="overflow-hidden">
+                    <div data-sidebar-branch className="ml-5 pl-4 border-l-2 border-white/10 space-y-0.5 my-1 max-h-60 overflow-y-auto pr-1">
+                      {videoCourses.map((vc) => {
+                        const href = `/study/videos/${vc.slug}`;
+                        const active = pathname === href;
+                        return (
+                          <Link
+                            key={vc.id}
+                            href={href}
+                            onClick={handleLinkClick}
+                            data-sidebar-node
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-lg transition-colors ${
+                              active
+                                ? 'bg-white/80 text-gray-900 font-semibold dark:bg-[rgba(212,173,114,0.16)] dark:text-[#F2EDE4]'
+                                : 'text-gray-500 hover:bg-white/50 hover:text-gray-900 dark:text-[#A9B4C7] dark:hover:bg-white/[0.06] dark:hover:text-[#F2EDE4]'
+                            }`}
+                          >
+                            <span className="truncate">{vc.title}</span>
+                            <span className="text-[10px] text-gray-400 shrink-0 tabular-nums">
+                              {vc.lessonCount ?? 0}讲
                             </span>
                           </Link>
                         );

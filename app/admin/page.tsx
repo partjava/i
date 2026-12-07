@@ -14,6 +14,9 @@ import {
   BookOpen,
   Bot,
   Server,
+  ShieldCheck,
+  Crown,
+  PlaySquare,
 } from 'lucide-react';
 
 import { getStoredUser, getAuthHeaders } from '@shared/lib/auth-client';
@@ -23,6 +26,9 @@ import { adminApi, unwrap } from './lib/adminApi';
 
 const DashboardTab = dynamic(() => import('./components/DashboardTab'), { ssr: false });
 const UserTab = dynamic(() => import('./components/UserTab'), { ssr: false });
+const OfficialAdminTab = dynamic(() => import('./components/OfficialAdminTab'), { ssr: false });
+const VipApplicationTab = dynamic(() => import('./components/VipApplicationTab'), { ssr: false });
+const VideoCourseTab = dynamic(() => import('./components/VideoCourseTab'), { ssr: false });
 const ChallengeTab = dynamic(() => import('./components/ChallengeTab'), { ssr: false });
 const NoteTab = dynamic(() => import('./components/NoteTab'), { ssr: false });
 const CommentTab = dynamic(() => import('./components/CommentTab'), { ssr: false });
@@ -34,6 +40,9 @@ const HealthModal = dynamic(() => import('./components/HealthModal'), { ssr: fal
 export type AdminTabKey =
   | 'dashboard'
   | 'users'
+  | 'officials'
+  | 'vip-apps'
+  | 'videos'
   | 'challenges'
   | 'notes'
   | 'comments'
@@ -52,14 +61,17 @@ const NAV_GROUPS: Array<{
     ],
   },
   {
-    title: '用户与会员',
+    title: '官方团队与会员审批',
     items: [
+      { key: 'officials', shortLabel: '官方团队', label: '官方管理团队 (CEO)', icon: <ShieldCheck size={17} /> },
+      { key: 'vip-apps', shortLabel: 'VIP审批', label: '会员申请审批', icon: <Crown size={17} /> },
       { key: 'users', shortLabel: '用户/VIP', label: '用户与 VIP 运营', icon: <Users size={17} /> },
     ],
   },
   {
-    title: '内容与社区审核',
+    title: '内容与课程运维',
     items: [
+      { key: 'videos', shortLabel: '视频课', label: 'B站视频课程管理', icon: <PlaySquare size={17} /> },
       { key: 'challenges', shortLabel: '关卡', label: '算法关卡维护', icon: <GraduationCap size={17} /> },
       { key: 'notes', shortLabel: '笔记', label: '学员随堂笔记', icon: <FileText size={17} /> },
       { key: 'comments', shortLabel: '评论', label: '社区评论审核', icon: <MessageSquare size={17} /> },
@@ -83,6 +95,8 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<AdminTabKey>('dashboard');
   const [loading, setLoading] = useState(true);
+  const [pendingVipCount, setPendingVipCount] = useState(0);
+  const [pendingAdminAppsCount, setPendingAdminAppsCount] = useState(0);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -92,6 +106,12 @@ export default function AdminDashboard() {
     }
     setCurrentUser(user);
     setAuthorized(true);
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab') as AdminTabKey | null;
+      if (tabParam && MOBILE_TABS.some((t) => t.key === tabParam)) {
+        setActiveTab(tabParam);
+      }
+    }
   }, [router]);
 
   const [sysInfo, setSysInfo] = useState<any>({});
@@ -346,7 +366,16 @@ export default function AdminDashboard() {
               </span>
             </div>
             <div className="w-px h-4 bg-line-subtle hidden sm:block" />
-            <span className="text-content-primary font-semibold">管理员: {currentUser?.username || 'Admin'}</span>
+            <span className="inline-flex items-center gap-1.5 text-content-primary font-semibold">
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                currentUser?.role === 'OWNER'
+                  ? 'bg-[#D4AD72]/20 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/45'
+                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/35'
+              }`}>
+                {currentUser?.role === 'OWNER' ? '👑 CEO' : '🛡️ 官方管理员'}
+              </span>
+              <span>{currentUser?.username || 'Admin'}</span>
+            </span>
           </div>
         </header>
 
@@ -390,7 +419,14 @@ export default function AdminDashboard() {
                         : 'text-content-secondary hover:bg-surface-muted hover:text-content-primary border border-transparent'
                     }`}
                   >
-                    {tab.icon}<span>{tab.label}</span>
+                    {tab.icon}
+                    <span className="flex-1 text-left">{tab.label}</span>
+                    {tab.key === 'vip-apps' && pendingVipCount > 0 && (
+                      <Badge count={pendingVipCount} size="small" />
+                    )}
+                    {tab.key === 'officials' && pendingAdminAppsCount > 0 && (
+                      <Badge count={pendingAdminAppsCount} size="small" />
+                    )}
                   </button>
                 ))}
               </div>
@@ -423,8 +459,30 @@ export default function AdminDashboard() {
                   onNavigateTab={setActiveTab}
                 />
               )}
+              {activeTab === 'officials' && (
+                <OfficialAdminTab
+                  onLogAdd={handleLogAdd}
+                  onStatsDirty={() => void refreshStatsAndLogs()}
+                  onPendingAdminAppsChange={setPendingAdminAppsCount}
+                />
+              )}
+              {activeTab === 'vip-apps' && (
+                <VipApplicationTab
+                  onLogAdd={handleLogAdd}
+                  onStatsDirty={() => void refreshStatsAndLogs()}
+                  onPendingCountChange={setPendingVipCount}
+                />
+              )}
+              {activeTab === 'videos' && (
+                <VideoCourseTab
+                  onLogAdd={handleLogAdd}
+                  onStatsDirty={() => void refreshStatsAndLogs()}
+                />
+              )}
               {activeTab === 'users' && (
                 <UserTab
+                  currentUserRole={currentUser?.role}
+                  currentUserId={currentUser?.id}
                   onLogAdd={handleLogAdd}
                   onStatsDirty={() => void refreshStatsAndLogs()}
                 />

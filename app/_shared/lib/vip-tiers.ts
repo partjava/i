@@ -75,6 +75,8 @@ export const VIP_PLANS: VipPlanMeta[] = [
       '包含进阶 VIP 全部特权且终身有效',
       '个人 PDF 图书不限量上传与跨端云书架管理',
       '零代码自建专属双页翻书课程与自定义学科体系',
+      '全站公开共创视频课程（支持粘贴 B 站链接批量导入，所有视频全站公开无私密）',
+      '唯一具备主动申请「官方管理员」资格的会员档位（获批保留永久 VIP 标志，撤职不取消）',
       '永久共创者真实荣誉墙刻名与身份认证',
       '新功能优先内测与作者一对一工程开发指导',
     ],
@@ -173,6 +175,24 @@ export const VIP_COMPARISON_MATRIX: VipComparisonRow[] = [
     tier3: '已解锁（永久）',
   },
   {
+    category: '视频教程',
+    feature: '共创添加公开视频课程与 B 站章节（全站公开 · 无私密视频）',
+    href: '/study/videos',
+    free: '免费观看',
+    tier1: '免费观看',
+    tier2: '免费观看',
+    tier3: '可添加公开视频',
+  },
+  {
+    category: '社区治理',
+    feature: '主动申请成为「官方管理员」（获批保留永久共创 VIP 标志）',
+    href: '/vip',
+    free: '—',
+    tier1: '—',
+    tier2: '—',
+    tier3: '可提交申请',
+  },
+  {
     category: '荣誉与共创',
     feature: '全站永久共创者真实荣誉墙刻名与 1 对 1 指导',
     href: '/vip',
@@ -190,10 +210,74 @@ export interface VipUserLike {
   vipExpireTime?: string | null;
 }
 
+export function isCeoRole(role?: string | null): boolean {
+  if (!role) return false;
+  return role.trim().toUpperCase() === 'OWNER';
+}
+
+export function isOfficialAdminRole(role?: string | null): boolean {
+  return isAdminRole(role);
+}
+
 export function isAdminRole(role?: string | null): boolean {
   if (!role) return false;
   const norm = role.trim().toUpperCase();
   return norm === 'ADMIN' || norm === 'OWNER';
+}
+
+export function hasOwnPermanentVip(user?: VipUserLike | null): boolean {
+  if (!user || isCeoRole(user.role)) return false;
+  const activeFlag = user.vip === true || user.vip === 1;
+  return activeFlag && Number(user.vipLevel || 0) >= 3;
+}
+
+export function getAccountIdentityBadge(user?: VipUserLike | null): {
+  label: string;
+  fullLabel: string;
+  isOfficial: boolean;
+  isCeo: boolean;
+  hasPermanentVip: boolean;
+  secondaryBadge?: string;
+} {
+  if (isCeoRole(user?.role)) {
+    return {
+      label: 'CEO',
+      fullLabel: 'CEO · 官方顶级管理员',
+      isOfficial: true,
+      isCeo: true,
+      hasPermanentVip: false,
+    };
+  }
+  if (isAdminRole(user?.role)) {
+    const permVip = hasOwnPermanentVip(user);
+    if (permVip) {
+      return {
+        label: '官方管理员',
+        secondaryBadge: '永久共创 VIP',
+        fullLabel: '官方管理员 · 永久共创 VIP（撤职仍保留顶级会员）',
+        isOfficial: true,
+        isCeo: false,
+        hasPermanentVip: true,
+      };
+    }
+    return {
+      label: '官方管理员',
+      secondaryBadge: 'CEO 特任·共享顶级权益',
+      fullLabel: '官方管理员 · CEO 特任共享顶级权益（非永久会员，撤职即收回）',
+      isOfficial: true,
+      isCeo: false,
+      hasPermanentVip: false,
+    };
+  }
+  const lvl = getEffectiveVipLevel(user);
+  const label = getVipTierLabel(lvl);
+  return {
+    label,
+    fullLabel: label,
+    isOfficial: false,
+    isCeo: false,
+    hasPermanentVip: lvl >= 3,
+  };
 }
 
 export function getEffectiveVipLevel(user?: VipUserLike | null): VipLevel {

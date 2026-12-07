@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
   BookOpen,
   Check,
+  Clock,
   Crown,
   Lock,
+  Send,
   Sparkles,
   ShieldCheck,
   Users,
@@ -17,7 +20,16 @@ import {
 import { Modal, message } from 'antd';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useUser } from '@shared/providers/UserProvider';
-import { getEffectiveVipLevel, getVipTierLabel, VIP_PLANS } from '@shared/lib/vip-tiers';
+import {
+  getAccountIdentityBadge,
+  getEffectiveVipLevel,
+  VIP_PLANS,
+} from '@shared/lib/vip-tiers';
+import {
+  fetchMyVipApplications,
+  submitVipApplication,
+  type VipApplicationItem,
+} from '@shared/lib/video-courses';
 
 interface VipModalProps {
   open: boolean;
@@ -42,18 +54,28 @@ export default function VipModal({
 }: VipModalProps) {
   const { data: session } = useAuth();
   const { user, refreshUser } = useUser();
-  const [loading, setLoading] = useState<number | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<number>(2);
+  const [applyFormLevel, setApplyFormLevel] = useState<number | null>(null);
+  const [applyReason, setApplyReason] = useState('');
+  const [applyContact, setApplyContact] = useState('');
   const [founders, setFounders] = useState<FounderItem[]>([]);
+  const [myApps, setMyApps] = useState<VipApplicationItem[]>([]);
 
+  const identity = getAccountIdentityBadge(user);
   const effectiveLevel = Math.max(
     currentVipLevel || 0,
     getEffectiveVipLevel(user)
   );
+  const pendingApp = myApps.find((a) => a.status === 'PENDING');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setApplyFormLevel(null);
+      setSubmittedSuccess(false);
+      return;
+    }
     let active = true;
     fetch('/api/user/vip-founders')
       .then((res) => (res.ok ? res.json() : null))
@@ -63,44 +85,61 @@ export default function VipModal({
         setFounders(list);
       })
       .catch(() => {});
+
+    if (session?.user && !identity.isOfficial) {
+      fetchMyVipApplications()
+        .then((list) => {
+          if (active && Array.isArray(list)) setMyApps(list);
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [open, session?.user, identity.isOfficial]);
 
-  const handleActivate = async (level: number) => {
+  const handleOpenApplyStep = (level: number) => {
     if (!session?.user) {
-      message.info('请先登录后再开通会员');
+      message.info('请先登录后再申请会员');
       onClose();
       window.location.href = '/auth/login?callbackUrl=/vip';
       return;
     }
+    if (identity.isOfficial) {
+      message.info('您当前为官方管理账号，已自动共享全站顶级会员权益');
+      return;
+    }
+    setApplyFormLevel(level);
+    setApplyReason('');
+    setApplyContact(user?.email || '');
+  };
 
-    setLoading(level);
+  const handleSubmitApplication = async () => {
+    if (!applyFormLevel) return;
+    if (!applyReason.trim()) {
+      message.warning('请简要填写申请理由');
+      return;
+    }
+    setSubmitting(true);
     try {
-      const res = await fetch('/api/user/activate-vip', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level }),
+      await submitVipApplication({
+        targetLevel: applyFormLevel,
+        reason: applyReason.trim(),
+        contact: applyContact.trim(),
       });
-      const json = await res.json();
-      const payload = json?.data ?? json;
-      if (res.ok && (payload?.success || json?.success)) {
-        setSuccess(true);
-        message.success(payload?.message || '已成功开通会员特权');
-        await refreshUser().catch(() => {});
-        onActivated?.();
-        setTimeout(() => {
-          setSuccess(false);
-          onClose();
-        }, 1600);
-      } else {
-        message.error(json?.message || json?.error || '开通失败，请稍后再试');
-      }
-    } catch {
-      message.error('网络错误，请稍后再试');
+      setSubmittedSuccess(true);
+      message.success('申请已提交，请等待 CEO 审批');
+      await refreshUser().catch(() => {});
+      onActivated?.();
+      setTimeout(() => {
+        setSubmittedSuccess(false);
+        setApplyFormLevel(null);
+        onClose();
+      }, 1600);
+    } catch (e: unknown) {
+      message.error(e instanceof Error ? e.message : '提交申请失败');
     } finally {
-      setLoading(null);
+      setSubmitting(false);
     }
   };
 
@@ -137,20 +176,20 @@ export default function VipModal({
             <div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AD72]/15 border border-[#D4AD72]/40 text-[#E8CA96] text-[11px] font-mono font-semibold mb-2">
                 <Crown className="w-3.5 h-3.5" />
-                <span>PARTJAVA · UNOLGY MEMBERSHIP</span>
+                <span>PARTJAVA · 申请制会员中心</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-display font-bold tracking-tight">
                 禾硙三阶会员体系
               </h2>
               <p className="text-xs sm:text-sm text-slate-200/80 mt-1">
-                按真实创作与学习容量分层：导入个人 PDF 图书、解锁深度 Agent 检索与自建翻书课程
+                提交申请后由全站唯一 CEO（example@qq.com）审批开通，官方管理账号与普通会员体系严格分离
               </p>
             </div>
 
             <div className="flex flex-col items-start sm:items-end gap-1.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#D4AD72]" />
-                <span>当前身份：{getVipTierLabel(effectiveLevel as 0 | 1 | 2 | 3)}</span>
+                <span>当前身份：{identity.label}</span>
               </span>
               <Link
                 href="/vip"
@@ -171,20 +210,89 @@ export default function VipModal({
           )}
         </div>
 
-        {/* 主体卡片区（移动端分段切换 + 内部滚动） */}
+        {/* 主体区域 */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8">
-          {success ? (
+          {submittedSuccess ? (
             <div className="text-center py-12 space-y-3">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-600 dark:text-emerald-300">
                 <Check className="w-7 h-7" />
               </div>
-              <h3 className="text-xl font-bold text-content-primary">会员特权已实时激活</h3>
+              <h3 className="text-xl font-bold text-content-primary">会员申请已成功提交</h3>
               <p className="text-sm text-content-secondary">
-                书架导入额度、AI 深度工作台与专属功能已立即生效。
+                已进入 CEO 审批队列，审核通过后对应权益会自动生效。
               </p>
+            </div>
+          ) : applyFormLevel ? (
+            <div className="max-w-xl mx-auto space-y-4 py-2">
+              <button
+                type="button"
+                onClick={() => setApplyFormLevel(null)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-content-secondary hover:text-content-primary"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>返回选择会员档位</span>
+              </button>
+
+              <div className="p-4 rounded-2xl border border-[#D4AD72]/40 bg-surface-muted/60 space-y-1">
+                <div className="text-sm font-bold text-content-primary">
+                  正在申请：{VIP_PLANS.find((p) => p.level === applyFormLevel)?.title}
+                </div>
+                <div className="text-xs text-content-muted">
+                  提交后仅官方顶级管理员（CEO）可审核通过或驳回。
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-content-primary mb-1.5">
+                  申请理由 / 学习用途 <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  value={applyReason}
+                  onChange={(e) => setApplyReason(e.target.value)}
+                  placeholder="简要说明您的学习需求或项目计划..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-line-subtle bg-surface-raised text-sm text-content-primary focus:outline-none focus:border-[#D4AD72]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-content-primary mb-1.5">
+                  联系方式（选填）
+                </label>
+                <input
+                  value={applyContact}
+                  onChange={(e) => setApplyContact(e.target.value)}
+                  placeholder="邮箱 / QQ / 微信号"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-line-subtle bg-surface-raised text-sm text-content-primary focus:outline-none focus:border-[#D4AD72]"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleSubmitApplication()}
+                className="w-full py-3 rounded-xl bg-[#0F1D33] hover:bg-[#1B3B6F] text-[#F7F4EE] font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Send className="w-4 h-4 text-[#D4AD72]" />
+                <span>{submitting ? '正在提交申请...' : '确认提交给 CEO 审批'}</span>
+              </button>
             </div>
           ) : (
             <>
+              {pendingApp && (
+                <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-500/12 border border-amber-500/35 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 shrink-0" />
+                    <span>
+                      您已提交 <strong>{VIP_PLANS.find((p) => p.level === pendingApp.targetLevel)?.title}</strong> 申请，当前状态：<strong>待 CEO 审批</strong>
+                    </span>
+                  </div>
+                  <Link href="/vip" onClick={onClose} className="underline font-semibold shrink-0">
+                    查看详情
+                  </Link>
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-surface-muted border border-line-subtle mb-4 md:hidden">
                 {VIP_PLANS.map((plan) => (
                   <button
@@ -198,15 +306,15 @@ export default function VipModal({
                     }`}
                   >
                     <div>{plan.title.replace(' VIP', '')}</div>
-                    <div className="text-[11px] font-mono opacity-85">{plan.price}</div>
+                    <div className="text-[11px] font-mono opacity-85">{plan.duration}</div>
                   </button>
                 ))}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {VIP_PLANS.map((plan) => {
-                  const isCurrentPlan = effectiveLevel === plan.level;
-                  const isLowerPlan = effectiveLevel > plan.level;
+                  const isCurrentPlan = !identity.isOfficial && effectiveLevel === plan.level;
+                  const isLowerPlan = !identity.isOfficial && effectiveLevel > plan.level;
                   const isSelected = selectedLevel === plan.level;
                   const isTier3 = plan.level === 3;
                   return (
@@ -221,89 +329,95 @@ export default function VipModal({
                           : 'bg-surface-raised text-content-primary border-line-subtle hover:border-[#D4AD72]/55 shadow-sm'
                       } ${isSelected ? 'ring-2 ring-[#D4AD72]/80 md:-translate-y-0.5' : ''}`}
                     >
-                    {plan.badge && (
-                      <span
-                        className={`absolute -top-2.5 left-4 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide ${
-                          isTier3
-                            ? 'bg-[#D4AD72] text-[#0E1116]'
-                            : plan.level === 2
-                            ? 'bg-[#1B3B6F] text-white'
-                            : 'bg-amber-500/20 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/40'
-                        }`}
-                      >
-                        {plan.badge}
-                      </span>
-                    )}
+                      {plan.badge && (
+                        <span
+                          className={`absolute -top-2.5 left-4 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide ${
+                            isTier3
+                              ? 'bg-[#D4AD72] text-[#0E1116]'
+                              : plan.level === 2
+                              ? 'bg-[#1B3B6F] text-white'
+                              : 'bg-amber-500/20 text-[#9A7234] dark:text-[#E8CA96] border border-[#D4AD72]/40'
+                          }`}
+                        >
+                          {plan.badge}
+                        </span>
+                      )}
 
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2 mt-1 mb-3">
-                        <div>
-                          <h3 className="text-lg font-bold tracking-tight">{plan.title}</h3>
-                          <p className={`text-xs mt-0.5 ${isTier3 ? 'text-slate-300' : 'text-content-muted'}`}>
-                            {plan.duration} · {plan.pdfLimitLabel}
-                          </p>
+                      <div>
+                        <div className="flex items-baseline justify-between gap-2 mt-1 mb-3">
+                          <div>
+                            <h3 className="text-lg font-bold tracking-tight">{plan.title}</h3>
+                            <p className={`text-xs mt-0.5 ${isTier3 ? 'text-slate-300' : 'text-content-muted'}`}>
+                              {plan.duration} · {plan.pdfLimitLabel}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs font-bold font-mono text-[#D4AD72]">
+                              申请制
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-right">
-                          <span className="text-2xl font-black font-mono tabular-nums text-[#D4AD72]">
-                            {plan.price}
-                          </span>
-                        </div>
+
+                        <div
+                          className={`h-px w-full mb-3 ${
+                            isTier3 ? 'bg-white/15' : 'bg-line-subtle'
+                          }`}
+                        />
+
+                        <ul className="space-y-2 mb-5 text-xs">
+                          {plan.features.map((f, i) => (
+                            <li key={i} className="flex items-start gap-2 leading-relaxed">
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                              <span className={isTier3 ? 'text-slate-100' : 'text-content-secondary'}>{f}</span>
+                            </li>
+                          ))}
+                          {plan.limitations?.map((f, i) => (
+                            <li
+                              key={i}
+                              className={`flex items-start gap-2 leading-relaxed line-through opacity-55 ${
+                                isTier3 ? 'text-slate-400' : 'text-content-muted'
+                              }`}
+                            >
+                              <X className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
 
-                      <div
-                        className={`h-px w-full mb-3 ${
-                          isTier3 ? 'bg-white/15' : 'bg-line-subtle'
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenApplyStep(plan.level);
+                        }}
+                        disabled={identity.isOfficial || isCurrentPlan || isLowerPlan || Boolean(pendingApp)}
+                        className={`w-full py-2.5 rounded-xl font-semibold text-xs sm:text-[13px] transition-[transform,opacity,background-color] duration-150 active:scale-[0.97] ${
+                          identity.isOfficial
+                            ? 'bg-white/10 text-slate-300 border border-white/15 cursor-default'
+                            : isCurrentPlan
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 cursor-default'
+                            : isLowerPlan || Boolean(pendingApp)
+                            ? 'bg-surface-muted text-content-muted cursor-not-allowed'
+                            : isTier3
+                            ? 'bg-[#D4AD72] hover:bg-[#e2be84] text-[#0E1116] shadow-sm'
+                            : plan.level === 2
+                            ? 'bg-[#1B3B6F] hover:bg-[#234987] text-white shadow-sm'
+                            : 'bg-[#0F1D33] hover:bg-[#1B3B6F] text-[#F7F4EE] dark:bg-white/10 dark:hover:bg-white/15'
                         }`}
-                      />
-
-                      <ul className="space-y-2 mb-5 text-xs">
-                        {plan.features.map((f, i) => (
-                          <li key={i} className="flex items-start gap-2 leading-relaxed">
-                            <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                            <span className={isTier3 ? 'text-slate-100' : 'text-content-secondary'}>{f}</span>
-                          </li>
-                        ))}
-                        {plan.limitations?.map((f, i) => (
-                          <li
-                            key={i}
-                            className={`flex items-start gap-2 leading-relaxed line-through opacity-55 ${
-                              isTier3 ? 'text-slate-400' : 'text-content-muted'
-                            }`}
-                          >
-                            <X className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                            <span>{f}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleActivate(plan.level);
-                      }}
-                      disabled={loading !== null || isCurrentPlan || isLowerPlan}
-                      className={`w-full py-2.5 rounded-xl font-semibold text-xs sm:text-[13px] transition-[transform,opacity,background-color] duration-150 active:scale-[0.97] ${
-                        isCurrentPlan
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 cursor-default'
+                      >
+                        {identity.isOfficial
+                          ? `${identity.label}共享顶级权益`
+                          : isCurrentPlan
+                          ? '当前生效方案'
                           : isLowerPlan
-                          ? 'bg-surface-muted text-content-muted cursor-not-allowed'
-                          : isTier3
-                          ? 'bg-[#D4AD72] hover:bg-[#e2be84] text-[#0E1116] shadow-sm'
-                          : plan.level === 2
-                          ? 'bg-[#1B3B6F] hover:bg-[#234987] text-white shadow-sm'
-                          : 'bg-[#0F1D33] hover:bg-[#1B3B6F] text-[#F7F4EE] dark:bg-white/10 dark:hover:bg-white/15'
-                      }`}
-                    >
-                      {loading === plan.level
-                        ? '正在开通...'
-                        : isCurrentPlan
-                        ? '当前生效方案'
-                        : isLowerPlan
-                        ? '已包含在当前权益中'
-                        : `立即开通 ${plan.title}`}
-                    </button>
+                          ? '已包含在当前权益中'
+                          : pendingApp?.targetLevel === plan.level
+                          ? '等待 CEO 审批中'
+                          : pendingApp
+                          ? '已有待审批申请'
+                          : `申请 ${plan.title}`}
+                      </button>
                     </div>
                   );
                 })}
@@ -330,7 +444,7 @@ export default function VipModal({
               ) : (
                 <span className="inline-flex items-center gap-1 text-content-muted">
                   <Users className="w-3.5 h-3.5" />
-                  <span>首批共创席位开放中，开通后自动同步刻名</span>
+                  <span>首批共创席位开放中，通过 CEO 审批后同步刻名</span>
                 </span>
               )}
             </div>
@@ -350,7 +464,7 @@ export default function VipModal({
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-primary text-content-inverse hover:bg-brand-hover transition-[background-color,transform] duration-150 active:scale-[0.97]"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>完整对比矩阵</span>
+                <span>申请详情与对比</span>
               </Link>
             </div>
           </div>

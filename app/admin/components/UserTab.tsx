@@ -38,14 +38,16 @@ interface VipSummary {
 }
 
 interface UserTabProps {
+  currentUserRole?: string;
+  currentUserId?: number | string;
   onLogAdd?: (msg: string, type: 'INFO' | 'WARN' | 'SUCCESS') => void;
   onStatsDirty?: () => void;
 }
 
 const ROLE_TAG: Record<string, { color: string; label: string }> = {
-  OWNER: { color: 'gold', label: '👑 站长' },
-  ADMIN: { color: 'red', label: '🛡️ 管理员' },
-  USER: { color: 'blue', label: '👤 用户' },
+  OWNER: { color: 'gold', label: '👑 CEO' },
+  ADMIN: { color: 'red', label: '🛡️ 官方管理员' },
+  USER: { color: 'blue', label: '👤 普通用户' },
 };
 
 const VIP_LEVEL_MAP: Record<number, { label: string; color: string }> = {
@@ -55,7 +57,8 @@ const VIP_LEVEL_MAP: Record<number, { label: string; color: string }> = {
   3: { label: '🔥 永久共创', color: 'volcano' },
 };
 
-export default function UserTab({ onLogAdd, onStatsDirty }: UserTabProps) {
+export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onStatsDirty }: UserTabProps) {
+  const isCeo = currentUserRole === 'OWNER';
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -133,7 +136,15 @@ export default function UserTab({ onLogAdd, onStatsDirty }: UserTabProps) {
 
   const handleToggleUserStatus = async (record: UserRecord) => {
     if (record.role === 'OWNER') {
-      message.warning('站长账号受系统保护，不可封禁');
+      message.warning('CEO 账号受系统最高保护，不可封禁');
+      return;
+    }
+    if (currentUserId !== undefined && Number(record.id) === Number(currentUserId)) {
+      message.warning('不可封禁当前登录的自己');
+      return;
+    }
+    if (!isCeo && record.role === 'ADMIN') {
+      message.warning('仅 CEO 可封禁或解封官方管理员账号');
       return;
     }
     const nextStatus = record.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE';
@@ -302,9 +313,9 @@ export default function UserTab({ onLogAdd, onStatsDirty }: UserTabProps) {
               onChange={v => { setPage(1); setRoleFilter(v); }}
               options={[
                 { value: '', label: '全部角色' },
-                { value: 'OWNER', label: '站长' },
-                { value: 'ADMIN', label: '管理员' },
-                { value: 'USER', label: '普通用户' },
+                { value: 'OWNER', label: '👑 CEO' },
+                { value: 'ADMIN', label: '🛡️ 官方管理员' },
+                { value: 'USER', label: '👤 普通用户' },
               ]}
             />
             <Select
@@ -391,6 +402,38 @@ export default function UserTab({ onLogAdd, onStatsDirty }: UserTabProps) {
               title: '会员状态',
               key: 'vip',
               render: (_: any, record: UserRecord) => {
+                if (record.role === 'OWNER') {
+                  return (
+                    <div className="flex flex-col gap-0.5">
+                      <Tag color="gold" className="w-fit">
+                        CEO · 全站最高权益
+                      </Tag>
+                      <span className="text-[11px] text-content-muted">与普通会员独立</span>
+                    </div>
+                  );
+                }
+                if (record.role === 'ADMIN') {
+                  const hasPermVip3 = record.vip === 1 && (record.vipLevel || 0) >= 3;
+                  if (hasPermVip3) {
+                    return (
+                      <div className="flex flex-col gap-0.5">
+                        <div className="flex flex-wrap gap-1">
+                          <Tag color="volcano" className="w-fit">🔥 永久共创 VIP</Tag>
+                          <Tag color="red" className="w-fit">官方管理员</Tag>
+                        </div>
+                        <span className="text-[11px] text-content-muted">原顶级会员申请 · 撤职保留 VIP3</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="flex flex-col gap-0.5">
+                      <Tag color="cyan" className="w-fit">
+                        官方管理员 · 共享顶级权益
+                      </Tag>
+                      <span className="text-[11px] text-content-muted">CEO 特任 · 撤职收回共享权限</span>
+                    </div>
+                  );
+                }
                 const level = record.vipLevel || 0;
                 const info = VIP_LEVEL_MAP[level] || VIP_LEVEL_MAP[0];
                 const expTime = record.vipExpireTime ? new Date(record.vipExpireTime) : null;
@@ -415,48 +458,62 @@ export default function UserTab({ onLogAdd, onStatsDirty }: UserTabProps) {
               key: 'actions',
               render: (_: any, record: UserRecord) => {
                 const isOwner = record.role === 'OWNER';
+                const isOfficial = record.role === 'OWNER' || record.role === 'ADMIN';
+                const isSelf = currentUserId !== undefined && Number(record.id) === Number(currentUserId);
+                const cannotToggleStatus = isOwner || isSelf || (!isCeo && record.role === 'ADMIN');
+                const banTooltip = isOwner
+                  ? 'CEO 账号受系统最高保护'
+                  : isSelf
+                  ? '不可封禁当前登录的自己'
+                  : (!isCeo && record.role === 'ADMIN')
+                  ? '仅 CEO 可管控官方管理员账号'
+                  : '';
                 return (
                   <Space size="small" wrap>
-                    <Tooltip title={isOwner ? '站长账号受系统保护' : ''}>
+                    <Tooltip title={banTooltip}>
                       <Button
                         type="primary"
                         danger={record.status === 'ACTIVE'}
                         ghost
                         size="small"
-                        disabled={isOwner}
+                        disabled={cannotToggleStatus}
                         onClick={() => void handleToggleUserStatus(record)}
                       >
                         {record.status === 'ACTIVE' ? '封禁' : '解封'}
                       </Button>
                     </Tooltip>
-                    <Tooltip title={isOwner ? '站长账号受系统保护' : ''}>
+                    <Tooltip title={!isCeo ? '仅 CEO 可任免官方管理员' : isOwner ? 'CEO 账号不可降权' : ''}>
                       <Button
                         size="small"
-                        disabled={isOwner}
+                        disabled={!isCeo || isOwner}
                         onClick={() => void handleChangeRole(record)}
                       >
-                        切换角色
+                        {record.role === 'ADMIN' ? '撤销管理员' : '设为管理员'}
                       </Button>
                     </Tooltip>
-                    <Select
-                      size="small"
-                      value={record.vipLevel || 0}
-                      style={{ width: 118 }}
-                      onChange={(lvl: number) => void handleQuickVip(record, lvl)}
-                      options={[
-                        { value: 0, label: '取消会员 (0)' },
-                        { value: 1, label: '👑 体验(90天)' },
-                        { value: 2, label: '🌟 进阶(90天)' },
-                        { value: 3, label: '🔥 永久共创' },
-                      ]}
-                    />
-                    <Button
-                      size="small"
-                      icon={<CalendarClock size={12} className="inline mr-1" />}
-                      onClick={() => openVipModal(record)}
-                    >
-                      期限/续期
-                    </Button>
+                    {!isOfficial && isCeo && (
+                      <>
+                        <Select
+                          size="small"
+                          value={record.vipLevel || 0}
+                          style={{ width: 118 }}
+                          onChange={(lvl: number) => void handleQuickVip(record, lvl)}
+                          options={[
+                            { value: 0, label: '取消会员 (0)' },
+                            { value: 1, label: '👑 体验(90天)' },
+                            { value: 2, label: '🌟 进阶(90天)' },
+                            { value: 3, label: '🔥 永久共创' },
+                          ]}
+                        />
+                        <Button
+                          size="small"
+                          icon={<CalendarClock size={12} className="inline mr-1" />}
+                          onClick={() => openVipModal(record)}
+                        >
+                          期限/续期
+                        </Button>
+                      </>
+                    )}
                   </Space>
                 );
               }

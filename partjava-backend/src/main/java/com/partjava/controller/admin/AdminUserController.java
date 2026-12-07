@@ -8,7 +8,12 @@ import com.partjava.repository.UserMapper;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -57,17 +62,18 @@ public class AdminUserController {
             String vf = vipFilter.trim().toUpperCase();
             LocalDateTime now = LocalDateTime.now();
             switch (vf) {
-                case "VIP" -> query.eq(User::getVip, 1)
+                case "VIP" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1)
                         .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
-                case "FREE" -> query.and(q -> q.isNull(User::getVip)
+                case "FREE" -> query.eq(User::getRole, "USER")
+                        .and(q -> q.isNull(User::getVip)
                         .or().eq(User::getVip, 0)
                         .or().lt(User::getVipExpireTime, now));
-                case "VIP1" -> query.eq(User::getVip, 1).eq(User::getVipLevel, 1)
+                case "VIP1" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 1)
                         .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
-                case "VIP2" -> query.eq(User::getVip, 1).eq(User::getVipLevel, 2)
+                case "VIP2" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 2)
                         .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
-                case "VIP3" -> query.eq(User::getVip, 1).eq(User::getVipLevel, 3);
-                case "EXPIRING_SOON" -> query.eq(User::getVip, 1)
+                case "VIP3" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 3);
+                case "EXPIRING_SOON" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1)
                         .in(User::getVipLevel, 1, 2)
                         .gt(User::getVipExpireTime, now)
                         .le(User::getVipExpireTime, now.plusDays(7));
@@ -103,7 +109,34 @@ public class AdminUserController {
     }
 
     /**
-     * 获取全站 VIP 运营看板与 VIP3 荣誉墙名单
+     * 判断当前调用方是否为官方顶级管理员 (CEO / OWNER)
+     */
+    private boolean isCallerCeo() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getAuthorities() == null) {
+            return false;
+        }
+        for (GrantedAuthority ga : auth.getAuthorities()) {
+            if ("ROLE_OWNER".equalsIgnoreCase(ga.getAuthority())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 获取当前登录调用方 User 实体
+     */
+    private User getCurrentCallerUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getName() == null || auth.getName().isBlank()) {
+            return null;
+        }
+        return userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, auth.getName()));
+    }
+
+    /**
+     * 获取全站 VIP 运营看板与 VIP3 荣誉墙名单（剥离 CEO 及无 VIP 的官方管理员，保留原本即持有 VIP3 的官方管理员）
      */
     @GetMapping("/vip-summary")
     public ApiResponse<Map<String, Object>> getVipSummary() {
@@ -112,27 +145,34 @@ public class AdminUserController {
 
         long totalUsers = userMapper.selectCount(null);
         long vipTotal = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
                 .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now)));
         long vip1 = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1).eq(User::getVipLevel, 1)
                 .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now)));
         long vip2 = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1).eq(User::getVipLevel, 2)
                 .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now)));
         long vip3 = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1).eq(User::getVipLevel, 3));
         long expiringSoon = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
                 .in(User::getVipLevel, 1, 2)
                 .gt(User::getVipExpireTime, now)
                 .le(User::getVipExpireTime, soon));
         long expired = userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
                 .in(User::getVipLevel, 1, 2)
                 .le(User::getVipExpireTime, now));
 
         List<User> founderUsers = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
                 .eq(User::getVipLevel, 3)
                 .orderByDesc(User::getUpdatedAt));
@@ -173,14 +213,31 @@ public class AdminUserController {
             throw new IllegalArgumentException("对应的学员账号不存在");
         }
 
+        User caller = getCurrentCallerUser();
+        if (caller != null && caller.getId() != null && caller.getId().equals(user.getId())) {
+            if (req.getStatus() != null && "BANNED".equalsIgnoreCase(req.getStatus().trim())) {
+                throw new IllegalArgumentException("不可封禁当前登录的自己");
+            }
+            if (req.getRole() != null && !req.getRole().trim().isEmpty()
+                    && !req.getRole().trim().equalsIgnoreCase(user.getRole())) {
+                throw new IllegalArgumentException("不可修改当前登录账号自己的角色");
+            }
+        }
+
         if ("OWNER".equalsIgnoreCase(user.getRole())) {
             boolean downgradingRole = req.getRole() != null && !req.getRole().trim().isEmpty()
                     && !"OWNER".equalsIgnoreCase(req.getRole().trim());
             boolean banningOwner = req.getStatus() != null
                     && "BANNED".equalsIgnoreCase(req.getStatus().trim());
             if (downgradingRole || banningOwner) {
-                throw new IllegalArgumentException("站长(OWNER)账号受系统保护，不可降权或封禁");
+                throw new IllegalArgumentException("官方顶级管理员 (CEO) 账号受系统保护，不可降权或封禁");
             }
+        }
+
+        if (("ADMIN".equalsIgnoreCase(user.getRole()) || "OWNER".equalsIgnoreCase(user.getRole()))
+                && req.getStatus() != null && !req.getStatus().trim().isEmpty()
+                && !isCallerCeo()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅官方顶级管理员 (CEO) 可封禁或解封官方管理员账号");
         }
 
         boolean updated = false;
@@ -188,8 +245,15 @@ public class AdminUserController {
 
         if (req.getRole() != null && !req.getRole().trim().isEmpty()) {
             String role = req.getRole().trim().toUpperCase();
+            String currentRole = user.getRole() != null ? user.getRole().trim().toUpperCase() : "USER";
+            if (!role.equals(currentRole) && !isCallerCeo()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅官方顶级管理员 (CEO) 可任免官方管理员");
+            }
+            if ("OWNER".equals(role) && !"OWNER".equals(currentRole)) {
+                throw new IllegalArgumentException("全站仅允许存在唯一的官方顶级管理员 (CEO)");
+            }
             if ("USER".equals(role) || "ADMIN".equals(role)
-                    || ("OWNER".equals(role) && "OWNER".equalsIgnoreCase(user.getRole()))) {
+                    || ("OWNER".equals(role) && "OWNER".equals(currentRole))) {
                 user.setRole(role);
                 updated = true;
                 changeNotes.add("角色->" + role);
@@ -207,6 +271,22 @@ public class AdminUserController {
             } else {
                 throw new IllegalArgumentException("非法的账号状态值");
             }
+        }
+
+        boolean isOwnerTarget = "OWNER".equalsIgnoreCase(user.getRole());
+        boolean isAdminTarget = "ADMIN".equalsIgnoreCase(user.getRole());
+        boolean hasUnderlyingVip = user.getVip() != null && user.getVip() == 1
+                && user.getVipLevel() != null && user.getVipLevel() > 0;
+        if ((req.getVipLevel() != null && req.getVipLevel() > 0) || req.getExtendDays() != null) {
+            if (isOwnerTarget) {
+                throw new IllegalArgumentException("官方顶级管理员 (CEO) 独立于普通会员体系，无需单独开通 VIP");
+            }
+            if (isAdminTarget && !hasUnderlyingVip) {
+                throw new IllegalArgumentException("CEO 特任的官方管理员已在任共享全站顶级权益，与普通会员身份独立，无需单独开通 VIP");
+            }
+        }
+        if (req.getVipLevel() != null && req.getVipLevel() > 0 && !isCallerCeo()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅官方顶级管理员 (CEO) 可授予或变更会员权益");
         }
 
         LocalDateTime now = LocalDateTime.now();

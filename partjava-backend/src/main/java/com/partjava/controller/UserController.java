@@ -11,6 +11,7 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -254,50 +255,19 @@ public class UserController {
         }
     }
 
-    // 4. VIP 激活接口
+    // 4. VIP 激活接口（已升级为官方申请审批制，禁止自助直通激活）
     @PostMapping("/activate-vip")
-    public ApiResponse<Map<String, Object>> activateVip(@RequestBody ActivateVipReq req) {
-        if (req.getLevel() == null || req.getLevel() < 1 || req.getLevel() > 3) {
-            return ApiResponse.error("无效的 VIP 会员等级套餐");
-        }
-
-        User user = getCurrentUser();
-        
-        // 1. 等级只升不降
-        int currentLevel = user.getVipLevel() != null ? user.getVipLevel() : 0;
-        int newLevel = Math.max(currentLevel, req.getLevel());
-
-        // 2. 计算到期时间 (体验和进阶为 3个月/90天, 永久共创为永久 9999年)
-        java.time.LocalDateTime expire;
-        if (req.getLevel() == 3) {
-            expire = java.time.LocalDateTime.of(9999, 12, 31, 23, 59, 59);
-        } else {
-            java.time.LocalDateTime base = (user.getVipExpireTime() != null && user.getVipExpireTime().isAfter(java.time.LocalDateTime.now()))
-                    ? user.getVipExpireTime()
-                    : java.time.LocalDateTime.now();
-            expire = base.plusDays(90);
-        }
-
-        // 3. 更新字段并写入
-        user.setVip(1);
-        user.setVipLevel(newLevel);
-        user.setVipExpireTime(expire);
-        userMapper.updateById(user);
-
-        return ApiResponse.success(Map.of(
-                "success", true,
-                "message", "恭喜您成功激活 " + (newLevel == 1 ? "体验 VIP" : (newLevel == 2 ? "进阶 VIP" : "永久共创 VIP")) + " 特权！",
-                "vip", true,
-                "vipLevel", newLevel,
-                "vipExpireTime", expire
-        ));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> activateVip(@RequestBody(required = false) ActivateVipReq req) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("会员已升级为官方申请制，请提交会员申请等待 CEO 审批"));
     }
 
-    // 5. 获取永久共创 VIP（vip_level = 3）真实荣誉墙名单
+    // 5. 获取永久共创 VIP（vip_level = 3，不含 CEO 及无 VIP 的特任管理员）荣誉墙名单
     @GetMapping("/vip-founders")
     public ApiResponse<List<Map<String, Object>>> listVipFounders() {
         List<User> founders = userMapper.selectList(
                 new LambdaQueryWrapper<User>()
+                        .ne(User::getRole, "OWNER")
                         .eq(User::getVip, 1)
                         .eq(User::getVipLevel, 3)
                         .orderByDesc(User::getUpdatedAt)
@@ -311,6 +281,7 @@ public class UserController {
             item.put("id", u.getId());
             item.put("displayName", rawName != null ? rawName : username);
             item.put("username", username);
+            item.put("isOfficialAdmin", "ADMIN".equalsIgnoreCase(u.getRole()));
             result.add(item);
         }
         return ApiResponse.success(result);
