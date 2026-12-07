@@ -952,7 +952,7 @@ export default function Home() {
       {/* 第一屏：左清爽教程引导 + 右缩放嵌入 3D 数字书房 */}
       <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-1.5 pb-1.5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
-          <MistGlassSpotlight variant="hero" className="lg:col-span-5 rounded-2xl p-3 sm:p-4">
+          <MistGlassSpotlight variant="hero" className="relative z-20 lg:col-span-5 rounded-2xl p-3 sm:p-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-raised border border-line-subtle shadow-sm text-xs font-medium text-brand-primary shrink-0">
@@ -1119,7 +1119,7 @@ export default function Home() {
             </div>
           </MistGlassSpotlight>
 
-          <div className="lg:col-span-7">
+          <div className="relative z-10 lg:col-span-7 lg:-ml-16 xl:-ml-20 2xl:-ml-24">
             <SanctuaryHero embedded focusTarget={hoveredFocus} />
           </div>
         </div>

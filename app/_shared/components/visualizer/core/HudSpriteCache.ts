@@ -239,3 +239,37 @@ export function createGlowingBeam(
 
   return beamMesh;
 }
+
+/**
+ * Create a glowing PBR mesh with optional breathing pulse animation metadata.
+ */
+export function createGlowMesh(
+  geometry: THREE.BufferGeometry,
+  color: number,
+  emissiveIntensity = 0.5,
+  options: {
+    opacity?: number;
+    pulse?: boolean;
+    phaseOffset?: number;
+    metalness?: number;
+    roughness?: number;
+  } = {}
+): THREE.Mesh {
+  const opacity = options.opacity ?? 1;
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity,
+    metalness: options.metalness ?? 0.55,
+    roughness: options.roughness ?? 0.24,
+    transparent: opacity < 1,
+    opacity,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  if (options.pulse) {
+    mesh.userData.pulseGlow = true;
+    mesh.userData.baseEmissive = emissiveIntensity;
+    mesh.userData.phaseOffset = options.phaseOffset ?? 0;
+  }
+  return mesh;
+}

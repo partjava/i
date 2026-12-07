@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import { createEnergyArc, createGlowingBeam, createHudBadge } from '../core/HudSpriteCache';
+import {
+  generateAdvancedDsSteps,
+  renderAdvancedDs,
+} from './advancedDataStructures';
 
 export function generateDataStructureSteps(algorithm: string): VisualizationStep[] {
   switch (algorithm) {
@@ -18,6 +22,9 @@ export function generateDataStructureSteps(algorithm: string): VisualizationStep
       return genNQueensSteps();
     case 'knapsack-dp':
       return genKnapsackDpSteps();
+    case 'union-find':
+    case 'topo-sort':
+      return generateAdvancedDsSteps(algorithm);
     default:
       return genAStarSteps();
   }
@@ -42,6 +49,10 @@ export function renderDataStructure(group: THREE.Group, step: VisualizationStep)
       break;
     case 'knapsack-3d':
       renderKnapsack3D(group, step);
+      break;
+    case 'ds-union-find':
+    case 'ds-topo-sort':
+      renderAdvancedDs(group, step);
       break;
   }
 }

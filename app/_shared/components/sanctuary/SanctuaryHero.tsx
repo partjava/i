@@ -13,12 +13,9 @@ interface SanctuaryHeroProps {
   focusTarget?: SanctuaryFocusTarget;
 }
 
-/** 统一的非对称有机流线廓形（与 1000x600 SVG 描边严格同源，消除生硬矩形边框感） */
+/** 统一的非对称有机流线廓形（消除生硬矩形边框感） */
 const ORGANIC_CLIP_PATH_NORMALIZED =
   'M 0.055 0.018 C 0.320 0.003 0.680 0.005 0.885 0.016 C 0.955 0.020 0.990 0.058 0.992 0.145 C 0.997 0.420 0.995 0.680 0.986 0.845 C 0.978 0.938 0.936 0.986 0.845 0.990 C 0.600 0.997 0.300 0.994 0.105 0.985 C 0.032 0.980 0.006 0.932 0.008 0.835 C 0.012 0.560 0.005 0.280 0.014 0.130 C 0.020 0.050 0.032 0.022 0.055 0.018 Z';
-
-const ORGANIC_STROKE_PATH_VIEWBOX =
-  'M 55 10.8 C 320 1.8 680 3.0 885 9.6 C 955 12.0 990 34.8 992 87.0 C 997 252.0 995 408.0 986 507.0 C 978 562.8 936 591.6 845 594.0 C 600 598.2 300 596.4 105 591.0 C 32 588.0 6 559.2 8 501.0 C 12 336.0 5 168.0 14 78.0 C 20 30.0 32 13.2 55 10.8 Z';
 
 export default function SanctuaryHero({
   embedded = false,
@@ -229,7 +226,7 @@ export default function SanctuaryHero({
           />
 
           {/* 左上角轻量提示标签（置于安全曲线区内） */}
-          <div className="pointer-events-none absolute top-4 left-7 z-20 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0E1116]/75 backdrop-blur-md border border-[#D4AD72]/35 text-[11px] font-code text-[#F2EDE4]/90">
+          <div className="pointer-events-none absolute top-4 left-7 lg:left-16 xl:left-20 2xl:left-24 z-20 inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#0E1116]/75 backdrop-blur-md border border-[#D4AD72]/35 text-[11px] font-code text-[#F2EDE4]/90">
             <span
               className={`w-1.5 h-1.5 rounded-full transition-transform duration-300 ${
                 focusTarget ? 'bg-[#F2EDE4] scale-125' : 'bg-[#D4AD72]'
@@ -257,29 +254,6 @@ export default function SanctuaryHero({
             <span>{st.fullscreen}</span>
           </button>
         </div>
-
-        {/* 与裁剪廓形严格重合的麦穗金流线描边装饰层 */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1000 600"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-0 w-full h-full z-30"
-        >
-          <defs>
-            <linearGradient id="sanctuary-gold-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#D4AD72" stopOpacity={focusTarget ? '0.82' : '0.58'} />
-              <stop offset="45%" stopColor="#F2EDE4" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#D4AD72" stopOpacity={focusTarget ? '0.78' : '0.52'} />
-            </linearGradient>
-          </defs>
-          <path
-            d={ORGANIC_STROKE_PATH_VIEWBOX}
-            fill="none"
-            stroke="url(#sanctuary-gold-stroke)"
-            strokeWidth="1.6"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
       </div>
 
       {/* 全屏沉浸 3D 书房模态层 */}

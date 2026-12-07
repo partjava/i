@@ -33,6 +33,7 @@ export class SceneManager {
   private pointLight2: THREE.PointLight;
   private starField: THREE.Points | null = null;
   private stepEnterTime = 0;
+  private tweenStartTime = 0;
   private stepTransitionDone = true;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -287,7 +288,12 @@ export class SceneManager {
     window.addEventListener('resize', this.handleResize);
   }
 
-  public triggerStepTransition() {
+  public triggerStepTransition(animateEntrance = false) {
+    this.tweenStartTime = performance.now();
+    if (!animateEntrance) {
+      this.stepTransitionDone = true;
+      return;
+    }
     this.contentGroup.children.forEach((child) => {
       if (child.userData.baseY === undefined) {
         child.userData.baseY = child.position.y;
@@ -350,8 +356,49 @@ export class SceneManager {
         this.starField.rotation.y += 0.0005;
       }
 
-      // Traveling energy photons & active glow modulation
+      // Traveling energy photons, active glow modulation & smooth arc/position tweens
+      const nowMs = performance.now();
       this.contentGroup.traverse((node: any) => {
+        if (node.userData?.tweenArc) {
+          const tw = node.userData.tweenArc as {
+            fromX: number;
+            toX: number;
+            arcZ: number;
+            duration?: number;
+          };
+          const dur = tw.duration || 360;
+          const rawT = Math.min(1, Math.max(0, (nowMs - this.tweenStartTime) / dur));
+          const ease =
+            rawT < 0.5
+              ? 4 * rawT * rawT * rawT
+              : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+          node.position.x = tw.fromX + (tw.toX - tw.fromX) * ease;
+          node.position.z = Math.sin(rawT * Math.PI) * tw.arcZ;
+          if (rawT >= 1) {
+            node.position.x = tw.toX;
+            node.position.z = 0;
+            delete node.userData.tweenArc;
+          }
+        }
+        if (node.userData?.tweenPos) {
+          const tw = node.userData.tweenPos as {
+            from?: THREE.Vector3;
+            to?: THREE.Vector3;
+            duration?: number;
+          };
+          if (!tw || !tw.from || !tw.to) {
+            delete node.userData.tweenPos;
+          } else {
+            const dur = tw.duration || 360;
+            const rawT = Math.min(1, Math.max(0, (nowMs - this.tweenStartTime) / dur));
+            const ease = 1 - Math.pow(1 - rawT, 3);
+            node.position.lerpVectors(tw.from, tw.to, ease);
+            if (rawT >= 1) {
+              node.position.copy(tw.to);
+              delete node.userData.tweenPos;
+            }
+          }
+        }
         if (node.userData?.orbitCurve) {
           const curve = node.userData.orbitCurve as THREE.Curve<THREE.Vector3>;
           const u =

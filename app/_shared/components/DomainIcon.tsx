@@ -70,6 +70,10 @@ export function AlgorithmCategoryIcon({
       return <Sigma className={className} aria-hidden="true" />;
     case '机器学习':
       return <BrainCircuit className={className} aria-hidden="true" />;
+    case '大模型与 Agent':
+      return <Bot className={className} aria-hidden="true" />;
+    case '系统与并发':
+      return <Network className={className} aria-hidden="true" />;
     default:
       return <Sparkles className={className} aria-hidden="true" />;
   }

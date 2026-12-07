@@ -199,7 +199,7 @@ export default function LoginPage() {
                 icon: <Terminal className="w-4 h-4 text-brand-primary" />,
                 bg: 'bg-brand-soft border-line-subtle',
                 title: 'Docker 容器判题',
-                desc: '毫秒级隔离沙箱 + 37 种 3D 算法流形',
+                desc: '毫秒级隔离沙箱 + 54 种 3D 算法流形',
               },
               {
                 icon: <Bot className="w-4 h-4 text-[#D4AD72]" />,

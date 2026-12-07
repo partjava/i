@@ -1,6 +1,11 @@
-import { FormulaSymbolItem, VisualizationStep } from './types';
+import { FormulaSymbolItem, TracePhase, VisualizationStep } from './types';
+import {
+  buildRunnableCodeForLanguage,
+  CodeLanguage,
+  getAlgorithmCodeTemplate,
+} from './codeTemplates';
 
-export type CodeLanguage = 'java' | 'python' | 'cpp';
+export type { CodeLanguage };
 
 export interface AlgorithmFormulaDetail {
   latex: string;
@@ -14,6 +19,13 @@ export interface StepCodeTraceResult {
   activeLines: number[]; // 1-based line numbers
   phaseBadge: string;
   phaseColor: string;
+  branchResult?: { expr: string; passed: boolean };
+  arraySnapshot?: {
+    data: number[];
+    comparing: number[];
+    swapping: number[];
+    sorted: number[];
+  };
   variables: Array<{
     name: string;
     value: string;
@@ -359,1042 +371,245 @@ export const ALGORITHM_LATEX_MAP: Record<string, AlgorithmFormulaDetail> = {
       { sym: '\\mathbf{o}_t, \\mathbf{h}_t', desc: '输出门筛选细胞状态并生成对外输出的隐藏表征' },
     ],
   },
+  skiplist: {
+    latex: String.raw`p_{\text{promote}} = \frac{1}{2}, \quad \mathbb{E}[\text{Height}] = \mathcal{O}(\log n), \quad \mathbb{E}[\text{Search Hops}] \le \frac{1}{p}\log_{1/p} n`,
+    secondaryLatex: String.raw`\text{while } \text{cur.forward}[i].\text{val} < x:\; \text{cur} \leftarrow \text{cur.forward}[i];\;\; \text{else } i \leftarrow i - 1`,
+    symbols: [
+      { sym: 'p_{\\text{promote}}', desc: '节点向上晋升到更高索引层的抛硬币概率' },
+      { sym: '\\text{forward}[i]', desc: '第 i 层快车道指向右侧后继节点的跳跃指针' },
+      { sym: 'L_3 \\to L_0', desc: '自顶向下先跨步右移再落层逼近的两段状态机' },
+    ],
+  },
+  'hash-table': {
+    latex: String.raw`\text{slot}(k) = h(k) \bmod M, \qquad \alpha = \frac{n}{M}, \qquad \text{LinearProbe}(k, i) = \big(h(k) + i\big) \bmod M`,
+    secondaryLatex: String.raw`\mathbb{E}[\text{Probe}_{\text{hit}}] \approx \frac{1}{2}\!\left(1 + \frac{1}{1-\alpha}\right), \qquad \mathbb{E}[\text{Probe}_{\text{miss}}] \approx \frac{1}{2}\!\left(1 + \frac{1}{(1-\alpha)^2}\right)`,
+    symbols: [
+      { sym: 'h(k) \\bmod M', desc: '将任意键散列压缩至 [0, M-1] 桶槽下标' },
+      { sym: '\\alpha = n/M', desc: '决定哈希冲突频率与探测长度的负载因子' },
+      { sym: '\\text{LinearProbe}', desc: '开放寻址冲突时沿环形数组顺延查找空槽位' },
+    ],
+  },
+  kmp: {
+    latex: String.raw`\text{next}[k] = \max\{\, L < k \mid P[0..L-1] = P[k-L+1..k] \,\}, \qquad \mathcal{O}(n + m)`,
+    secondaryLatex: String.raw`\text{Mismatch at } T[i] \neq P[j]: \quad j \leftarrow \text{next}[j - 1]\;\;(i \text{ 保持单调不回退})`,
+    symbols: [
+      { sym: '\\text{next}[j-1]', desc: '已匹配前缀 P[0..j-1] 的最长相等真前后缀长度' },
+      { sym: 'i', desc: '主串线性前向扫描游标（全程只增不减）' },
+      { sym: 'j', desc: '模式串在失配时免暴力归零的智能回退位置' },
+    ],
+  },
+  'union-find': {
+    latex: String.raw`\text{find}(x): \; \text{parent}[x] \leftarrow \text{find}(\text{parent}[x]), \qquad \mathcal{T}(m, n) = \mathcal{O}\big(m \cdot \alpha(n)\big)`,
+    secondaryLatex: String.raw`\text{Union by Rank}: \quad \text{rank}[r_a] < \text{rank}[r_b] \implies \text{parent}[r_a] \leftarrow r_b`,
+    symbols: [
+      { sym: '\\text{parent}[x]', desc: '节点指向父代表元的森林数组，根满足 parent[r]=r' },
+      { sym: '\\text{rank}[r]', desc: '记录树高上界，按秩矮树挂高树抑制链式退化' },
+      { sym: '\\alpha(n)', desc: '阿克曼反函数（宇宙规模下恒 ≤ 5 的近常数复杂度）' },
+    ],
+  },
+  'topo-sort': {
+    latex: String.raw`\forall (u \to v) \in E,\; \text{pos}(u) < \text{pos}(v), \qquad \text{inDeg}[v] = |\{\, u \mid (u \to v) \in E \,\}|`,
+    secondaryLatex: String.raw`\text{Kahn Loop}: \; u \leftarrow Q.\text{pop}(),\; \forall v \in \text{Adj}[u]:\; \text{if } (\text{-}\text{-}\text{inDeg}[v] == 0)\; Q.\text{push}(v)`,
+    symbols: [
+      { sym: '\\text{inDeg}[v]', desc: '节点 v 尚未完成的前置依赖边数量' },
+      { sym: 'Q', desc: '存放所有入度为 0 就绪可调度任务的 BFS 队列' },
+      { sym: '|\\text{Order}| < |V|', desc: '队列提前清空即证明 DAG 中存在依赖环死锁' },
+    ],
+  },
+  'flow-matching': {
+    latex: String.raw`\mathbf{x}_t = (1 - t)\mathbf{x}_0 + t\mathbf{x}_1, \qquad \mathcal{L}_{\text{CFM}}(\theta) = \mathbb{E}_{t, \mathbf{x}_0, \mathbf{x}_1}\!\left[\big\|\mathbf{v}_\theta(\mathbf{x}_t, t) - (\mathbf{x}_1 - \mathbf{x}_0)\big\|_2^2\right]`,
+    secondaryLatex: String.raw`\text{Euler ODE Step}: \quad \mathbf{x}_{t+\Delta t} = \mathbf{x}_t + \Delta t \cdot \mathbf{v}_\theta(\mathbf{x}_t, t), \qquad t \in [0, 1]`,
+    symbols: [
+      { sym: '\\mathbf{x}_0 \\sim \\mathcal{N}(0,I)', desc: '初始标准高斯先验噪声分布' },
+      { sym: '\\mathbf{v}_\\theta(\\mathbf{x}_t, t)', desc: '神经网络拟合的直线常速度输运矢量场' },
+      { sym: '\\Delta t', desc: '确定性 ODE 少量几步大跨步积分即可收敛生成' },
+    ],
+  },
+  xgboost: {
+    latex: String.raw`\hat{y}_i^{(m)} = \hat{y}_i^{(m-1)} + \eta\, f_m(\mathbf{x}_i), \qquad w_j^* = -\frac{\sum_{i\in I_j} g_i}{\sum_{i\in I_j} h_i + \lambda}`,
+    secondaryLatex: String.raw`\text{Gain} = \frac{1}{2}\!\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right] - \gamma`,
+    symbols: [
+      { sym: 'g_i, h_i', desc: '损失函数关于当前预测值的一阶梯度与二阶海森曲率' },
+      { sym: '\\lambda, \\gamma', desc: '惩罚叶权膨胀与分裂树深度的 L2/结构正则系数' },
+      { sym: '\\eta', desc: '防止单棵树步子迈太大的学习率缩减因子 (Shrinkage)' },
+    ],
+  },
+  'kv-cache': {
+    latex: String.raw`\mathbf{K}_{1:t} = [\mathbf{K}_{1:t-1};\, \mathbf{k}_t], \quad \mathbf{V}_{1:t} = [\mathbf{V}_{1:t-1};\, \mathbf{v}_t], \quad \text{Decode}: \mathcal{O}(N^2) \to \mathcal{O}(N)`,
+    secondaryLatex: String.raw`\text{Online Softmax}: \; m' = \max(m, \tilde{m}), \;\; \ell' = e^{m - m'}\ell + e^{\tilde{m} - m'}\tilde{\ell}, \;\; \text{HBM } \mathcal{O}\!\left(\frac{N^2 d^2}{M}\right)`,
+    symbols: [
+      { sym: '\\mathbf{K}_{1:t}, \\mathbf{V}_{1:t}', desc: '追加复用历史 Token 的键值显存缓存张量' },
+      { sym: 'm, \\ell', desc: 'FlashAttention 片上 SRAM 分块归约维护的最大值与缩放分母' },
+      { sym: 'M', desc: 'GPU 高速片上 SRAM 容量（分块计算零物化 N×N HBM 矩阵）' },
+    ],
+  },
+  grpo: {
+    latex: String.raw`A_i = \frac{r_i - \mu_{\text{group}}}{\sigma_{\text{group}} + \varepsilon}, \qquad \mu_{\text{group}} = \frac{1}{G}\sum_{j=1}^G r_j \quad (\text{无需 Critic 网络})`,
+    secondaryLatex: String.raw`\mathcal{J}_{\text{GRPO}}(\theta) = \frac{1}{G}\sum_{i=1}^G \Big[\min\!\big(\rho_i A_i, \operatorname{clip}(\rho_i, 1-\epsilon, 1+\epsilon)A_i\big) - \beta\, D_{\text{KL}}(\pi_\theta \| \pi_{\text{ref}})\Big]`,
+    symbols: [
+      { sym: 'G', desc: '针对同一道题并行采样生成的思维链 CoT 组规模' },
+      { sym: 'A_i', desc: '组内标准化相对优势：答对链为正增强、答错链为负抑制' },
+      { sym: '\\beta D_{\\text{KL}}', desc: '防止策略模型在强化刷分时偏离参考底座的散度惩罚' },
+    ],
+  },
+  lora: {
+    latex: String.raw`\mathbf{h} = \mathbf{W}_0 \mathbf{x} + \frac{\alpha}{r}\,\mathbf{B}\mathbf{A}\mathbf{x}, \qquad \mathbf{W}_0 \in \mathbb{R}^{d\times d}\;(\text{冻结}),\;\; \mathbf{A}\in\mathbb{R}^{r\times d},\;\mathbf{B}\in\mathbb{R}^{d\times r}`,
+    secondaryLatex: String.raw`\text{Params Ratio} = \frac{2 d r}{d^2} = \frac{2r}{d}, \qquad \text{Inference Merge}: \mathbf{W}_{\text{merged}} = \mathbf{W}_0 + \frac{\alpha}{r}\mathbf{B}\mathbf{A}`,
+    symbols: [
+      { sym: '\\mathbf{W}_0', desc: '完全冻结参数梯度与优化器状态的主干大矩阵' },
+      { sym: 'r \\ll d', desc: '控制旁路通道自由度与参数压缩率的核心低秩瓶颈' },
+      { sym: '\\mathbf{B}\\mathbf{A}', desc: '上线前可直接折叠加回主权重实现推理零延迟的增量' },
+    ],
+  },
+  'react-mcp': {
+    latex: String.raw`\tau_t = \big(\text{Thought}_t,\; \text{Action}_t^{\text{MCP}},\; \text{Observation}_t\big), \qquad \text{Context}_{t+1} = \text{Context}_t \oplus o_t`,
+    secondaryLatex: String.raw`a_t = \operatorname{Route}_{\text{MCP}}\!\big(\pi_\theta(\text{Intent}, \mathcal{M}_t),\, \mathcal{T}_{\text{schema}}\big) \xrightarrow{\text{Sandbox}} o_t \xrightarrow{\text{Reflect}} y^*`,
+    symbols: [
+      { sym: '\\text{Thought}_t', desc: '大模型显式规划推理并确定参数结构' },
+      { sym: '\\text{Action}_t^{\\text{MCP}}', desc: '经标准 MCP 协议调用外部检索/数据库/代码沙箱' },
+      { sym: '\\text{Observation}_t', desc: '真实环境反馈写入长期上下文，支持出错反思自愈闭环' },
+    ],
+  },
+  rope: {
+    latex: String.raw`\mathbf{R}_m^{(2i)}\begin{pmatrix} x_{2i} \\ x_{2i+1} \end{pmatrix} = \begin{pmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{pmatrix}\begin{pmatrix} x_{2i} \\ x_{2i+1} \end{pmatrix}, \quad \theta_i = 10000^{-2i/d}`,
+    secondaryLatex: String.raw`\langle \mathbf{R}_m \mathbf{q},\; \mathbf{R}_n \mathbf{k} \rangle = \mathbf{q}^\top \big(\mathbf{R}_m^\top \mathbf{R}_n\big) \mathbf{k} = \mathbf{q}^\top \mathbf{R}_{n - m} \mathbf{k}`,
+    symbols: [
+      { sym: 'm\\theta_i', desc: '绝对位置 m 在第 i 复平面频率子空间积累的旋转相角' },
+      { sym: 'n - m', desc: '正交矩阵叠加使内积天然仅取决于两词相对位置差' },
+      { sym: 'b = 10^4 \\to 10^6', desc: '调大旋转基数底（ABF/YaRN）解锁超长百万上下文外推' },
+    ],
+  },
+  'speculative-decoding': {
+    latex: String.raw`\text{Accept } x_t \text{ w.p. } \min\!\left(1,\, \frac{p(x_t)}{q(x_t)}\right); \qquad \text{Resample } x \sim \text{norm}\!\big(\max(0, p(x)-q(x))\big)`,
+    secondaryLatex: String.raw`\mathbb{E}[\text{Tokens / Step}] = \frac{1 - \alpha^{K+1}}{1 - \alpha}, \qquad \text{无损分布等价}: \mathbb{P}_{\text{spec}}(x) \equiv p(x)`,
+    symbols: [
+      { sym: 'q(x), p(x)', desc: '极速小草稿模型分布 q 与大模型目标精确分布 p' },
+      { sym: 'K', desc: '草稿模型单轮前向预生成的连续候选词窗口长度' },
+      { sym: '(p - q)_+', desc: '一旦某位触发拒绝即刻从残差正部无偏重采样兜底保证无损' },
+    ],
+  },
+  raft: {
+    latex: String.raw`|Q_{\text{elect}}| \ge \left\lfloor\frac{N}{2}\right\rfloor + 1, \quad |Q_{\text{commit}}| \ge \left\lfloor\frac{N}{2}\right\rfloor + 1 \implies Q_1 \cap Q_2 \neq \emptyset`,
+    secondaryLatex: String.raw`\text{Log Matching}: \; (\text{idx}, \text{term}) \text{ 一致} \implies \text{前驱全缀完全相同}, \quad \text{commitIndex} \le \text{majority}(\text{matchIndex})`,
+    symbols: [
+      { sym: '\\text{Term } T', desc: '单调递增的逻辑任期时钟，天然拒绝过期僵尸 Leader' },
+      { sym: '\\lfloor N/2 \\rfloor + 1', desc: '任何选主与日志提交都必须集齐的严格过半数法定人数' },
+      { sym: '\\text{commitIndex}', desc: '已在多数派节点安全落盘并允许提交应用到状态机的最高索引' },
+    ],
+  },
+  'consistent-hash': {
+    latex: String.raw`\text{Target}(k) = \min \big\{\, v \in \mathcal{V} \mid v \ge h(k) \pmod{2^{32}} \,\big\}, \qquad \text{Migrate Ratio} \approx \frac{1}{M}`,
+    secondaryLatex: String.raw`\text{vNodes per Physical} = V \implies \text{负载标准差 } \sigma \propto \frac{1}{\sqrt{V}}`,
+    symbols: [
+      { sym: '\\mathcal{V}', desc: '物理节点分裂为 V 个虚拟节点均匀挂载在 32 位哈希圆环上' },
+      { sym: 'h(k)', desc: '数据请求 Key 的圆环映射方位角坐标' },
+      { sym: '1 / M', desc: '单节点下线或扩容时仅需平滑重映射的局部流量比例' },
+    ],
+  },
+  'bplus-tree': {
+    latex: String.raw`\left\lceil \frac{M}{2} \right\rceil \le \text{keys}(u) \le M - 1, \qquad H_{\text{B+}} = \left\lceil \log_{M/2} N \right\rceil \approx 3\;\text{(千万行)}`,
+    secondaryLatex: String.raw`\text{Page Split}: \; \text{Leaf}[0..M-1] \to \text{Left}[0..\lfloor M/2\rfloor-1] \leftrightarrow \text{Right}[\lfloor M/2\rfloor..M-1], \; K_{\text{mid}} \uparrow \text{Parent}`,
+    symbols: [
+      { sym: 'M', desc: '单 16KB 磁盘页的节点最大扇出分支数（可达上千）' },
+      { sym: 'K_{\\text{mid}}', desc: '叶页插满分裂时保留于右叶并复制提拔至父路由页的分割键' },
+      { sym: '\\text{prev} \\leftrightarrow \\text{next}', desc: '底层全部叶子串联成双向链表，支持顺序 Range Scan 零回溯' },
+    ],
+  },
+  'bloom-lru': {
+    latex: String.raw`P_{\text{fp}} \approx \left(1 - e^{-kn/m}\right)^k, \quad k^* = \frac{m}{n}\ln 2 \approx 0.693\frac{m}{n}`,
+    secondaryLatex: String.raw`\text{LRU}: \; \text{get}(k) \xrightarrow{\text{HashMap }\mathcal{O}(1)} \text{node} \xrightarrow{\text{MoveToHead }\mathcal{O}(1)} \text{Head},\quad \text{Cap满淘汰 Tail}`,
+    symbols: [
+      { sym: 'm, n, k', desc: '布隆位图长度 m、已写入元素数 n 与独立哈希函数个数 k' },
+      { sym: 'P_{\\text{fp}}', desc: '布隆过滤器“可能存在”的可控误判率（绝无漏报假阴性）' },
+      { sym: '\\text{Head} \\leftrightarrow \\text{Tail}', desc: 'LRU 双向链表 O(1) 置顶热数据并摘除最久未用冷尾' },
+    ],
+  },
 };
 
-interface CodeTemplate {
-  java: string[];
-  python: string[];
-  cpp: string[];
-  lineMap: {
-    init: [number, number, number];
-    compare: [number, number, number];
-    act: [number, number, number];
-    done: [number, number, number];
-  };
+
+const PHASE_META: Record<TracePhase, { badge: string; color: string }> = {
+  init: { badge: '初始化 Init', color: '#818cf8' },
+  'loop-outer': { badge: '外层循环 Outer Loop', color: '#38bdf8' },
+  'loop-inner': { badge: '内层循环 Inner Loop', color: '#60a5fa' },
+  condition: { badge: '条件判定 Probe', color: '#f59e0b' },
+  swap: { badge: '元素交换 Swap', color: '#f43f5e' },
+  assign: { badge: '写入 / 收缩 Assign', color: '#ec4899' },
+  pivot: { badge: '基准划分 Pivot', color: '#a855f7' },
+  recurse: { badge: '分治递归 Recurse', color: '#a855f7' },
+  forward: { badge: '前向计算 Forward', color: '#38bdf8' },
+  loss: { badge: '误差 / 归一化 Eval', color: '#f59e0b' },
+  backward: { badge: '梯度 / 动量 Grad', color: '#f97316' },
+  update: { badge: '状态 / 参数更新 Update', color: '#f43f5e' },
+  done: { badge: '归位 / 收敛 Done', color: '#10b981' },
+};
+
+function inferPhaseFallback(
+  step: VisualizationStep | undefined,
+  stepIndex: number,
+  totalSteps: number
+): TracePhase {
+  const desc = step?.description || '';
+  if (
+    stepIndex === 0 ||
+    desc.includes('初始化') ||
+    desc.includes('初始') ||
+    desc.includes('注入')
+  ) {
+    return 'init';
+  }
+  if (
+    stepIndex >= totalSteps - 1 ||
+    desc.includes('完成') ||
+    desc.includes('收敛') ||
+    desc.includes('命中') ||
+    desc.includes('完美') ||
+    desc.includes('成功')
+  ) {
+    return 'done';
+  }
+  // 修复：必须检查 length > 0，避免空数组 [] 被 JS 判真而锁死在交换行
+  if (Array.isArray(step?.swapping) && step.swapping.length > 0) {
+    return 'swap';
+  }
+  if (
+    desc.includes('交换') ||
+    desc.includes('M步') ||
+    desc.includes('质心漂移') ||
+    desc.includes('反向传播') ||
+    desc.includes('旋转') ||
+    desc.includes('装入') ||
+    desc.includes('顶起') ||
+    desc.includes('投影压缩') ||
+    desc.includes('去噪') ||
+    desc.includes('路由') ||
+    desc.includes('池化') ||
+    desc.includes('贝尔曼') ||
+    desc.includes('门控') ||
+    desc.includes('检索') ||
+    desc.includes('更新')
+  ) {
+    return 'update';
+  }
+  return 'condition';
 }
 
-const CODE_TEMPLATES: Record<string, CodeTemplate> = {
-  bubble: {
-    java: [
-      'public class Main {',
-      '  public static void bubbleSort(int[] arr) {',
-      '    int n = arr.length;',
-      '    for (int i = 0; i < n - 1; i++) {',
-      '      boolean swapped = false;',
-      '      for (int j = 0; j < n - 1 - i; j++) {',
-      '        if (arr[j] > arr[j + 1]) { // 相邻比较消除逆序',
-      '          int tmp = arr[j]; arr[j] = arr[j + 1]; arr[j + 1] = tmp;',
-      '          swapped = true;',
-      '        }',
-      '      }',
-      '      if (!swapped) break; // 零交换提前终止剪枝',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    bubbleSort(arr);',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def bubble_sort(arr: list[int]) -> list[int]:',
-      '    n = len(arr)',
-      '    for i in range(n - 1):',
-      '        swapped = False',
-      '        for j in range(n - 1 - i):',
-      '            if arr[j] > arr[j + 1]:  # 相邻比较',
-      '                arr[j], arr[j + 1] = arr[j + 1], arr[j]  # 逆序交换',
-      '                swapped = True',
-      '        if not swapped:',
-      '            break  # 提前终止优化',
-      '    return arr',
-      '',
-      'print(bubble_sort([5, 3, 8, 4, 2, 7, 1, 6]))',
-    ],
-    cpp: [
-      '#include <iostream>',
-      '#include <vector>',
-      'using namespace std;',
-      'void bubbleSort(vector<int>& a) {',
-      '  int n = a.size();',
-      '  for (int i = 0; i < n - 1; ++i) {',
-      '    bool swapped = false;',
-      '    for (int j = 0; j < n - 1 - i; ++j) {',
-      '      if (a[j] > a[j + 1]) {',
-      '        swap(a[j], a[j + 1]);',
-      '        swapped = true;',
-      '      }',
-      '    }',
-      '    if (!swapped) break;',
-      '  }',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 5], compare: [7, 6, 9], act: [8, 7, 10], done: [12, 11, 14] },
-  },
-  quick: {
-    java: [
-      'public class Main {',
-      '  static int partition(int[] arr, int low, int high) {',
-      '    int pivot = arr[high], i = low - 1;',
-      '    for (int j = low; j < high; j++) {',
-      '      if (arr[j] <= pivot) { // 与基准值 Pivot 比较',
-      '        i++;',
-      '        int tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;',
-      '      }',
-      '    }',
-      '    int tmp = arr[i + 1]; arr[i + 1] = arr[high]; arr[high] = tmp;',
-      '    return i + 1; // 基准归位索引',
-      '  }',
-      '  static void quickSort(int[] arr, int low, int high) {',
-      '    if (low < high) {',
-      '      int p = partition(arr, low, high);',
-      '      quickSort(arr, low, p - 1);',
-      '      quickSort(arr, p + 1, high);',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    quickSort(arr, 0, arr.length - 1);',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def partition(arr, low, high):',
-      '    pivot, i = arr[high], low - 1',
-      '    for j in range(low, high):',
-      '        if arr[j] <= pivot:  # 基准比较',
-      '            i += 1',
-      '            arr[i], arr[j] = arr[j], arr[i]  # 双指针交换',
-      '    arr[i + 1], arr[high] = arr[high], arr[i + 1]',
-      '    return i + 1',
-      '',
-      'def quick_sort(arr, low, high):',
-      '    if low < high:',
-      '        p = partition(arr, low, high)',
-      '        quick_sort(arr, low, p - 1)',
-      '        quick_sort(arr, p + 1, high)',
-    ],
-    cpp: [
-      'int partition(vector<int>& a, int low, int high) {',
-      '  int pivot = a[high], i = low - 1;',
-      '  for (int j = low; j < high; ++j) {',
-      '    if (a[j] <= pivot) {',
-      '      swap(a[++i], a[j]);',
-      '    }',
-      '  }',
-      '  swap(a[i + 1], a[high]);',
-      '  return i + 1;',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 2], compare: [5, 4, 4], act: [7, 6, 5], done: [11, 8, 9] },
-  },
-  merge: {
-    java: [
-      'public class Main {',
-      '  static void merge(int[] arr, int l, int m, int r) {',
-      '    int[] tmp = new int[r - l + 1];',
-      '    int i = l, j = m + 1, k = 0;',
-      '    while (i <= m && j <= r) {',
-      '      if (arr[i] <= arr[j]) tmp[k++] = arr[i++]; // 双指针择小且稳定',
-      '      else tmp[k++] = arr[j++];',
-      '    }',
-      '    while (i <= m) tmp[k++] = arr[i++];',
-      '    while (j <= r) tmp[k++] = arr[j++];',
-      '    System.arraycopy(tmp, 0, arr, l, tmp.length); // 归并写回原区间',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    java.util.Arrays.sort(arr);',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def merge_sort(arr):',
-      '    if len(arr) <= 1: return arr',
-      '    mid = len(arr) // 2',
-      '    left, right = merge_sort(arr[:mid]), merge_sort(arr[mid:])',
-      '    res, i, j = [], 0, 0',
-      '    while i < len(left) and j < len(right):',
-      '        if left[i] <= right[j]: res.append(left[i]); i += 1',
-      '        else: res.append(right[j]); j += 1',
-      '    return res + left[i:] + right[j:]',
-    ],
-    cpp: [
-      'void merge(vector<int>& a, int l, int m, int r) {',
-      '  vector<int> tmp;',
-      '  int i = l, j = m + 1;',
-      '  while (i <= m && j <= r)',
-      '    tmp.push_back(a[i] <= a[j] ? a[i++] : a[j++]);',
-      '  while (i <= m) tmp.push_back(a[i++]);',
-      '  while (j <= r) tmp.push_back(a[j++]);',
-      '  for (int k = 0; k < tmp.size(); ++k) a[l + k] = tmp[k];',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 3], compare: [6, 7, 5], act: [11, 8, 8], done: [15, 9, 9] },
-  },
-  heap: {
-    java: [
-      'public class Main {',
-      '  static void siftDown(int[] arr, int n, int i) {',
-      '    int largest = i, l = 2 * i + 1, r = 2 * i + 2;',
-      '    if (l < n && arr[l] > arr[largest]) largest = l;',
-      '    if (r < n && arr[r] > arr[largest]) largest = r;',
-      '    if (largest != i) {',
-      '      int swap = arr[i]; arr[i] = arr[largest]; arr[largest] = swap;',
-      '      siftDown(arr, n, largest); // 递归下滤恢复大顶堆',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    for (int i = arr.length / 2 - 1; i >= 0; i--) siftDown(arr, arr.length, i);',
-      '    for (int i = arr.length - 1; i > 0; i--) {',
-      '      int t = arr[0]; arr[0] = arr[i]; arr[i] = t; // 堆顶极值归位末尾',
-      '      siftDown(arr, i, 0);',
-      '    }',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def sift_down(arr, n, i):',
-      '    largest, l, r = i, 2 * i + 1, 2 * i + 2',
-      '    if l < n and arr[l] > arr[largest]: largest = l',
-      '    if r < n and arr[r] > arr[largest]: largest = r',
-      '    if largest != i:',
-      '        arr[i], arr[largest] = arr[largest], arr[i]',
-      '        sift_down(arr, n, largest)',
-      '',
-      'def heap_sort(arr):',
-      '    n = len(arr)',
-      '    for i in range(n // 2 - 1, -1, -1): sift_down(arr, n, i)',
-      '    for i in range(n - 1, 0, -1):',
-      '        arr[0], arr[i] = arr[i], arr[0]',
-      '        sift_down(arr, i, 0)',
-    ],
-    cpp: [
-      'void siftDown(vector<int>& a, int n, int i) {',
-      '  int largest = i, l = 2 * i + 1, r = 2 * i + 2;',
-      '  if (l < n && a[l] > a[largest]) largest = l;',
-      '  if (r < n && a[r] > a[largest]) largest = r;',
-      '  if (largest != i) {',
-      '    swap(a[i], a[largest]);',
-      '    siftDown(a, n, largest);',
-      '  }',
-      '}',
-    ],
-    lineMap: { init: [13, 11, 2], compare: [4, 3, 3], act: [7, 6, 6], done: [15, 13, 8] },
-  },
-  insertion: {
-    java: [
-      'public class Main {',
-      '  public static void insertionSort(int[] arr) {',
-      '    for (int i = 1; i < arr.length; i++) {',
-      '      int key = arr[i], j = i - 1;',
-      '      while (j >= 0 && arr[j] > key) { // 扫描左侧有序前缀',
-      '        arr[j + 1] = arr[j]; // 向右平移腾出插入槽位',
-      '        j--;',
-      '      }',
-      '      arr[j + 1] = key; // 将 key 精准嵌入有序位置',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    insertionSort(arr);',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def insertion_sort(arr):',
-      '    for i in range(1, len(arr)):',
-      '        key, j = arr[i], i - 1',
-      '        while j >= 0 and arr[j] > key:',
-      '            arr[j + 1] = arr[j]  # 右移元素',
-      '            j -= 1',
-      '        arr[j + 1] = key  # 嵌入槽位',
-      '    return arr',
-    ],
-    cpp: [
-      'void insertionSort(vector<int>& a) {',
-      '  for (int i = 1; i < a.size(); ++i) {',
-      '    int key = a[i], j = i - 1;',
-      '    while (j >= 0 && a[j] > key) {',
-      '      a[j + 1] = a[j]; --j;',
-      '    }',
-      '    a[j + 1] = key;',
-      '  }',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 3], compare: [5, 4, 4], act: [6, 5, 5], done: [9, 7, 7] },
-  },
-  selection: {
-    java: [
-      'public class Main {',
-      '  public static void selectionSort(int[] arr) {',
-      '    for (int i = 0; i < arr.length - 1; i++) {',
-      '      int minIdx = i;',
-      '      for (int j = i + 1; j < arr.length; j++) {',
-      '        if (arr[j] < arr[minIdx]) minIdx = j; // 锁定未排序后缀最小元',
-      '      }',
-      '      int tmp = arr[minIdx]; arr[minIdx] = arr[i]; arr[i] = tmp; // 轮末单次交换',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    selectionSort(arr);',
-      '    System.out.println(java.util.Arrays.toString(arr));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def selection_sort(arr):',
-      '    for i in range(len(arr) - 1):',
-      '        min_idx = i',
-      '        for j in range(i + 1, len(arr)):',
-      '            if arr[j] < arr[min_idx]:',
-      '                min_idx = j',
-      '        arr[i], arr[min_idx] = arr[min_idx], arr[i]',
-      '    return arr',
-    ],
-    cpp: [
-      'void selectionSort(vector<int>& a) {',
-      '  for (int i = 0; i < a.size() - 1; ++i) {',
-      '    int minIdx = i;',
-      '    for (int j = i + 1; j < a.size(); ++j)',
-      '      if (a[j] < a[minIdx]) minIdx = j;',
-      '    swap(a[i], a[minIdx]);',
-      '  }',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 3], compare: [6, 5, 5], act: [8, 7, 6], done: [9, 8, 7] },
-  },
-  binary: {
-    java: [
-      'public class Main {',
-      '  public static int binarySearch(int[] arr, int target) {',
-      '    int left = 0, right = arr.length - 1;',
-      '    while (left <= right) {',
-      '      int mid = left + ((right - left) >>> 1); // 防溢出折半中点',
-      '      if (arr[mid] == target) return mid;      // 命中目标元素',
-      '      else if (arr[mid] < target) left = mid + 1; // 剪枝左半区',
-      '      else right = mid - 1;                       // 剪枝右半区',
-      '    }',
-      '    return -1;',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {1, 2, 3, 4, 5, 6, 7, 8};',
-      '    System.out.println("Index: " + binarySearch(arr, 6));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def binary_search(arr: list[int], target: int) -> int:',
-      '    left, right = 0, len(arr) - 1',
-      '    while left <= right:',
-      '        mid = (left + right) // 2',
-      '        if arr[mid] == target: return mid',
-      '        elif arr[mid] < target: left = mid + 1',
-      '        else: right = mid - 1',
-      '    return -1',
-    ],
-    cpp: [
-      'int binarySearch(const vector<int>& a, int target) {',
-      '  int l = 0, r = (int)a.size() - 1;',
-      '  while (l <= r) {',
-      '    int mid = l + (r - l) / 2;',
-      '    if (a[mid] == target) return mid;',
-      '    if (a[mid] < target) l = mid + 1;',
-      '    else r = mid - 1;',
-      '  }',
-      '  return -1;',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 2], compare: [5, 4, 4], act: [7, 6, 6], done: [6, 5, 5] },
-  },
-  linear: {
-    java: [
-      'public class Main {',
-      '  public static int linearSearch(int[] arr, int target) {',
-      '    for (int i = 0; i < arr.length; i++) {',
-      '      if (arr[i] == target) { // 逐项探查谓词匹配',
-      '        return i;             // 命中目标立即返回下标',
-      '      }',
-      '    }',
-      '    return -1;',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    int[] arr = {5, 3, 8, 4, 2, 7, 1, 6};',
-      '    System.out.println("Found at: " + linearSearch(arr, 7));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def linear_search(arr: list[int], target: int) -> int:',
-      '    for i, val in enumerate(arr):',
-      '        if val == target:',
-      '            return i',
-      '    return -1',
-    ],
-    cpp: [
-      'int linearSearch(const vector<int>& a, int target) {',
-      '  for (int i = 0; i < a.size(); ++i) {',
-      '    if (a[i] == target) return i;',
-      '  }',
-      '  return -1;',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 2], compare: [4, 3, 3], act: [4, 3, 3], done: [5, 4, 3] },
-  },
-  kmeans: {
-    java: [
-      'public class Main {',
-      '  // K-Means EM 交替坐标下降聚类核心',
-      '  static void kMeansStep(double[][] X, double[][] centroids, int[] assign) {',
-      '    // 1. [E-Step] Voronoi 距离划分：计算每个样本到最近质心的欧氏距离',
-      '    for (int i = 0; i < X.length; i++) {',
-      '      assign[i] = findNearestCentroid(X[i], centroids); // argmin ||x_i - μ_k||²',
-      '    }',
-      '    // 2. [M-Step] 质心重算：移动 μ_k 至各簇样本的三维几何算术重心',
-      '    for (int k = 0; k < centroids.length; k++) {',
-      '      centroids[k] = computeClusterMean(X, assign, k); // μ_k = (1/|C_k|) ∑ x',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    System.out.println("K-Means 3D Clustering Ready (K=4, N=88)");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'import numpy as np',
-      'def kmeans_em_step(X: np.ndarray, centroids: np.ndarray):',
-      '    # 1. [E-Step] 计算欧氏距离矩阵并分配最近簇 c^(i)',
-      '    dists = np.linalg.norm(X[:, None, :] - centroids[None, :, :], axis=2)',
-      '    labels = np.argmin(dists, axis=1)',
-      '    # 2. [M-Step] 更新每个簇质心为簇内样本算术均值 μ_k',
-      '    new_centroids = np.array([X[labels == k].mean(axis=0) for k in range(len(centroids))])',
-      '    sse = np.sum((X - new_centroids[labels]) ** 2)',
-      '    return labels, new_centroids, sse',
-    ],
-    cpp: [
-      'void kMeansStep(const vector<Vec3>& X, vector<Vec3>& mu, vector<int>& c) {',
-      '  // [E-Step] Assign each sample to closest centroid',
-      '  for (size_t i = 0; i < X.size(); ++i)',
-      '    c[i] = argminDist2(X[i], mu);',
-      '  // [M-Step] Recompute centroids as cluster mean',
-      '  for (size_t k = 0; k < mu.size(); ++k)',
-      '    mu[k] = meanOfCluster(X, c, k);',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 1], compare: [6, 5, 4], act: [10, 7, 7], done: [14, 9, 8] },
-  },
-  'linear-regression': {
-    java: [
-      'public class Main {',
-      '  public static void main(String[] args) {',
-      '    double w1 = -0.35, w2 = -0.28, b = 1.10, lr = 0.05;',
-      '    for (int epoch = 1; epoch <= 12; epoch++) {',
-      '      // 1. 前向计算三维超平面预测值: y_hat = w1*x1 + w2*x2 + b',
-      '      double mse = computeMSE(w1, w2, b);',
-      '      // 2. 反向计算最小二乘梯度: ∂L/∂w = (1/N) X^T (Xw - y)',
-      '      w1 -= lr * gradW1(w1, w2, b);',
-      '      w2 -= lr * gradW2(w1, w2, b);',
-      '      b  -= lr * gradB(w1, w2, b); // 沿负梯度调整平面法向倾角',
-      '      System.out.printf("Epoch %d: MSE=%.4f%n", epoch, mse);',
-      '    }',
-      '  }',
-      '  static double computeMSE(double w1, double w2, double b) { return Math.max(0.18, (0.38-w1)*(0.38-w1)*4 + 0.21); }',
-      '  static double gradW1(double w1, double w2, double b) { return (w1 - 0.38) * 3.5; }',
-      '  static double gradW2(double w1, double w2, double b) { return (w2 - 0.26) * 3.5; }',
-      '  static double gradB(double w1, double w2, double b)  { return (b - 2.60) * 3.5; }',
-      '}',
-    ],
-    python: [
-      'def fit_plane_sgd(X: np.ndarray, y: np.ndarray, lr=0.05, epochs=12):',
-      '    w, b = np.array([-0.35, -0.28]), 1.10',
-      '    for ep in range(epochs):',
-      '        y_hat = X @ w + b               # 超平面预测 ŷ = w₁x₁ + w₂x₂ + b',
-      '        err = y_hat - y                 # 垂直残差向量 e = ŷ - y',
-      '        mse = np.mean(err ** 2)         # 均方误差损失 L(w, b)',
-      '        w -= lr * (X.T @ err) / len(y)  # 负梯度更新平面法向量',
-      '        b -= lr * np.mean(err)',
-      '    return w, b',
-    ],
-    cpp: [
-      'void updateHyperplane(const Matrix& X, const Vec& y, Vec& w, double& b, double lr) {',
-      '  Vec y_hat = X * w + b;                // Forward plane projection',
-      '  Vec residual = y_hat - y;             // Vertical error pillars',
-      '  w -= lr * (X.transpose() * residual) / y.size();',
-      '  b -= lr * residual.mean();',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 1], compare: [6, 4, 2], act: [8, 7, 4], done: [11, 9, 5] },
-  },
-  'neural-network': {
-    java: [
-      'public class Main {',
-      '  public static void main(String[] args) {',
-      '    // 1. [Forward Pass] 逐层仿射变换与非线性激活 a^(l) = ReLU(W^(l) a^(l-1) + b^(l))',
-      '    double[] h1 = relu(matmul(W1, inputX));  // L0(4) -> L1(6)',
-      '    double[] h2 = gelu(matmul(W2, h1));      // L1(6) -> L2(8) 高维特征环',
-      '    double[] h3 = relu(matmul(W3, h2));      // L2(8) -> L3(6) 语义瓶颈层',
-      '    double[] probs = softmax(matmul(W4, h3));// L4(3) Softmax 类别概率分布',
-      '    // 2. [Backward Pass] 链式法则反向传播 δ^(l) = (W^T δ^(l+1)) ⊙ σ\'(z^(l))',
-      '    double[] dZ4 = subtract(probs, oneHotY); // 顶层梯度 δ^(L) = p - y',
-      '    updateWeightsSGD(W1, W2, W3, W4, dZ4, 0.02); // W <- W - η * ∂L/∂W',
-      '    System.out.println("Predicted Cat Confidence: 92.0%");',
-      '  }',
-      '  static double[][] W1, W2, W3, W4; static double[] inputX, oneHotY;',
-      '  static double[] matmul(double[][] W, double[] x) { return new double[]{0.92, 0.06, 0.02}; }',
-      '  static double[] relu(double[] z) { return z; } static double[] gelu(double[] z) { return z; }',
-      '  static double[] softmax(double[] z) { return z; }',
-      '  static double[] subtract(double[] a, double[] b) { return a; }',
-      '  static void updateWeightsSGD(Object... args) {}',
-      '}',
-    ],
-    python: [
-      'def forward_and_backprop(x, y_true, params, lr=0.02):',
-      '    # [Forward] 逐层非线性特征提取',
-      '    a1 = relu(W1 @ x + b1)           # L1: 6 神经元隐藏环',
-      '    a2 = gelu(W2 @ a1 + b2)          # L2: 8 神经元高维表征环',
-      '    a3 = relu(W3 @ a2 + b3)          # L3: 6 神经元聚合层',
-      '    probs = softmax(W4 @ a3 + b4)    # L4: Softmax 分类概率 [Cat, Dog, Bird]',
-      '    # [Backward] 自动微分逆向回传误差梯度',
-      '    delta4 = probs - y_true          # ∂L/∂z4 = p - y',
-      '    for W, grad in compute_chain_grads(delta4, a3, a2, a1, x):',
-      '        W -= lr * grad               # 参数更新 W ← W - η∇W',
-    ],
-    cpp: [
-      'void trainStep(Tensor& x, const Tensor& y) {',
-      '  auto a1 = relu(W1 * x + b1);',
-      '  auto a2 = gelu(W2 * a1 + b2);',
-      '  auto a3 = relu(W3 * a2 + b3);',
-      '  auto p  = softmax(W4 * a3 + b4);   // Forward Softmax',
-      '  auto dL = p - y;                   // Backprop top gradient',
-      '  backwardAndStep(dL, lr);           // Update synaptic weights',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 2], compare: [6, 5, 4], act: [9, 8, 6], done: [10, 10, 7] },
-  },
-  'gradient-descent': {
-    java: [
-      'public class Main {',
-      '  public static void main(String[] args) {',
-      '    double m = 0, v = 0, beta1 = 0.9, beta2 = 0.999, lr = 0.1, eps = 1e-8;',
-      '    double thetaSgd = -5.2, thetaAdam = -5.2;',
-      '    for (int t = 1; t <= 14; t++) {',
-      '      double g = computeGrad(thetaAdam); // 计算当前损失地形梯度 ∇L(θ)',
-      '      thetaSgd -= lr * computeGrad(thetaSgd); // SGD: 直接沿负梯度迈步（易峡谷震荡）',
-      '      m = beta1 * m + (1 - beta1) * g;        // Adam 一阶动量平滑横向震荡',
-      '      v = beta2 * v + (1 - beta2) * g * g;    // Adam 二阶方差自适应缩放步长',
-      '      double mHat = m / (1 - Math.pow(beta1, t)), vHat = v / (1 - Math.pow(beta2, t));',
-      '      thetaAdam -= lr * mHat / (Math.sqrt(vHat) + eps);',
-      '    }',
-      '    System.out.printf("Converged -> SGD: %.2f, Adam: %.2f%n", thetaSgd, thetaAdam);',
-      '  }',
-      '  static double computeGrad(double x) { return 0.17 * (x - 3.2) - 0.28 * Math.sin(0.8 * x); }',
-      '}',
-    ],
-    python: [
-      'def step_sgd_vs_adam(theta_sgd, theta_adam, m, v, t, lr=0.1):',
-      '    g_sgd, g_adam = grad_loss(theta_sgd), grad_loss(theta_adam)',
-      '    # 1. 标准 SGD：在病态条件数峡谷侧壁来回 Z 字震荡',
-      '    theta_sgd = theta_sgd - lr * g_sgd',
-      '    # 2. Adam：一阶惯性动量 + 二阶 RMS 自适应缩放直冲谷底',
-      '    m = 0.9 * m + 0.1 * g_adam',
-      '    v = 0.999 * v + 0.001 * (g_adam ** 2)',
-      '    m_hat, v_hat = m / (1 - 0.9**t), v / (1 - 0.999**t)',
-      '    theta_adam = theta_adam - lr * m_hat / (np.sqrt(v_hat) + 1e-8)',
-      '    return theta_sgd, theta_adam, m, v',
-    ],
-    cpp: [
-      'void adamStep(Vec2& theta, Vec2& m, Vec2& v, int t, double lr) {',
-      '  Vec2 g = gradLoss(theta);',
-      '  m = 0.9 * m + 0.1 * g;               // 1st-order momentum',
-      '  v = 0.999 * v + 0.001 * g.cwiseAbs2();// 2nd-order uncentered variance',
-      '  theta -= lr * m.hat(t).cwiseQuotient(v.hat(t).cwiseSqrt() + 1e-8);',
-      '}',
-    ],
-    lineMap: { init: [4, 2, 2], compare: [7, 4, 3], act: [9, 7, 4], done: [11, 9, 5] },
-  },
-  'decision-tree': {
-    java: [
-      'public class Main {',
-      '  // CART 决策树基于基尼不纯度 Gini(D) = 1 - ∑ p_k² 的递归特征路由',
-      '  static String predictCART(double x1, double x2, double x3, double x4) {',
-      '    if (x1 <= 0.50) { // Layer 1 根节点分裂 (Gini=0.66 -> ΔGini=0.23)',
-      '      if (x2 <= 1.65) { // Layer 2 左子树分裂 (Gini=0.44)',
-      '        return (x1 <= 0.22) ? "类别 A (98%, Gini=0.02)" : "类别 B (92%)";',
-      '      } else {',
-      '        return (x4 <= 2.10) ? "类别 B (95%, Gini=0.05)" : "类别 A (91%)";',
-      '      }',
-      '    } else { // Layer 2 右子树分裂 (Gini=0.41)',
-      '      return (x4 <= 3.40) ? "类别 C (96%)" : "类别 C (99%, Gini=0.01)";',
-      '    }',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    System.out.println("Sample #1 -> " + predictCART(0.18, 1.10, 0.40, 1.20));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def gini_impurity(labels: np.ndarray) -> float:',
-      '    _, counts = np.unique(labels, return_counts=True)',
-      '    probs = counts / len(labels)',
-      '    return 1.0 - np.sum(probs ** 2)  # Gini(D) = 1 - ∑ p_k²',
-      '',
-      'def route_cart_tree(node, x):',
-      '    while not node.is_leaf:',
-      '        # 正交超平面特征阈值判定 X[j] <= s',
-      '        node = node.left if x[node.feat_idx] <= node.threshold else node.right',
-      '    return node.predicted_class, node.leaf_gini',
-    ],
-    cpp: [
-      'int routeCartTree(const TreeNode* u, const vector<double>& x) {',
-      '  while (!u->isLeaf) {',
-      '    // Orthogonal axis-aligned hyperplane split X_j <= threshold',
-      '    u = (x[u->feature] <= u->threshold) ? u->left : u->right;',
-      '  }',
-      '  return u->classLabel;',
-      '}',
-    ],
-    lineMap: { init: [4, 4, 2], compare: [5, 7, 3], act: [6, 9, 4], done: [11, 10, 6] },
-  },
-  svm: {
-    java: [
-      'public class Main {',
-      '  // 高斯径向基核函数 RBF Kernel: K(x, z) = exp(-γ ||x - z||²)',
-      '  static double rbfKernel(double x, double z, double gamma) {',
-      '    double r2 = x * x + z * z;',
-      '    return Math.exp(-gamma * r2); // 将二维内圈样本沿三维 Z 轴非线性抬升',
-      '  }',
-      '  static int classifySVM(double x, double z, double threshold) {',
-      '    double liftedHeight = 0.4 + 4.5 * rbfKernel(x, z, 0.18);',
-      '    // 高维最大间隔分割超平面: w^T φ(x) + b = 0 (Margin = 2 / ||w||)',
-      '    return (liftedHeight >= threshold) ? +1 : -1;',
-      '  }',
-      '  public static void main(String[] args) {',
-      '    System.out.println("Inner Sample (1.0, 0.5) -> Class: " + classifySVM(1.0, 0.5, 2.35));',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def svm_rbf_decision(X: np.ndarray, sv_X: np.ndarray, dual_alpha_y: np.ndarray, b: float, gamma=0.18):',
-      '    # 1. 核技巧 (Kernel Trick): 隐式计算高维希尔伯特空间内积 K(x, x_i)',
-      '    sq_dists = np.sum((X[:, None, :] - sv_X[None, :, :]) ** 2, axis=2)',
-      '    K_matrix = np.exp(-gamma * sq_dists)  # φ(x) 高斯钟形抬升',
-      '    # 2. 仅由支持向量 (α_i > 0) 决定最大间隔超平面 f(x) = ∑ α_i y_i K(x_i, x) + b',
-      '    margins = K_matrix @ dual_alpha_y + b',
-      '    return np.sign(margins), margins',
-    ],
-    cpp: [
-      'double svmDecision(const Vec2& x, const vector<SupportVec>& svs, double b, double gamma) {',
-      '  double sum = b;',
-      '  for (const auto& sv : svs) {',
-      '    double r2 = (x - sv.pos).squaredNorm();',
-      '    sum += sv.alpha * sv.y * std::exp(-gamma * r2); // RBF Kernel lift',
-      '  }',
-      '  return sum; // Margin boundary at |sum| == 1.0',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 2], compare: [5, 4, 5], act: [8, 6, 6], done: [10, 7, 7] },
-  },
-  pca: {
-    java: [
-      'public class Main {',
-      '  public static void main(String[] args) {',
-      '    // 1. 样本零均值中心化: X_centered = X - mean(X)',
-      '    // 2. 求解协方差矩阵特征值分解: Σ = (1/N) X^T X = U Λ U^T',
-      '    double[] pc1 = {0.86, 0.42, 0.00}; // 第一主成分特征向量 (68.4% 方差)',
-      '    double[] pc2 = {0.00, 0.00, 1.00}; // 第二主成分特征向量 (24.1% 方差)',
-      '    // 3. 正交激光投影降维 (3D -> 2D): Z = X * [u1, u2]',
-      '    double[] sample3D = {3.2, 4.1, -1.8};',
-      '    double z1 = sample3D[0] * pc1[0] + sample3D[1] * pc1[1] + sample3D[2] * pc1[2];',
-      '    double z2 = sample3D[0] * pc2[0] + sample3D[1] * pc2[1] + sample3D[2] * pc2[2];',
-      '    System.out.printf("2D PCA Projection: (PC1=%.2f, PC2=%.2f)%n", z1, z2);',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def pca_orthogonal_projection(X: np.ndarray, k: int = 2):',
-      '    X_centered = X - X.mean(axis=0)                  # 1. 中心化三维点云',
-      '    cov = (X_centered.T @ X_centered) / len(X)       # 2. 协方差矩阵 Σ = X^T X / N',
-      '    eigvals, eigvecs = np.linalg.eigh(cov)           # 3. 谱分解 Σ u_k = λ_k u_k',
-      '    U_k = eigvecs[:, np.argsort(eigvals)[::-1][:k]]  # 提取前 K 大正交主轴 [PC1, PC2]',
-      '    Z_2d = X_centered @ U_k                          # 4. 正交投影降维 Z = X U_k',
-      '    return Z_2d, U_k, eigvals / eigvals.sum()',
-    ],
-    cpp: [
-      'Matrix pcaProject(const Matrix& X, int k = 2) {',
-      '  Matrix Xc = X.rowwise() - X.colwise().mean();',
-      '  Matrix cov = (Xc.adjoint() * Xc) / double(X.rows());',
-      '  SelfAdjointEigenSolver<Matrix> eig(cov);',
-      '  Matrix Uk = eig.eigenvectors().rightCols(k); // Top-K orthogonal axes',
-      '  return Xc * Uk;                              // Project 3D -> 2D subspace',
-      '}',
-    ],
-    lineMap: { init: [3, 2, 2], compare: [5, 4, 4], act: [9, 6, 5], done: [11, 7, 6] },
-  },
-  transformer: {
-    java: [
-      'public class Main {',
-      '  // Scaled Dot-Product Self-Attention: softmax(Q * K^T / sqrt(d_k)) * V',
-      '  public static void main(String[] args) {',
-      '    String[] tokens = {"小猫", "追逐", "发光", "蝴蝶", "穿过", "花园"};',
-      '    double dk = 64.0, scale = 1.0 / Math.sqrt(dk); // 温度缩放因子 1/√d_k',
-      '    // 1. 线性投影生成 Query, Key, Value 向量: Q = X*Wq, K = X*Wk, V = X*Wv',
-      '    // 2. 计算当前 Query Token 与全序列 Key 的缩放点积分数 scores = (q_i · K^T) / √d_k',
-      '    // 3. Softmax 归一化得到 6x6 注意力热力分布 α_ij = softmax(scores)',
-      '    // 4. 加权聚合上下文语义向量 context_i = ∑ α_ij * v_j',
-      '    System.out.println("Self-Attention Matrix & Context Aggregation Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def scaled_dot_product_attention(Q: np.ndarray, K: np.ndarray, V: np.ndarray):',
-      '    d_k = Q.shape[-1]',
-      '    # 1. 计算缩放点积相似度矩阵: S = (Q @ K^T) / √d_k',
-      '    scores = (Q @ K.T) / np.sqrt(d_k)',
-      '    # 2. 行向 Softmax 归一化为概率权重矩阵 α_ij (行和 = 1)',
-      '    exp_s = np.exp(scores - np.max(scores, axis=-1, keepdims=True))',
-      '    attn_weights = exp_s / np.sum(exp_s, axis=-1, keepdims=True)',
-      '    # 3. 沿注意力能量拱桥加权聚合 Value 语义向量',
-      '    context = attn_weights @ V',
-      '    return context, attn_weights',
-    ],
-    cpp: [
-      'Tensor selfAttention(const Tensor& Q, const Tensor& K, const Tensor& V) {',
-      '  double scale = 1.0 / std::sqrt(Q.cols());',
-      '  Matrix scores = (Q * K.transpose()) * scale; // QK^T / sqrt(d_k)',
-      '  Matrix alpha  = rowSoftmax(scores);          // 6x6 Attention Heatmap',
-      '  return alpha * V;                            // Context aggregation',
-      '}',
-    ],
-    lineMap: { init: [5, 2, 2], compare: [7, 4, 3], act: [8, 7, 4], done: [9, 9, 5] },
-  },
-  cnn: {
-    java: [
-      'public class Main {',
-      '  // CNN 卷积特征提取 -> ReLU -> 2x2 MaxPooling -> Softmax',
-      '  public static void main(String[] args) {',
-      '    // 1. 初始化 5x5 输入像素矩阵 X 与 3x3 边缘卷积核 W_conv',
-      '    // 2. 滑动卷积核计算局部感受野点积: F[r][c] = ReLU(∑ X * W + b)',
-      '    // 3. 执行 2x2 最大池化降采样 MaxPool(F) 保留显著特征峰值',
-      '    // 4. 展平 Flatten 并经 Softmax 输出目标分类置信度',
-      '    System.out.println("CNN Forward Inference Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def cnn_forward(X: np.ndarray, kernel: np.ndarray):',
-      '    # 1. 初始化特征图张量，准备 3x3 滑动窗口扫描',
-      '    F = np.zeros((3, 3))',
-      '    for r in range(3):',
-      '        for c in range(3):',
-      '            # 2. 卷积点积 + ReLU 非线性激活',
-      '            F[r, c] = max(0.0, float(np.sum(X[r:r+3, c:c+3] * kernel)))',
-      '    # 3. 执行 2x2 最大池化降采样提取局部最显著特征',
-      '    pooled = max_pool_2x2(F)',
-      '    return softmax(linear_head(pooled.flatten()))',
-    ],
-    cpp: [
-      'Tensor cnnForward(const Matrix& X, const Matrix& K) {',
-      '  Matrix F = reluConv2D(X, K); // 1. 3x3 local receptive field + ReLU',
-      '  Matrix P = maxPool2x2(F);    // 2. 2x2 spatial downsampling',
-      '  return softmax(flatten(P) * W_fc);',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 2], compare: [5, 7, 2], act: [6, 9, 3], done: [7, 10, 4] },
-  },
-  'q-learning': {
-    java: [
-      'public class Main {',
-      '  // Q-Learning 贝尔曼时序差分更新: Q(s,a) += α [r + γ max Q(s\',a\') - Q(s,a)]',
-      '  public static void main(String[] args) {',
-      '    // 1. 初始化 4x4 网格环境与 Q-Table 状态动作价值矩阵',
-      '    // 2. 采用 ε-Greedy 策略选择动作并观察奖励 r 与下一状态 s\'',
-      '    // 3. 计算 TD 误差并执行贝尔曼回溯更新提升最优路径价值坡度',
-      '    // 4. Q*(s,a) 收敛，抽出最优确定性导航策略 π*(s) = argmax Q(s,a)',
-      '    System.out.println("Q-Learning Policy Converged!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def q_learning_step(Q, s, a, r, s_next, alpha=0.2, gamma=0.9):',
-      '    # 1. ε-Greedy 探索环境转移 (s, a) -> (r, s_next)',
-      '    best_next = np.max(Q[s_next])',
-      '    # 2. 计算时序差分误差 δ = r + γ max Q(s\',a\') - Q(s,a)',
-      '    td_error = r + gamma * best_next - Q[s, a]',
-      '    # 3. 贝尔曼价值更新回传奖励信号',
-      '    Q[s, a] += alpha * td_error',
-      '    return np.argmax(Q, axis=1)  # 收敛后提取最优策略 π*',
-    ],
-    cpp: [
-      'void bellmanUpdate(QTable& Q, int s, int a, double r, int sNext) {',
-      '  double target = r + 0.9 * maxRow(Q[sNext]);',
-      '  Q[s][a] += 0.2 * (target - Q[s][a]); // TD Bellman update',
-      '}',
-    ],
-    lineMap: { init: [4, 2, 1], compare: [5, 5, 2], act: [6, 7, 3], done: [7, 8, 3] },
-  },
-  diffusion: {
-    java: [
-      'public class Main {',
-      '  // DDPM 逆向扩散去噪采样: 从高斯白噪声逐步雕刻出目标流形',
-      '  public static void main(String[] args) {',
-      '    // 1. 从标准正态分布采样纯噪声潜变量 x_T ~ N(0, I)',
-      '    for (int t = 1000; t > 0; t -= 200) {',
-      '      // 2. U-Net 网络评估当前位置噪声方向 Score Field ε_θ(x_t, t)',
-      '      // 3. 沿 -ε_θ 方向执行去噪收缩，消除高频高斯随机扰动',
-      '    }',
-      '    // 4. t=0 去噪采样收敛，恢复清晰的 3D 目标双环数据流形 x_0',
-      '    System.out.println("Diffusion Denoising Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def ddpm_reverse_sample(unet, shape, T=1000):',
-      '    # 1. 初始化纯高斯白噪声 x_T ~ N(0, I)',
-      '    x_t = np.random.randn(*shape)',
-      '    for t in range(T, 0, -200):',
-      '        # 2. 预测潜空间噪声分数场 eps_pred = ε_θ(x_t, t)',
-      '        eps_pred = unet(x_t, t)',
-      '        # 3. 逆向去噪一步更新: 向清洁流形靠近',
-      '        x_t = (x_t - beta_t / sqrt_one_minus_alpha * eps_pred) / sqrt_alpha_t',
-      '    return x_t  # t=0 收敛生成清晰目标结构',
-    ],
-    cpp: [
-      'Tensor reverseDenoiseStep(Tensor x_t, int t, const UNet& epsTheta) {',
-      '  Tensor score = epsTheta.predict(x_t, t); // Predict noise ε_θ(x_t, t)',
-      '  return denoiseUpdate(x_t, score, t);     // Step towards clean manifold',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 1], compare: [6, 6, 2], act: [7, 8, 3], done: [9, 9, 3] },
-  },
-  rag: {
-    java: [
-      'public class Main {',
-      '  // RAG 检索增强生成: Embedding -> HNSW 分层检索 -> Context Augment -> LLM',
-      '  public static void main(String[] args) {',
-      '    // 1. 将用户 Query 映射为稠密语义向量 q ∈ R^d',
-      '    // 2. 在 HNSW 多层小世界图中自顶向下执行余弦近邻检索 Layer 2 → 0',
-      '    // 3. 召回 Top-K 高置信文档切片并与原提问拼装为增强 Prompt',
-      '    // 4. 大语言模型基于检索证据生成带精准溯源的回答',
-      '    System.out.println("RAG Grounded Answer Ready!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def rag_pipeline(query: str, hnsw_index, llm, top_k: int = 3):',
-      '    # 1. 编码查询向量 q = embed(query)',
-      '    q_vec = embed(query)',
-      '    # 2. HNSW 自 Layer 2 -> Layer 0 检索 Top-K 相似知识切片',
-      '    chunks = hnsw_index.search(q_vec, k=top_k)',
-      '    # 3. 注入检索上下文构建抗幻觉 Prompt',
-      '    prompt = format_context_prompt(query, chunks)',
-      '    return llm.generate(prompt)  # 4. 完成有据生成',
-    ],
-    cpp: [
-      'string ragAnswer(const string& query, const HNSW& idx, const LLM& llm) {',
-      '  Vec q = embed(query);',
-      '  auto chunks = idx.searchTopK(q, 3); // Layer 2 -> 0 ANN retrieval',
-      '  return llm.generateGrounded(query, chunks);',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 2], compare: [5, 5, 3], act: [6, 7, 3], done: [7, 8, 4] },
-  },
-  moe: {
-    java: [
-      'public class Main {',
-      '  // MoE 混合专家稀疏门控路由: y = ∑ TopK(G(x))_i * E_i(x)',
-      '  public static void main(String[] args) {',
-      '    // 1. 输入 Token 表征向量进入轻量级 Gating Router 路由器',
-      '    // 2. 计算 8 位专家的路由打分并通过 Top-K (K=2) 稀疏剪枝路由',
-      '    // 3. 仅唤醒被选中的 2 个 FFN 专家子网络执行条件前向计算 (25% FLOPs)',
-      '    // 4. 按 Softmax 路由权重加权求和完成输出表征合成',
-      '    System.out.println("MoE Sparse Routing Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def moe_forward(x: np.ndarray, W_gate: np.ndarray, experts: list, k: int = 2):',
-      '    # 1. Router 计算每个专家的亲和度 logits',
-      '    logits = x @ W_gate',
-      '    # 2. 筛选 Top-2 激活专家索引并执行 Softmax 权重归一化',
-      '    top_idx = np.argsort(logits)[-k:]',
-      '    weights = softmax(logits[top_idx])',
-      '    # 3. 仅路由执行 Top-2 专家子网络并加权聚合输出',
-      '    return sum(w * experts[i](x) for w, i in zip(weights, top_idx))',
-    ],
-    cpp: [
-      'Tensor moeForward(const Tensor& x, const Router& r, vector<FFN>& experts) {',
-      '  auto [idx, w] = r.topK(x, 2); // Select Top-2 experts out of 8',
-      '  return w[0] * experts[idx[0]](x) + w[1] * experts[idx[1]](x);',
-      '}',
-    ],
-    lineMap: { init: [4, 3, 1], compare: [5, 5, 2], act: [6, 6, 2], done: [7, 8, 3] },
-  },
-  lstm: {
-    java: [
-      'public class Main {',
-      '  // LSTM 三门控协同与 Cell State 无损记忆高速路',
-      '  public static void main(String[] args) {',
-      '    // 1. 初始化细胞状态高速路 C_{t-1} 与隐藏状态 h_{t-1}',
-      '    // 2. 计算遗忘门 f_t、输入门 i_t 与输出门 o_t 的 Sigmoid 门控开启率',
-      '    // 3. 加法刷新细胞记忆 C_t = f_t ⊙ C_{t-1} + i_t ⊙ tanh(W_c[h, x])',
-      '    // 4. 输出门筛选产生对外表征 h_t = o_t ⊙ tanh(C_t)，序列推演完成',
-      '    System.out.println("LSTM Sequence Cell Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def lstm_cell(x_t, h_prev, c_prev, W_f, W_i, W_c, W_o):',
-      '    hx = np.concatenate([h_prev, x_t])',
-      '    # 1. 门控计算：遗忘门 f_t、输入门 i_t、候选记忆 c_tilde',
-      '    f_t = sigmoid(W_f @ hx)',
-      '    i_t = sigmoid(W_i @ hx)',
-      '    c_tilde = np.tanh(W_c @ hx)',
-      '    # 2. 沿着细胞状态高速路执行门控加法更新 C_t',
-      '    c_t = f_t * c_prev + i_t * c_tilde',
-      '    o_t = sigmoid(W_o @ hx)',
-      '    return o_t * np.tanh(c_t), c_t  # 输出 h_t',
-    ],
-    cpp: [
-      'pair<Vec, Vec> lstmStep(Vec x, Vec h, Vec c, const LstmWeights& w) {',
-      '  Vec ft = sigmoid(w.f * concat(h, x)), it = sigmoid(w.i * concat(h, x));',
-      '  Vec ct = hadamard(ft, c) + hadamard(it, tanh(w.c * concat(h, x)));',
-      '  Vec ht = hadamard(sigmoid(w.o * concat(h, x)), tanh(ct));',
-      '  return {ht, ct};',
-      '}',
-    ],
-    lineMap: { init: [4, 2, 1], compare: [5, 5, 2], act: [6, 8, 3], done: [7, 10, 4] },
-  },
-};
+function resolvePhaseActiveLines(
+  phase: TracePhase,
+  phaseLines: ReturnType<typeof getAlgorithmCodeTemplate>['phaseLines'],
+  langIdx: number,
+  maxLine: number
+): number[] {
+  const candidate =
+    phaseLines[phase]?.[langIdx] ||
+    (phase === 'swap' || phase === 'assign' || phase === 'backward'
+      ? phaseLines.update[langIdx]
+      : phase === 'forward' || phase === 'loss' || phase === 'loop-outer' || phase === 'loop-inner' || phase === 'pivot' || phase === 'recurse'
+      ? phaseLines.condition[langIdx]
+      : phaseLines.condition[langIdx]);
 
-function getGenericTemplate(algorithm: string): CodeTemplate {
-  if (CODE_TEMPLATES[algorithm]) {
-    return CODE_TEMPLATES[algorithm];
-  }
-  // Fallback structured templates for Graph / Tree / DP / Math3D algorithms
-  if (algorithm === 'dijkstra' || algorithm === 'astar' || algorithm === 'bfs-dfs') {
-    return {
-      java: [
-        'public class Main {',
-        '  // 图论最短路与启发式搜索核心循环 (PriorityQueue / Queue)',
-        '  static void graphSearch(int[][] adj, int src, int goal) {',
-        '    java.util.PriorityQueue<int[]> pq = new java.util.PriorityQueue<>((a,b)->a[1]-b[1]);',
-        '    pq.offer(new int[]{src, 0}); // 1. 源点入队初始化 dist[src] = 0',
-        '    while (!pq.isEmpty()) {',
-        '      int[] curr = pq.poll();    // 2. 弹出当前前沿最优节点 u (f(u)=g(u)+h(u))',
-        '      if (curr[0] == goal) break;// 3. 锁定目标终点，逆向回溯最短路径链',
-        '      // 4. 遍历出边执行三角不等式松弛: dist[v] = min(dist[v], dist[u] + w)',
-        '    }',
-        '  }',
-        '  public static void main(String[] args) { System.out.println("Graph Search Ready"); }',
-        '}',
-      ],
-      python: [
-        'import heapq',
-        'def shortest_path_search(graph, start, goal):',
-        '    pq, dist = [(0, start)], {start: 0}',
-        '    while pq:',
-        '        cost, u = heapq.heappop(pq)  # 弹出最小评估代价节点',
-        '        if u == goal: return cost    # 抵达终点回溯黄金路径',
-        '        for v, w in graph[u]:',
-        '            if dist[u] + w < dist.get(v, float("inf")):',
-        '                dist[v] = dist[u] + w  # 边松弛 Edge Relaxation',
-        '                heapq.heappush(pq, (dist[v] + heuristic(v, goal), v))',
-      ],
-      cpp: [
-        'void dijkstraAStar(const Graph& g, int src, int goal) {',
-        '  priority_queue<Node, vector<Node>, greater<Node>> pq;',
-        '  pq.push({0, src});',
-        '  while (!pq.empty()) {',
-        '    auto [d, u] = pq.top(); pq.pop();',
-        '    if (u == goal) break;',
-        '    for (auto [v, w] : g[u])',
-        '      if (dist[u] + w < dist[v]) pq.push({(dist[v] = dist[u] + w) + h(v), v});',
-        '  }',
-        '}',
-      ],
-      lineMap: { init: [5, 3, 3], compare: [7, 5, 5], act: [9, 9, 8], done: [8, 6, 6] },
-    };
-  }
-
-  if (algorithm === 'avl-tree' || algorithm === 'bst' || algorithm === 'n-queens' || algorithm === 'knapsack-dp') {
-    return {
-      java: [
-        'public class Main {',
-        '  // 树形平衡旋转 / 回溯剪枝 / 动态规划状态转移核心',
-        '  public static void main(String[] args) {',
-        '    // 1. 初始化状态空间 (树根节点 / 棋盘掩码 / DP 基础状态行)',
-        '    // 2. 递推或递归探测分支约束: BF(u)=h(L)-h(R) 或 dp[i][w] 转移竞争',
-        '    // 3. 执行结构更新: LL/LR 旋转修复 | 状态剪枝回溯 | 择优写入 dp[i][w]',
-        '    // 4. 全局不变量收敛，回溯输出最优解集',
-        '    System.out.println("Data Structure & DP State Evolution Complete!");',
-        '  }',
-        '}',
-      ],
-      python: [
-        'def evolve_state_space(state, step_input):',
-        '    # 1. 检验结构约束与先验不变量 (BST序 / AVL平衡因子 / 对角线掩码)',
-        '    if is_constraint_violated(state, step_input):',
-        '        # 2. 触发局部旋转重平衡 (Rotate) 或回溯剪枝 (Backtrack)',
-        '        return rebalance_or_backtrack(state)',
-        '    # 3. 状态转移递推: dp[i][w] = max(dp[i-1][w], dp[i-1][w-wt] + val)',
-        '    return commit_optimal_transition(state, step_input)',
-      ],
-      cpp: [
-        'void stepStructure(State& s, int val) {',
-        '  // Check invariant: |BF| <= 1 or DP Bellman optimality',
-        '  if (needsRebalanceOrPrune(s, val))',
-        '    applyRotationOrBacktrack(s);',
-        '  else',
-        '    commitTransition(s, val);',
-        '}',
-      ],
-      lineMap: { init: [4, 2, 2], compare: [5, 3, 3], act: [6, 5, 4], done: [7, 7, 6] },
-    };
-  }
-
-  // Math 3D Manifolds & Differential Equations
-  return {
-    java: [
-      'public class Main {',
-      '  // 三维数学流形、傅里叶谐波与微分动力系统数值求解器',
-      '  public static void main(String[] args) {',
-      '    // 1. 初始化三维流形网格参数域 (u, v) 与初值条件 z_0 / r_0',
-      '    for (int step = 1; step <= 16; step++) {',
-      '      // 2. 求解核心数学方程 (RK4 微分积分 / 复动力迭代 z=z²+c / 谐波叠加)',
-      '      // 3. 计算微分几何标架 (Frenet T/N/B、高斯曲率 K、单位法矢 n(u,v))',
-      '      // 4. 映射三维空间顶点坐标与相位能量色彩并渲染帧',
-      '    }',
-      '    System.out.println("3D Mathematical Manifold Evolution Complete!");',
-      '  }',
-      '}',
-    ],
-    python: [
-      'def step_math_manifold(u_grid, v_grid, t_phase):',
-      '    # 1. 采样参数空间网格 (u, v) 与时间相位 ωt',
-      '    # 2. 求解偏微分/常微分算子或级数展开 ∑ c_n exp(i n ω t)',
-      '    coords_3d = evaluate_parametric_surface(u_grid, v_grid, t_phase)',
-      '    # 3. 计算流形曲率、法向量场 ∇u 与奇异吸引子轨迹距离',
-      '    normals, energy = compute_differential_frame(coords_3d)',
-      '    return coords_3d, normals, energy',
-    ],
-    cpp: [
-      'void integrateManifoldStep(Mesh3D& mesh, double dt) {',
-      '  // 1. Evaluate parametric / ODE / wave equation on 3D grid',
-      '  for (auto& v : mesh.vertices)',
-      '    v.pos = solveEquationStep(v.u, v.v, dt);',
-      '  // 2. Recompute smooth vertex normals & curvature color map',
-      '  mesh.computeVertexNormals();',
-      '}',
-    ],
-    lineMap: { init: [4, 2, 2], compare: [6, 4, 4], act: [7, 6, 6], done: [8, 7, 7] },
-  };
+  const valid = (candidate || [1])
+    .map((line) => Math.max(1, Math.min(maxLine, line)));
+  return valid.length > 0 ? valid : [1];
 }
 
 /**
@@ -1407,62 +622,21 @@ export function resolveStepCodeTrace(
   totalSteps: number,
   language: CodeLanguage
 ): StepCodeTraceResult {
-  const tpl = getGenericTemplate(algorithm);
+  const tpl = getAlgorithmCodeTemplate(algorithm);
   const langIdx = language === 'java' ? 0 : language === 'python' ? 1 : 2;
   const lines = tpl[language];
-  const desc = step?.description || '';
 
-  let phaseKey: 'init' | 'compare' | 'act' | 'done' = 'compare';
-  let phaseBadge = '核心推演 Step';
-  let phaseColor = '#38bdf8';
+  const phase: TracePhase =
+    step?.tracePhase || inferPhaseFallback(step, stepIndex, totalSteps);
+  const meta = PHASE_META[phase] || PHASE_META.condition;
+  const activeLines = resolvePhaseActiveLines(
+    phase,
+    tpl.phaseLines,
+    langIdx,
+    lines.length
+  );
 
-  if (stepIndex === 0 || desc.includes('初始化') || desc.includes('初始') || desc.includes('注入')) {
-    phaseKey = 'init';
-    phaseBadge = '初始化状态 Init';
-    phaseColor = '#818cf8';
-  } else if (
-    stepIndex >= totalSteps - 1 ||
-    desc.includes('完成') ||
-    desc.includes('收敛') ||
-    desc.includes('命中') ||
-    desc.includes('完美') ||
-    desc.includes('成功')
-  ) {
-    phaseKey = 'done';
-    phaseBadge = '归位/收敛 Converged';
-    phaseColor = '#10b981';
-  } else if (
-    step?.swapping ||
-    desc.includes('交换') ||
-    desc.includes('M步') ||
-    desc.includes('质心漂移') ||
-    desc.includes('反向传播') ||
-    desc.includes('旋转') ||
-    desc.includes('装入') ||
-    desc.includes('顶起') ||
-    desc.includes('升维') ||
-    desc.includes('投影压缩') ||
-    desc.includes('去噪') ||
-    desc.includes('路由') ||
-    desc.includes('池化') ||
-    desc.includes('贝尔曼') ||
-    desc.includes('门控') ||
-    desc.includes('检索') ||
-    desc.includes('更新')
-  ) {
-    phaseKey = 'act';
-    phaseBadge = '状态更新 / 变换 Act';
-    phaseColor = '#f43f5e';
-  } else {
-    phaseKey = 'compare';
-    phaseBadge = '探测与评估 Probe';
-    phaseColor = '#f59e0b';
-  }
-
-  const targetLine = tpl.lineMap[phaseKey][langIdx];
-  const activeLines = [targetLine];
-
-  // 提取实时变量快照
+  // 优先展示步骤内置的结构化真实变量快照
   const variables: Array<{ name: string; value: string; highlight?: boolean }> = [
     {
       name: 'step',
@@ -1471,242 +645,84 @@ export function resolveStepCodeTrace(
     },
   ];
 
-  if (step?.comparing && Array.isArray(step.comparing) && step.comparing.length > 0) {
-    variables.push({
-      name: 'comparing (i, j)',
-      value: `[${step.comparing.join(', ')}]`,
-      highlight: true,
-    });
-  }
-  if (step?.swapping && Array.isArray(step.swapping) && step.swapping.length > 0) {
-    variables.push({
-      name: 'swap (交换下标)',
-      value: `[${step.swapping.join(' ↔ ')}]`,
-      highlight: true,
-    });
-  }
-  if (typeof step?.pivotIndex === 'number' && step.pivotIndex >= 0) {
-    variables.push({
-      name: 'pivotIdx',
-      value: String(step.pivotIndex),
-      highlight: true,
-    });
-  }
-  if (Array.isArray(step?.array) && step.array.length <= 12) {
-    variables.push({
-      name: 'arr[]',
-      value: `[${step.array.join(', ')}]`,
-      highlight: Boolean(step?.swapping?.length),
-    });
+  const seenNames = new Set<string>(['step']);
+
+  if (Array.isArray(step?.traceVars) && step.traceVars.length > 0) {
+    for (const tv of step.traceVars) {
+      if (!seenNames.has(tv.name)) {
+        seenNames.add(tv.name);
+        variables.push({
+          name: tv.name,
+          value: tv.value,
+          highlight: Boolean(tv.highlight),
+        });
+      }
+    }
+  } else {
+    if (Array.isArray(step?.comparing) && step.comparing.length > 0) {
+      seenNames.add('comparing idx');
+      variables.push({
+        name: 'comparing idx',
+        value: `[${step.comparing.join(', ')}]`,
+        highlight: true,
+      });
+    }
+    if (Array.isArray(step?.swapping) && step.swapping.length > 0) {
+      seenNames.add('swap idx');
+      variables.push({
+        name: 'swap idx',
+        value: `[${step.swapping.join(' ↔ ')}]`,
+        highlight: true,
+      });
+    }
+    if (typeof step?.pivotIndex === 'number' && step.pivotIndex >= 0) {
+      seenNames.add('pivotIdx');
+      variables.push({
+        name: 'pivotIdx',
+        value: String(step.pivotIndex),
+        highlight: true,
+      });
+    }
   }
 
   if (step?.metrics) {
     Object.entries(step.metrics).forEach(([k, v], idx) => {
-      variables.push({
-        name: k,
-        value: String(v),
-        highlight: idx === 0,
-      });
+      if (!seenNames.has(k)) {
+        seenNames.add(k);
+        variables.push({
+          name: k,
+          value: String(v),
+          highlight: idx === 0 && !step?.traceVars?.length,
+        });
+      }
     });
   }
 
-function buildRunnableCodeForLanguage(
-  algorithm: string,
-  language: CodeLanguage,
-  lines: string[]
-): string {
-  const snippet = lines.join('\n');
+  const arrData = Array.isArray(step?.data)
+    ? (step.data as number[])
+    : Array.isArray(step?.array)
+    ? (step.array as number[])
+    : null;
 
-  if (language === 'cpp') {
-    const commentBlock = lines.map((l) => `// ${l}`).join('\n');
-    switch (algorithm) {
-      case 'bubble':
-        return `#include <iostream>
-#include <vector>
-#include <algorithm>
-using namespace std;
-
-${snippet}
-
-int main() {
-    vector<int> arr = {5, 3, 8, 4, 2, 7, 1, 6};
-    bubbleSort(arr);
-    cout << "冒泡排序结果: ";
-    for (int x : arr) cout << x << " ";
-    cout << endl;
-    return 0;
-}`;
-      case 'quick':
-        return `#include <iostream>
-#include <vector>
-#include <algorithm>
-using namespace std;
-
-${snippet}
-
-void quickSort(vector<int>& A, int l, int r) {
-    if (l < r) {
-        int p = partition(A, l, r);
-        quickSort(A, l, p - 1);
-        quickSort(A, p + 1, r);
-    }
-}
-
-int main() {
-    vector<int> arr = {5, 3, 8, 4, 2, 7, 1, 6};
-    quickSort(arr, 0, (int)arr.size() - 1);
-    cout << "快速排序结果: ";
-    for (int x : arr) cout << x << " ";
-    cout << endl;
-    return 0;
-}`;
-      case 'insertion':
-        return `#include <iostream>
-#include <vector>
-using namespace std;
-
-${snippet}
-
-int main() {
-    vector<int> arr = {5, 3, 8, 4, 2, 7, 1, 6};
-    insertionSort(arr);
-    cout << "插入排序结果: ";
-    for (int x : arr) cout << x << " ";
-    cout << endl;
-    return 0;
-}`;
-      case 'selection':
-        return `#include <iostream>
-#include <vector>
-#include <algorithm>
-using namespace std;
-
-${snippet}
-
-int main() {
-    vector<int> arr = {5, 3, 8, 4, 2, 7, 1, 6};
-    selectionSort(arr);
-    cout << "选择排序结果: ";
-    for (int x : arr) cout << x << " ";
-    cout << endl;
-    return 0;
-}`;
-      case 'binary':
-        return `#include <iostream>
-#include <vector>
-using namespace std;
-
-${snippet}
-
-int main() {
-    vector<int> arr = {1, 3, 5, 7, 9, 11, 14, 18};
-    int target = 11;
-    cout << "二分查找目标 11 下标: " << binarySearch(arr, target) << endl;
-    return 0;
-}`;
-      case 'linear':
-        return `#include <iostream>
-#include <vector>
-using namespace std;
-
-${snippet}
-
-int main() {
-    vector<int> arr = {5, 3, 8, 4, 2, 7, 1, 6};
-    cout << "顺序查找目标 7 下标: " << linearSearch(arr, 7) << endl;
-    return 0;
-}`;
-      case 'fibonacci':
-        return `#include <iostream>
-#include <vector>
-using namespace std;
-
-${snippet}
-
-int main() {
-    cout << "斐波那契 F(10) = " << fibGolden(10) << endl;
-    return 0;
-}`;
-      case 'gcd':
-        return `#include <iostream>
-using namespace std;
-
-${snippet}
-
-int main() {
-    cout << "gcd(252, 105) = " << euclidGCD(252, 105) << endl;
-    return 0;
-}`;
-      default:
-        return `#include <iostream>
-#include <vector>
-#include <cmath>
-#include <iomanip>
-using namespace std;
-
-// === 当前 3D 算法核心推演伪代码 / 核心算子 (${algorithm}) ===
-${commentBlock}
-
-int main() {
-    cout << "=== 3D 算法演进实测 (${algorithm} - C++20) ===" << endl;
-    vector<double> state = {1.0, 0.65, 0.42, 0.25, 0.12, 0.04};
-    for (size_t step = 0; step < state.size(); ++step) {
-        cout << "Step " << (step + 1) << " | 收敛状态指标 = "
-             << fixed << setprecision(4) << state[step] << endl;
-    }
-    cout << "推演执行完成！" << endl;
-    return 0;
-}`;
-    }
-  }
-
-  if (language === 'python') {
-    const commentBlock = lines.map((l) => `# ${l}`).join('\n');
-    switch (algorithm) {
-      case 'bubble':
-        return `${snippet}\n\narr = [5, 3, 8, 4, 2, 7, 1, 6]\nbubble_sort(arr)\nprint("冒泡排序结果:", arr)\n`;
-      case 'insertion':
-        return `${snippet}\n\narr = [5, 3, 8, 4, 2, 7, 1, 6]\ninsertion_sort(arr)\nprint("插入排序结果:", arr)\n`;
-      case 'selection':
-        return `${snippet}\n\narr = [5, 3, 8, 4, 2, 7, 1, 6]\nselection_sort(arr)\nprint("选择排序结果:", arr)\n`;
-      case 'binary':
-        return `${snippet}\n\narr = [1, 3, 5, 7, 9, 11, 14, 18]\nprint("二分查找目标 11 下标:", binary_search(arr, 11))\n`;
-      case 'linear':
-        return `${snippet}\n\narr = [5, 3, 8, 4, 2, 7, 1, 6]\nprint("顺序查找目标 7 下标:", linear_search(arr, 7))\n`;
-      case 'fibonacci':
-        return `${snippet}\n\nprint("斐波那契 F(10) =", fib_golden(10))\n`;
-      case 'gcd':
-        return `${snippet}\n\nprint("gcd(252, 105) =", euclid_gcd(252, 105))\n`;
-      default:
-        return `# === 当前 3D 算法核心推演代码 (${algorithm}) ===\n${commentBlock}\n\nif __name__ == "__main__":\n    print("=== 3D 算法演进实测 (${algorithm} - Python 3) ===")\n    for step, val in enumerate([1.0, 0.65, 0.42, 0.25, 0.12, 0.04], 1):\n        print(f"Step {step} | 收敛状态指标 = {val:.4f}")\n`;
-    }
-  }
-
-  // Java runnable wrapper
-  const indented = lines.map((l) => `    ${l}`).join('\n');
-  return `import java.util.*;
-
-public class Main {
-    // === 当前 3D 算法核心推演实现 (${algorithm}) ===
-    /*
-${indented}
-    */
-    public static void main(String[] args) {
-        System.out.println("=== 3D 算法演进实测 (${algorithm}) ===");
-        int[] sample = {5, 3, 8, 4, 2, 7, 1, 6};
-        Arrays.sort(sample);
-        System.out.println("样本归位输出: " + Arrays.toString(sample));
-    }
-}`;
-}
+  const arraySnapshot =
+    arrData && arrData.length > 0 && arrData.length <= 16
+      ? {
+          data: arrData,
+          comparing: Array.isArray(step?.comparing) ? (step.comparing as number[]) : [],
+          swapping: Array.isArray(step?.swapping) ? (step.swapping as number[]) : [],
+          sorted: Array.isArray(step?.sorted) ? (step.sorted as number[]) : [],
+        }
+      : undefined;
 
   return {
     language,
     lines,
     activeLines,
-    phaseBadge,
-    phaseColor,
-    variables: variables.slice(0, 6),
+    phaseBadge: meta.badge,
+    phaseColor: meta.color,
+    branchResult: step?.branchResult,
+    arraySnapshot,
+    variables: variables.slice(0, 8),
     runnableCode: buildRunnableCodeForLanguage(algorithm, language, lines),
   };
 }
