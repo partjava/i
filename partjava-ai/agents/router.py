@@ -15,6 +15,7 @@ AI Agent 调度器 (Supervisor Router) — Function Calling 驱动
 """
 
 import json
+import re
 import asyncio
 from typing import AsyncGenerator, Dict, Any, List, Optional
 import httpx
@@ -33,6 +34,32 @@ from agents.tools import (
 
 def format_sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+_TOOL_INTENT_RE = re.compile(
+    r"找课|找.*课|课程|学习路线|哪里学|哪节|教程|推荐.*课|搜|查一下|联网|最新|官网|文档|笔记|总结|坐下|蹲下|站起来|爬起来|站姿|坐姿|跳|摸摸|开心|难过|害羞"
+)
+
+_FOLLOWUP_RE = re.compile(
+    r"它|这个|那个|上面|刚才|继续|详细|举例|例子|为什么|怎么|区别|对比|代码|实现|展开|补充|然后呢|还有吗|再说|再讲"
+)
+
+
+def _might_need_tools(message: str, enable_web_search: bool, explicit_agent: Optional[str]) -> bool:
+    if enable_web_search or explicit_agent:
+        return True
+    return bool(_TOOL_INTENT_RE.search(message or ""))
+
+
+def _build_retrieval_query(message: str, valid_history: List[Dict[str, str]]) -> str:
+    msg = (message or "").strip()
+    if not valid_history:
+        return msg
+    if len(msg) <= 18 or _FOLLOWUP_RE.search(msg):
+        for item in reversed(valid_history):
+            if item.get("role") == "user" and item.get("content"):
+                return f"{item['content'][:120]} {msg}".strip()
+    return msg
 
 
 class MultiAgentSupervisor:
@@ -76,8 +103,16 @@ class MultiAgentSupervisor:
         enable_web_search: bool = False,
         explicit_agent: Optional[str] = None,
     ) -> AsyncGenerator[str, None]:
+        valid_history: List[Dict[str, str]] = [
+            {
+                "role": "assistant" if h.get("role") in ("ai", "assistant") else "user",
+                "content": h["content"].strip(),
+            }
+            for h in (history or [])
+            if isinstance(h, dict) and isinstance(h.get("content"), str) and h["content"].strip()
+        ][-12:]
         conv_str = "\n".join(
-            [f"{m.get('role', 'user')}: {m.get('content', '')}" for m in history[-8:]]
+            [f"{m['role']}: {m['content']}" for m in valid_history]
         )
         api_key = settings.DEEPSEEK_API_KEY
         has_key = bool(api_key and not api_key.startswith("your_"))
@@ -112,8 +147,12 @@ class MultiAgentSupervisor:
             )
 
         # 站内领航：零成本本地检索站内页面（不耗 API）
+        retrieval_query = _build_retrieval_query(message, valid_history)
         nav_frag, site_links = navigator.build_system_prompt_fragment(
-            message, page_context, current_pathname=current_pathname
+            retrieval_query,
+            page_context,
+            current_pathname=current_pathname,
+            has_history=bool(valid_history),
         )
         executor.site_links = site_links
         if site_links:
@@ -153,11 +192,8 @@ class MultiAgentSupervisor:
             + nav_frag
         )
         llm_messages: List[Dict[str, Any]] = [{"role": "system", "content": system_content}]
-        for h in history[-6:]:
-            if h.get("content"):
-                llm_messages.append(
-                    {"role": "assistant" if h.get("role") in ("ai", "assistant") else "user", "content": h["content"]}
-                )
+        for h in valid_history:
+            llm_messages.append({"role": h["role"], "content": h["content"]})
         llm_messages.append({"role": "user", "content": message})
 
         streamed_any = False
@@ -173,6 +209,7 @@ class MultiAgentSupervisor:
                     forced_calls.append(("web_search", {"query": message}))
                 if forced_calls:
                     synthesized = []
+                    forced_tool_msgs: List[Dict[str, Any]] = []
                     for idx, (fname, fargs) in enumerate(forced_calls):
                         call_id = f"forced-{idx}"
                         synthesized.append(
@@ -209,21 +246,20 @@ class MultiAgentSupervisor:
                                 "status": "done",
                             },
                         )
-                        llm_messages.append(
+                        forced_tool_msgs.append(
                             {
                                 "role": "tool",
                                 "tool_call_id": call_id,
                                 "content": json.dumps(result, ensure_ascii=False)[:4000],
                             }
                         )
-                    llm_messages.insert(
-                        len(llm_messages) - len(forced_calls) * 2,
-                        {"role": "assistant", "content": "", "tool_calls": synthesized},
-                    )
+                    llm_messages.append({"role": "assistant", "content": "", "tool_calls": synthesized})
+                    llm_messages.extend(forced_tool_msgs)
 
-                # ---- plan → act → observe 自主决策循环 ----
+                # ---- plan → act → observe 自主决策循环（普通闲聊/问答跳过规划直出流式首字）----
+                run_planning_loop = _might_need_tools(message, enable_web_search, explicit_agent) and not forced_calls
                 tools_enabled = True
-                for _step in range(self.MAX_TOOL_STEPS):
+                for _step in range(self.MAX_TOOL_STEPS if run_planning_loop else 0):
                     payload: Dict[str, Any] = {
                         "model": settings.DEEPSEEK_MODEL_FLASH,
                         "messages": llm_messages,

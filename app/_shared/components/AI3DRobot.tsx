@@ -27,6 +27,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useUser } from '../providers/UserProvider';
 import { getAuthHeaders } from '../lib/auth-client';
 import { getEffectiveVipLevel, openVipModal } from '../lib/vip-tiers';
+import { streamSsePost } from '../lib/ai-sse-client';
 import { conversationHistory, cacheScope } from './ai/conversation';
 import styles from './AI3DRobot.module.css';
 import {
@@ -133,7 +134,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [bubbleSide, setBubbleSide] = useState<BubbleSide>('right');
   const [showBubble, setShowBubble] = useState(true);
-  const [showHistoryMode, setShowHistoryMode] = useState(false);
+  const [showHistoryMode, setShowHistoryMode] = useState(true);
   const [currentModelName, setCurrentModelName] = useState('deepseek-flash');
   // C10 宣纸暖光主题：让对话 UI 与主站纸墨风视觉连续
   const [paperTheme, setPaperTheme] = useState(false);
@@ -167,8 +168,10 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const effectiveVipLevel = getEffectiveVipLevel(profileUser ?? session?.user);
   const effectiveVipLevelRef = useRef(effectiveVipLevel);
   effectiveVipLevelRef.current = effectiveVipLevel;
-  const account = authStatus === 'authenticated' ? session?.user.id || null : null;
-  const archive = useHeweiArchive(account, setMessages);
+  const account = authStatus === 'authenticated' && session?.user?.id != null ? String(session.user.id) : null;
+  const archive = useHeweiArchive(account, authStatus !== 'loading', setMessages);
+  const messagesRef = useRef<Message[]>(messages);
+  messagesRef.current = messages;
   const [showArchive, setShowArchive] = useState(false);
   const accountRef = useRef(account);
   accountRef.current = account;
@@ -184,7 +187,6 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     setThought(null);
     fullAnswerRef.current = "";
     setShowArchive(false);
-    setShowHistoryMode(false);
     return () => { requestRef.current?.abort(); };
   }, [account]);
   const [inputValue, setInputValue] = useState('');
@@ -194,6 +196,12 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const [ttsOn, setTtsOn] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const notifyErrorRef = useRef<((msg: string) => void) | null>(null);
+
+  useEffect(() => {
+    if (authStatus === 'unauthenticated' && !account && !isTyping) {
+      archive.persistGuestMessages(messages);
+    }
+  }, [authStatus, account, isTyping, messages, archive]);
 
   // ===== 端云协同：端侧语义缓存 =====
   const [edgeAiOn, setEdgeAiOn] = useState(false);
@@ -417,11 +425,6 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     };
   }, [spawnFlyEmojis]);
 
-  useEffect(() => {
-    if (!showHistoryMode) return;
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, showHistoryMode]);
-
   // ===== 3D 控制回调 =====
   const activatePostureModel = useCallback((targetPosture: CatPosture) => {
     const anchor = robotAnchorRef.current;
@@ -575,8 +578,11 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     const owner = account;
     const request = new AbortController();
     requestRef.current = request;
-    const historySnapshot = conversationHistory(messages.map(m => ({
-      id: m.id, role: m.sender === 'user' ? 'user' as const : 'assistant' as const, content: m.text, failed: m.failed,
+    const historySnapshot = conversationHistory(messagesRef.current.map(m => ({
+      id: m.id,
+      role: m.sender === 'user' ? 'user' as const : 'assistant' as const,
+      content: m.text.replace(/^⚡ \*\*端侧缓存命中\*\*[^\n]*\n\n/, ''),
+      failed: m.failed,
     })));
     const { pathname, contextText } = collectCurrentPageContext();
     let scope = '';
@@ -584,7 +590,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     if (request.signal.aborted || accountRef.current !== owner) return;
 
     setShowBubble(true);
-    setShowHistoryMode(false);
+    setShowHistoryMode(true);
     setSavedNoteTip(null);
     fullAnswerRef.current = '';
 
@@ -825,21 +831,46 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     } catch (err) {
       if (request.signal.aborted || accountRef.current !== owner) return;
       cacheable = false;
-      console.error('流式回答不可用，尝试普通对话接口:', err);
-      setThought(null);
+      console.error('流式回答不可用，尝试普通流式或同步接口:', err);
+      setThought({ phase: 'speaking', icon: '🗣', label: '恢复回答中' });
       try {
-        const fallbackRes = await fetch('/api/ai/chat', {
-          signal: request.signal,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, pageContext: contextText, history: historySnapshot })
-        });
-        const data = await fallbackRes.json();
-        if (!fallbackRes.ok || data.success === false) throw new Error('普通回答接口失败');
-        if (request.signal.aborted || accountRef.current !== owner) return;
-        const reply = data?.reply || data?.answer || '喵~ 我刚刚走神啦，请再和我说一次吧！';
-        fullAnswerRef.current = reply;
-        setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: reply, notice: '流式连接中断，已切换为普通回答，并保留对话背景。' } : m)));
+        let fallbackStreamed = '';
+        await streamSsePost(
+          '/api/ai/chat/stream',
+          { message: text, pageContext: contextText, history: historySnapshot },
+          getAuthHeaders(),
+          request.signal,
+          {
+            onToken: (chunk) => {
+              fallbackStreamed += chunk;
+              fullAnswerRef.current = fallbackStreamed;
+              setSearchStatusText(null);
+              setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: fallbackStreamed } : m)));
+            },
+            onDone: (payload) => {
+              const finalReply = payload.reply || fallbackStreamed;
+              if (finalReply) {
+                fallbackStreamed = finalReply;
+                fullAnswerRef.current = finalReply;
+                setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: finalReply } : m)));
+              }
+            },
+          }
+        );
+        if (!fallbackStreamed.trim()) {
+          const fallbackRes = await fetch('/api/ai/chat', {
+            signal: request.signal,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            body: JSON.stringify({ message: text, pageContext: contextText, history: historySnapshot })
+          });
+          const data = await fallbackRes.json();
+          if (!fallbackRes.ok || data.success === false) throw new Error('普通回答接口失败');
+          if (request.signal.aborted || accountRef.current !== owner) return;
+          const reply = data?.reply || data?.answer || '喵~ 我刚刚走神啦，请再和我说一次吧！';
+          fullAnswerRef.current = reply;
+          setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: reply, notice: '已切换为备用通道继续回答，完整保留对话上下文。' } : m)));
+        }
       } catch {
         if (request.signal.aborted || accountRef.current !== owner) return;
         responseFailed = true;
@@ -1092,7 +1123,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
             sessions={archive.sessions} loading={archive.loading} error={archive.error} signedIn={!!account}
             disabled={isTyping || authStatus === 'loading'} activeId={archive.activeId} paperTheme={paperTheme}
             onClose={() => setShowArchive(false)} onRefresh={() => { void archive.refresh(); }}
-            onNew={() => { if (dispatchLock.current) return; archive.newChat(); setShowArchive(false); setShowHistoryMode(false); setShowBubble(true); }}
+            onNew={() => { if (dispatchLock.current) return; archive.newChat(); setShowArchive(false); setShowHistoryMode(true); setShowBubble(true); }}
             onCurrent={() => { setShowArchive(false); setShowHistoryMode(true); setShowBubble(true); }}
             onChoose={async id => { if (dispatchLock.current) return; if (await archive.choose(id)) { setShowArchive(false); setShowHistoryMode(true); setShowBubble(true); } }}
           />}

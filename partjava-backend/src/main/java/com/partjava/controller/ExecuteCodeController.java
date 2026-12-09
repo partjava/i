@@ -26,9 +26,9 @@ public class ExecuteCodeController {
     private static final int MAX_OUTPUT = 64 * 1024;
     private static final int MAX_RESPONSE = 256 * 1024;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-    private final Duration totalTimeout = Duration.ofSeconds(12);
-    private final Duration pollInterval = Duration.ofMillis(250);
+    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final Duration totalTimeout = Duration.ofSeconds(25);
+    private final Duration pollInterval = Duration.ofMillis(600);
 
     @Value("${judge0.api-key:}")
     private String apiKey;
@@ -103,7 +103,7 @@ public class ExecuteCodeController {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) throw new TimeoutException();
         return HttpRequest.newBuilder(URI.create("https://" + apiHost + path))
-                .timeout(Duration.ofNanos(Math.min(remaining, Duration.ofSeconds(3).toNanos())))
+                .timeout(Duration.ofNanos(Math.min(remaining, Duration.ofSeconds(8).toNanos())))
                 .header("x-rapidapi-host", apiHost).header("x-rapidapi-key", apiKey);
     }
 
@@ -118,7 +118,13 @@ public class ExecuteCodeController {
     }
 
     private ExecuteCodeResp providerFailure(int code) {
-        return failure(code == 429 ? "SYSTEM_BUSY" : "SERVICE_UNAVAILABLE", "执行服务暂时不可用，请稍后重试");
+        if (code == 429) {
+            return failure("SYSTEM_BUSY", "代码执行请求过于频繁，请稍后重试");
+        }
+        if (code == 401 || code == 403) {
+            return failure("SERVICE_UNAVAILABLE", "代码执行服务鉴权异常，请稍后重试");
+        }
+        return failure("SERVICE_UNAVAILABLE", "执行服务暂时不可用，请稍后重试");
     }
 
     private ExecuteCodeResp terminalResult(JsonNode result, int statusId) {
@@ -149,8 +155,10 @@ public class ExecuteCodeController {
     }
 
     private String decode(String encoded) {
-        if (encoded.isEmpty()) return "";
-        return new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
+        if (encoded == null || encoded.isEmpty()) return "";
+        String compact = encoded.replace("\r", "").replace("\n", "");
+        if (compact.isEmpty()) return "";
+        return new String(Base64.getDecoder().decode(compact), StandardCharsets.UTF_8);
     }
 
     private ExecuteCodeResp failure(String status, String error) {

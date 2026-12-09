@@ -11,6 +11,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { useStudyContentPage } from './StudyContentPageContext';
+import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useAiChat } from './ai/useAiChat';
 import NotePreviewModal from './ai/NotePreviewModal';
 
@@ -107,7 +108,7 @@ function FloatingAiChat() {
   const dragStartPosRef = useRef({ x: 0, y: 0 });
   const dragStartRef = useRef<{ mx: number; my: number; ox: number; oy: number }>({ mx: 0, my: 0, ox: 0, oy: 0 });
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const { scrollRef, onScroll, scrollToBottom } = useAutoScroll([ai.messages, ai.loading, open]);
   const DRAG_THRESHOLD = 5;
 
   const [showHint, setShowHint] = useState(false);
@@ -121,10 +122,6 @@ function FloatingAiChat() {
   }, []);
 
   useEffect(() => { posRef.current = pos; }, [pos]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [ai.messages, open]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent | TouchEvent) => {
@@ -323,6 +320,8 @@ function FloatingAiChat() {
 
           {/* 消息滚动区 */}
           <div
+            ref={scrollRef}
+            onScroll={onScroll}
             className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5"
             style={{ background: 'var(--surface-page)' }}
           >
@@ -377,7 +376,6 @@ function FloatingAiChat() {
                 AI 正在思考...
               </div>
             )}
-            <div ref={endRef} />
           </div>
 
           {/* 输入区 */}
@@ -401,7 +399,7 @@ function FloatingAiChat() {
               />
               <button
                 type="button"
-                onClick={() => ai.sendMessage()}
+                onClick={() => { scrollToBottom(true); ai.sendMessage(); }}
                 disabled={ai.loading || !ai.input.trim()}
                 className="px-3.5 py-2 rounded-lg text-xs font-semibold border-none cursor-pointer disabled:opacity-45 shrink-0 transition"
                 style={{

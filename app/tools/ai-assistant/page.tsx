@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@shared/hooks/useAuth';
+import { useAutoScroll } from '@shared/hooks/useAutoScroll';
 import { useUser } from '@shared/providers/UserProvider';
 import { getAuthHeaders } from '@shared/lib/auth-client';
 import { streamSsePost } from '@shared/lib/ai-sse-client';
@@ -289,7 +290,7 @@ export default function AIAssistantPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { scrollRef, onScroll, scrollToBottom } = useAutoScroll([messages, loading]);
   const streamAbortRef = useRef<AbortController | null>(null);
 
   const authHeaders = getAuthHeaders();
@@ -343,10 +344,6 @@ export default function AIAssistantPage() {
       }
     } catch {}
   }, [messages, isAuthenticated]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
 
   useEffect(() => () => streamAbortRef.current?.abort(), []);
 
@@ -523,6 +520,7 @@ export default function AIAssistantPage() {
       { id: aiMsgId, role: 'assistant', content: '', steps: [], citations: [], siteLinks: [] },
     ]);
     setFocusedMsgId(aiMsgId);
+    scrollToBottom(true);
     if (!overrideText) setInput('');
     setLoading(true);
     setStreamingId(aiMsgId);
@@ -1212,7 +1210,11 @@ export default function AIAssistantPage() {
           </header>
 
           {/* 对话流 */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-4">
+          <div
+            ref={scrollRef}
+            onScroll={onScroll}
+            className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-4"
+          >
             <div className="max-w-3xl mx-auto space-y-4">
               {messages.map((msg) => {
                 const isUser = msg.role === 'user';
@@ -1399,7 +1401,6 @@ export default function AIAssistantPage() {
                   </div>
                 );
               })}
-              <div ref={messagesEndRef} />
             </div>
           </div>
 

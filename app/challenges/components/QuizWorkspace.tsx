@@ -15,6 +15,7 @@ import { executionLabel, normalizeExecutionStatus, readExecutionResponse, Execut
 import { ChallengeExecutionRequests, ChallengeExecutionMode, challengeResultLabel, shouldRecordChallengePass } from '@shared/components/challenge-execution-state';
 import { emitPetCompanionEvent } from '@shared/lib/pet-companion-bus';
 import { getAuthHeaders } from '@shared/lib/auth-client';
+import { streamSsePost } from '@shared/lib/ai-sse-client';
 
 interface QuizWorkspaceProps {
   selectedNodeName: string;
@@ -303,24 +304,54 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
       testResults, thinkingAnswer, selectedAnswers: selectedQuizAnswers,
     });
     setUserChatInput('');
-    setAiChatMessages(prev => [...prev, { sender: 'user', text }]);
+    setAiChatMessages(prev => [...prev, { sender: 'user', text }, { sender: 'ai', text: '' }]);
     setAiLoading(true);
-    try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
-        body: JSON.stringify({
-          message: `请结合当前挑战题目辅导我，优先解释思路并给逐步提示；除非我明确要求完整解答，否则不要直接给标准答案。请使用 Markdown 排版，代码用标注语言的代码块，行内公式用 $...$，独立公式用单独成行的 $$ 包裹。\n\n我的问题：${text}`,
-          pageContext, history,
-        }),
+    let streamedReply = '';
+    let streamErr = '';
+    const updateLastAiText = (nextText: string) => {
+      if (request.signal.aborted || activeDetailRef.current?.id !== requestDetailId) return;
+      setAiChatMessages(prev => {
+        if (prev.length === 0 || prev[prev.length - 1]?.sender !== 'ai') {
+          return [...prev, { sender: 'ai', text: nextText }];
+        }
+        const next = [...prev];
+        next[next.length - 1] = { sender: 'ai', text: nextText };
+        return next;
       });
-      const data = await res.json();
-      if (!res.ok || data.success === false) throw new Error('AI 请求失败');
-      if (!request.signal.aborted && activeDetailRef.current?.id === requestDetailId) {
-        setAiChatMessages(prev => [...prev, { sender: 'ai', text: data.reply || 'AI 未返回有效回复，请重试。' }]);
+    };
+    try {
+      await streamSsePost(
+        '/api/ai/chat/stream',
+        {
+          message: `请结合当前挑战题目辅导我，优先解释思路并给逐步提示；除非我明确要求完整解答，否则不要直接给标准答案。请使用 Markdown 排版，代码用标注语言的代码块，行内公式用 $...$，独立公式用单独成行的 $$ 包裹。\n\n我的问题：${text}`,
+          pageContext,
+          history,
+        },
+        {},
+        request.signal,
+        {
+          onToken: (chunk) => {
+            streamedReply += chunk;
+            updateLastAiText(streamedReply);
+          },
+          onDone: (payload) => {
+            const finalReply = payload.reply || streamedReply;
+            if (finalReply) {
+              streamedReply = finalReply;
+              updateLastAiText(finalReply);
+            }
+          },
+          onError: (msg) => {
+            streamErr = msg;
+          },
+        }
+      );
+      if (!streamedReply && !request.signal.aborted && activeDetailRef.current?.id === requestDetailId) {
+        updateLastAiText(streamErr || 'AI 未返回有效回复，请重试。');
       }
     } catch {
       if (!request.signal.aborted && activeDetailRef.current?.id === requestDetailId) {
-        setAiChatMessages(prev => [...prev, { sender: 'ai', text: 'AI 服务连接失败，请稍后再试。' }]);
+        updateLastAiText(streamedReply || streamErr || 'AI 服务连接失败，请稍后再试。');
       }
     } finally {
       if (chatRequestRef.current === request) {

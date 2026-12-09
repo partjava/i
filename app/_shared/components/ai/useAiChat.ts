@@ -100,14 +100,14 @@ export function useAiChat() {
     let hasCreatedBubble = false;
     let streamErrorMsg: string | null = null;
 
-    const upsertAiBubble = (content: string, failed = false) => {
+    const upsertAiBubble = (content: string, failed = false, shouldPersist = false) => {
       if (request.signal.aborted || ownerRef.current !== owner) return;
       setMessages((prev) => {
         const exists = prev.some((m) => m.id === aiMsgId);
         const next = exists
           ? prev.map((m) => (m.id === aiMsgId ? { ...m, content, failed } : m))
           : [...prev, { id: aiMsgId, role: 'assistant' as const, content, failed }];
-        persist(next);
+        if (shouldPersist) persist(next);
         return next;
       });
     };
@@ -123,13 +123,13 @@ export function useAiChat() {
         onToken: (chunk) => {
           streamedReply += chunk;
           hasCreatedBubble = true;
-          upsertAiBubble(streamedReply);
+          upsertAiBubble(streamedReply, false, false);
         },
         onDone: (payload) => {
           const finalText = payload.reply || streamedReply;
           if (finalText) {
             hasCreatedBubble = true;
-            upsertAiBubble(finalText);
+            upsertAiBubble(finalText, false, true);
           }
         },
         onError: (msg) => {
@@ -138,13 +138,15 @@ export function useAiChat() {
       });
 
       if (streamErrorMsg && !hasCreatedBubble) {
-        upsertAiBubble(streamErrorMsg, true);
+        upsertAiBubble(streamErrorMsg, true, true);
       } else if (!hasCreatedBubble && !request.signal.aborted && ownerRef.current === owner) {
-        upsertAiBubble('抱歉，未收到回复', true);
+        upsertAiBubble('抱歉，未收到回复', true, true);
+      } else if (hasCreatedBubble && streamedReply) {
+        upsertAiBubble(streamedReply, false, true);
       }
     } catch {
       if (!request.signal.aborted && ownerRef.current === owner) {
-        upsertAiBubble(streamedReply || streamErrorMsg || '请求失败，请稍后重试', !streamedReply);
+        upsertAiBubble(streamedReply || streamErrorMsg || '请求失败，请稍后重试', !streamedReply, true);
       }
     } finally {
       if (requestRef.current === request) { requestRef.current = null; setLoading(false); }

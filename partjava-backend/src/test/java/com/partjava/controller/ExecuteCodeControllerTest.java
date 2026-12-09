@@ -159,4 +159,22 @@ class ExecuteCodeControllerTest {
         req = request(); req.setInput("a".repeat(16385));
         assertFalse(controller.executeCode(req).getSuccess()); verifyNoInteractions(transport);
     }
+    @Test void multilineMimeBase64OutputDecodesCleanly() throws Exception {
+        configured();
+        String longStdout = "line-0123456789\n".repeat(15);
+        String mimeEncoded = Base64.getMimeEncoder().encodeToString(longStdout.getBytes(StandardCharsets.UTF_8));
+        assertTrue(mimeEncoded.contains("\n"));
+        String body = new ObjectMapper().writeValueAsString(Map.of(
+                "status", Map.of("id", 3),
+                "stdout", mimeEncoded,
+                "stderr", "",
+                "compile_output", "",
+                "time", "0.04",
+                "memory", 2048));
+        replies(body);
+        var result = controller.executeCode(request());
+        assertTrue(result.getSuccess());
+        assertEquals("ACCEPTED", result.getStatus());
+        assertEquals(longStdout, result.getOutput());
+    }
 }

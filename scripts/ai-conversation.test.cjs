@@ -21,7 +21,7 @@ test('page storage key isolates conversations per route and account',()=>{
 test('history is bounded and excludes failed replies',()=>{
  const messages=Array.from({length:20},(_,i)=>({id:String(i),role:'user',content:'x'.repeat(5000)}));
  messages.push({id:'failed',role:'assistant',content:'bad',failed:true});
- assert.equal(conversationHistory(messages).length,8);assert.equal(conversationHistory(messages)[0].content.length,3000);
+ assert.equal(conversationHistory(messages).length,12);assert.equal(conversationHistory(messages)[0].content.length,3000);
 });
 test('cache identity changes with account, route, body and preceding dialogue',async()=>{
  const base=['7','/study/a','页面正文',[]];const key=await cacheScope(...base);

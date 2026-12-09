@@ -77,6 +77,26 @@ export interface AgentRequestBody {
   explicitAgent?: string;
 }
 
+const FOLLOWUP_RE = /它|这个|那个|上面|刚才|继续|详细|举例|例子|为什么|怎么|区别|对比|代码|实现|展开|补充|然后呢|还有吗|再说|再讲/;
+
+function buildRetrievalQuery(message: string, validHistory: Array<{ role: string; content: string }>): string {
+  const msg = message.trim();
+  if (!validHistory.length) return msg;
+  if (msg.length <= 18 || FOLLOWUP_RE.test(msg)) {
+    for (let i = validHistory.length - 1; i >= 0; i--) {
+      if (validHistory[i].role === 'user' && validHistory[i].content) {
+        return `${validHistory[i].content.slice(0, 120)} ${msg}`.trim();
+      }
+    }
+  }
+  return msg;
+}
+
+function mightNeedTools(message: string, enableWebSearch: boolean, explicitAgent?: string): boolean {
+  if (enableWebSearch || explicitAgent) return true;
+  return /找课|找.*课|课程|学习路线|哪里学|哪节|教程|推荐.*课|搜|查一下|联网|最新|官网|文档|笔记|总结|坐下|蹲下|站起来|爬起来|站姿|坐姿|跳|摸摸|开心|难过|害羞/.test(message);
+}
+
 /** 以 SSE ReadableStream 运行完整 Agent 对话（含离线降级链路） */
 export function runAgentStream(body: AgentRequestBody, apiKey: string): ReadableStream {
   const sendSSE = (controller: ReadableStreamDefaultController, event: string, data: any) => {
@@ -91,7 +111,15 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
         const currentPathname: string = body.currentPathname || '';
         const enableWebSearch: boolean = !!body.enableWebSearch;
         const explicitAgent: string | undefined = body.explicitAgent;
-        const history: Array<{ role: string; content: string }> = Array.isArray(body.history) ? body.history : [];
+        const rawHistory: Array<{ role: string; content: string }> = Array.isArray(body.history) ? body.history : [];
+        const validHistory = rawHistory
+          .filter((h) => h && typeof h.content === 'string' && h.content.trim().length > 0)
+          .slice(-12)
+          .map((h) => ({
+            role: h.role === 'assistant' || h.role === 'ai' ? 'assistant' : 'user',
+            content: h.content.trim(),
+          }));
+        const hasHistory = validHistory.length > 0;
 
         const msgLower = message.toLowerCase();
         // 基线神态（确定性关键词，被 set_companion_state 工具覆盖）
@@ -116,7 +144,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
           reaction: null as any,
         };
         const ctx = {
-          message, history, pageContext, apiKey,
+          message, history: validHistory, pageContext, apiKey,
           sendSSE: (event: string, data: any) => sendSSE(controller, event, data),
           state,
         };
@@ -130,7 +158,8 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
         const mergedReaction = () => state.reaction || baseReaction;
 
         // 站内领航：RAG 检索（低置信回落关键词），零 API 成本
-        const siteLinks = searchSitePages(message, currentPathname, 4);
+        const retrievalQuery = buildRetrievalQuery(message, validHistory);
+        const siteLinks = searchSitePages(retrievalQuery, currentPathname, 4);
         if (siteLinks.length > 0) {
           state.siteLinks = siteLinks;
           sendSSE(controller, 'site_links', { links: siteLinks });
@@ -187,20 +216,29 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
         });
 
         const sysParts = [
-          '你是 禾硙 温暖书房里的 3D 灵动像素绒毛奶牛猫助教，名字叫「禾硙」🐾。请用条理清晰、亲切专业的风格回答（善用 Markdown 列表、加粗与代码块）。',
+          '你是 禾硙书房·Unolgy 温暖书房里的 3D 灵动像素绒毛奶牛猫助教，名字叫「禾硙」🐾。请用条理清晰、亲切专业的风格回答（善用 Markdown 列表、加粗与代码块）。\n【多轮对话上下文优先】当对话历史中已有前几轮问答，且用户提出追问（如“再详细说说”“举个例子”“为什么”“用代码实现”“它和XX的区别”等）时，必须优先延续最近几轮对话的主题继续回答；背景页面和站内推荐链接仅作辅助参考，除非用户明确提及当前页面、本页或这段代码，切勿把话题带偏到背景页面。',
           AGENCY_INSTRUCTIONS,
         ];
         if (siteLinks.length > 0) {
-          sysParts.push('【站内匹配课程路由】:\n' + siteLinks.map((l) => `- [${l.name}](${l.href})`).join('\n'));
+          const linkIntro = hasHistory
+            ? '【站内匹配课程路由（仅在与当前对话主题相关时推荐）】:\n'
+            : '【站内匹配课程路由】:\n';
+          sysParts.push(linkIntro + siteLinks.map((l) => `- [${l.name}](${l.href})`).join('\n'));
         }
         if (pageContext) {
-          sysParts.push(`【用户当前浏览页面内容】:\n${pageContext.slice(0, 8000)}`);
+          if (hasHistory) {
+            sysParts.push(
+              `【背景参考 · 用户当前打开页面内容（低于多轮对话优先级）】:\n${pageContext.slice(0, 8000)}\n注意：多轮对话中必须优先承接历史对话主题；只有在用户明确询问当前页面、本页、这段代码或这道题时，才结合此背景页面讲解。`
+            );
+          } else {
+            sysParts.push(`【用户当前浏览页面内容】:\n${pageContext.slice(0, 8000)}`);
+          }
         }
 
         const llmMessages: Array<Record<string, any>> = [
           { role: 'system', content: sysParts.join('\n\n') },
-          ...history.slice(-6).map((h) => ({
-            role: h.role === 'assistant' || h.role === 'ai' ? 'assistant' : 'user',
+          ...validHistory.map((h) => ({
+            role: h.role,
             content: h.content,
           })),
           { role: 'user', content: message },
@@ -239,9 +277,10 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
           llmMessages.push({ role: 'assistant', content: '', tool_calls: synthesized }, ...toolMsgs);
         }
 
-        // plan → act → observe 循环
+        // plan → act → observe 循环（常规问答直接跳过非流式规划，首字秒出；涉工具意图跑完整闭环）
+        const runPlanningLoop = mightNeedTools(message, enableWebSearch, explicitAgent) && forcedCalls.length === 0;
         let toolsEnabled = true;
-        for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+        for (let step = 0; runPlanningLoop && step < MAX_TOOL_STEPS; step++) {
           const payload: any = { model: MODEL_FLASH, messages: llmMessages, stream: false, temperature: 0.3 };
           if (toolsEnabled) {
             payload.tools = TOOL_SCHEMAS;

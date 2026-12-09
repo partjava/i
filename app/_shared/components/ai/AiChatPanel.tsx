@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserOutlined } from '@ant-design/icons';
 import { Trash2 } from 'lucide-react';
 import StitchLogo from '../StitchLogo';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { useAutoScroll } from '../../hooks/useAutoScroll';
 import { useAiChat } from './useAiChat';
 import NotePreviewModal from './NotePreviewModal';
 
@@ -20,20 +21,21 @@ const QUICK_QUESTIONS = [
 export default function AiChatPanel() {
   const ai = useAiChat();
   const [mounted, setMounted] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const { scrollRef, onScroll, scrollToBottom } = useAutoScroll([ai.messages, ai.loading]);
 
   useEffect(() => setMounted(true), []);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [ai.messages]);
-
   if (!mounted) return null;
+
+  const sendAndScroll = (textOverride?: string) => {
+    scrollToBottom(true);
+    void ai.sendMessage(textOverride);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      ai.sendMessage();
+      sendAndScroll();
     }
   };
 
@@ -79,7 +81,11 @@ export default function AiChatPanel() {
       </div>
 
       {/* 消息区 */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-surface-page">
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        className="flex-1 min-h-0 overflow-y-auto p-3 bg-surface-page"
+      >
         {ai.messages.map((m) => (
           <div key={m.id} className="flex mb-2.5" style={{ justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
             <div className="max-w-[85%] min-w-0">
@@ -123,7 +129,6 @@ export default function AiChatPanel() {
         {ai.loading && (
           <div className="text-xs text-content-muted px-1 py-2">AI 正在思考...</div>
         )}
-        <div ref={endRef} />
       </div>
 
       {/* 快捷提问 */}
@@ -131,7 +136,7 @@ export default function AiChatPanel() {
         {QUICK_QUESTIONS.map((q) => (
           <button
             key={q}
-            onClick={() => ai.sendMessage(q)}
+            onClick={() => sendAndScroll(q)}
             disabled={ai.loading}
             className="text-xs px-2.5 py-1 rounded-full border border-line-strong bg-surface-page text-content-secondary hover:bg-brand-primary hover:text-content-inverse hover:border-brand-primary transition-colors disabled:opacity-50"
           >
@@ -152,7 +157,7 @@ export default function AiChatPanel() {
             disabled={ai.loading}
           />
           <button
-            onClick={() => ai.sendMessage()}
+            onClick={() => sendAndScroll()}
             disabled={ai.loading || !ai.input.trim()}
             className="px-3.5 py-2 rounded-lg bg-brand-primary hover:bg-brand-hover text-content-inverse border-none cursor-pointer text-xs font-semibold disabled:opacity-50 transition-[transform,opacity] duration-150 active:scale-[0.96]"
           >

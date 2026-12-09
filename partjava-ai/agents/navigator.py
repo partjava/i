@@ -196,26 +196,42 @@ class SiteNavigator:
         return results
 
     def build_system_prompt_fragment(
-        self, query: str, page_context: Optional[str] = None, current_pathname: Optional[str] = None
+        self,
+        query: str,
+        page_context: Optional[str] = None,
+        current_pathname: Optional[str] = None,
+        has_history: bool = False,
     ) -> tuple[str, List[Dict[str, str]]]:
         """生成注入给大模型的站内路由地图与当前页面伴读上下文"""
         matched_links = self.match_site_links(query, current_pathname=current_pathname, top_k=4)
         links_text = ""
         if matched_links:
             lines = [f"- 《{m['name']}》 (路径: `{m['href']}`)" for m in matched_links]
+            link_guidance = (
+                "仅当这些站内页面与当前正在讨论的对话主题确实相关时，再自然地推荐给用户，不要为了推荐链接而偏离多轮对话上下文。"
+                if has_history
+                else "请在回答中自然地向用户推荐这些站内页面（可写成 Markdown 链接如 `[Java · 多线程与并发](/study/computer/java/thread)`）。"
+            )
             links_text = (
-                "\n【站内检索 · 命中的 PartJava 相关课程页面】:\n"
+                "\n【站内检索 · 命中的 禾硙书房 相关课程页面】:\n"
                 + "\n".join(lines)
-                + "\n请在回答中自然地向用户推荐这些站内页面（可写成 Markdown 链接如 `[Java · 多线程与并发](/study/computer/java/thread)`）。"
+                + f"\n{link_guidance}"
             )
 
         page_ctx_text = ""
         if page_context and page_context.strip():
-            page_ctx_text = (
-                f"\n【用户当前正在浏览的 PartJava 页面正文上下文】:\n"
-                f"{page_context[:12000]}\n"
-                "如果用户的问题与当前页面相关，请优先结合当前页面内容深入浅出地讲解！"
-            )
+            if has_history:
+                page_ctx_text = (
+                    f"\n【背景参考 · 用户当前打开的页面内容（低于多轮对话优先级）】:\n"
+                    f"{page_context[:12000]}\n"
+                    "注意：多轮对话中必须优先承接历史对话主题；只有在用户明确询问当前页面、本页、这段代码或这道题时，才结合此背景页面讲解。"
+                )
+            else:
+                page_ctx_text = (
+                    f"\n【用户当前正在浏览的 禾硙书房 页面正文上下文】:\n"
+                    f"{page_context[:12000]}\n"
+                    "请优先直接回答用户的问题；如果用户的问题与当前页面相关，请结合当前页面内容深入浅出地讲解！"
+                )
 
         return links_text + page_ctx_text, matched_links
 

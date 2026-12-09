@@ -1,9 +1,9 @@
-# 禾硙·Unolgy AI交互式编程伴学平台
+# 禾硙书房·Unolgy AI交互式编程伴学平台
 
-![禾硙 Unolgy 平台首页全景](./public/images/images/homepage-overview.png)
+![禾硙书房·Unolgy 平台首页全景](./public/images/images/homepage-overview.png)
 
 > **2026 传智杯 · 全国高校 AI Web 开发挑战赛参赛作品** —— 「如禾生息，如硙精研。让每一行算法立体可见。」  
-> 以原生 WebGL / Three.js 构筑 **3D 四幕品牌空间、无裁剪悬浮 3D 书房与奶牛猫伴侣「禾硙 TsuYi」**，融合 Function Calling 自主决策循环、Java 21 虚拟线程真 SSE、4096 维轻量静态 RAG、全栈 3D PDF 分片书架、B 站 5 门 22 讲动画视频中心、零代码自建翻书课程工坊、**54 种 3D 算法流形**、**一屏三态全景图谱（3D 星环宇宙 × 27 阶成长路线 × IT 发展演进 120）** 与双隔离云端代码沙箱，构建覆盖「**学 · 练 · 测 · 记 · 玩 · 治**」全链路的下一代 AI Native 交互式编程伴学平台。
+> 以原生 WebGL / Three.js 构筑 **3D 四幕品牌空间、无裁剪悬浮 3D 书房与 3D 奶牛猫伴侣**，融合 Function Calling 自主决策循环、Java 21 虚拟线程真 SSE、4096 维轻量静态 RAG、全栈 3D PDF 分片书架、B 站 5 门 22 讲动画视频中心、零代码自建翻书课程工坊、**54 种 3D 算法流形**、**一屏三态全景图谱（3D 星环宇宙 × 27 阶成长路线 × IT 发展演进 120）** 与双隔离云端代码沙箱，构建覆盖「**学 · 练 · 测 · 记 · 玩 · 治**」全链路的下一代 AI Native 交互式编程伴学平台。
 
 ## 团队信息
 
@@ -25,7 +25,7 @@
 | **后端技术栈** | Java 21 LTS · Spring Boot 3.3.1 · MyBatis-Plus 3.5.7 · Spring Security 6 + JWT · MySQL 8.0（**37 张表 · 34 个 REST Controller**）· Redis 7.x |
 | **AI 微服务** | Python FastAPI · `deepseek-flash` / `deepseek-v4-pro` · 4096 维静态特征哈希 RAG · MCP（`stdio`）协议 · Java 21 虚拟线程 SSE |
 
-> **品牌与命名说明**：仓库路径、部署域名（`partjava.com`）、部分代码目录（`partjava-backend` / `partjava-ai` / `partjavadata`）及数据库名（`partjava_notes`）中出现的 `partjava` 为作者此前使用的个人旧用户名；目前个人标识与项目品牌已统一更名为 **Unolgy**（**禾硙·Unolgy**），保留原有路径与配置命名仅用于保障环境脚本与访问链接的兼容性。
+> **品牌与命名说明**：仓库路径、部署域名（`partjava.com`）、部分代码目录（`partjava-backend` / `partjava-ai` / `partjavadata`）及数据库名（`partjava_notes`）中出现的 `partjava` 为作者此前使用的个人旧用户名；目前个人标识与项目品牌已统一更名为 **Unolgy**（**禾硙书房·Unolgy**，“禾硙”读作 `hé wéi`），保留原有路径与配置命名仅用于保障环境脚本与访问链接的兼容性。
 
 ---
 
@@ -36,11 +36,11 @@
 > 本代码仓库保留了完整、真实的 Git 提交历史。其中：
 > - **2026 年 6 月 21 日（提交 `b2c5183`：`feat: SQL和计算机组成原理转换完毕，使用书本翻页模板`）** 为本届 **2026 传智杯 · 全国高校 AI Web 开发挑战赛** 的**全量推倒重构起点**。
 > - **2026 年 6 月 21 日 至今的 140+ 次规范提交**，完整忠实地呈现了本届作品从基础重构到成熟演进的全部核心自研历程：
->   1. **品牌重塑、无裁剪 3D 空间与双主题美学**：确立原创品牌「禾硙 · Unolgy（hé wéi）」，打造 **禾田 → 硙坊 → 登峰 → 合一** 四幕 3D 开屏、无裁剪悬浮 3D 书房与 2.5s 五段羽化漫散全屏转场、全站雾蓝玻璃追光（`MistGlassSpotlight`）与 8 层流光背景；
+>   1. **品牌重塑、无裁剪 3D 空间与双主题美学**：确立原创品牌「禾硙书房·Unolgy（hé wéi）」，打造 **禾田 → 硙坊 → 登峰 → 合一** 四幕 3D 开屏、无裁剪悬浮 3D 书房与 2.5s 五段羽化漫散全屏转场、全站雾蓝玻璃追光（`MistGlassSpotlight`）与 8 层流光背景；
 >   2. **全栈书院、零代码建课、PDF 书架与 B 站视频中心**：重构 4 大学科 · 41 门课程 · 467 章节 3D 单页立体翻书系统、MySQL 零代码自建翻书工坊、「我的书架」`FileChannel` HTTP 206 分片流式 PDF 3D 阅读器，以及内置 5 门 22 讲动画拆解的 **B 站视频教程中心**；
 >   3. **一屏三态全景图谱与 54 种 3D 算法矩阵**：贯通 **1,500 星点 3D 星环宇宙（210 节点 · 346 依赖）**、**27 阶四阶段开发者成长路线图**与 **IT 发展演进 120 项动态状态机实验室**，并将 3D 算法光影实验室扩充至 **7 大分类 54 项**（重磅新增大模型与 Agent / 系统与并发专题）；
 >   4. **企业级后端底座、VIP 审批与 CEO 双轨治理**：全面重构为 **Java 21 LTS + Spring Boot 3.3.1 + MySQL 8.0（37 张表 · 34 个 Controller）** 分层架构，落地三档真实 VIP 申请审批制、CEO 唯一顶权双轨管理员机制与 **11 页签全栈运营后台**；
->   5. **AI Native 核心伴侣与双隔离沙箱测试防线**：构建 GLSL 微绒驱动 **3D 奶牛猫「禾硙 TsuYi」**、Java 21 虚拟线程真 SSE 与全屏三栏透明 AI 工作台、Judge0 CE + OnlineCompiler 双隔离沙箱、20 款 60FPS 纯 Java 服务端防作弊小游戏及六维 AI/图谱自动化测试矩阵。
+>   5. **AI Native 核心伴侣与双隔离沙箱测试防线**：构建 GLSL 微绒驱动 **3D 伴学奶牛猫**、Java 21 虚拟线程真 SSE 与全屏三栏透明 AI 工作台、Judge0 CE + OnlineCompiler 双隔离沙箱、20 款 60FPS 纯 Java 服务端防作弊小游戏及六维 AI/图谱自动化测试矩阵。
 > - 2026 年 6 月 21 日之前的早期提交为历史原型探索记录。评审专家在仓库根目录下执行 `git log`，即可直接复现本届作品完整、真实、连续的代码演进轨迹。
 
 ---
@@ -60,11 +60,11 @@
 
 ## 🌟 核心技术亮点
 
-- **🤖 自主决策 Agent、虚拟线程 SSE 与全屏三栏 AI 工作台**：基于 `deepseek-flash` / `deepseek-v4-pro` 双模型自适应升阶与 `Plan → Act → Observe` 闭环，Java 21 虚拟线程承载真 SSE 流式输出，按「账号 + 路由」物理隔离记忆；学习页支持对话总结一键弹窗自动存笔记，全屏三栏工作台支持一键送代码至 IDE。
+- **🤖 自主决策 Agent、虚拟线程 SSE 与全屏三栏 AI 工作台**：基于 `deepseek-flash` / `deepseek-v4-pro` 双模型自适应升阶与 `Plan → Act → Observe` 闭环，Java 21 虚拟线程承载真 SSE 流式输出，按「账号 + 路由」物理隔离记忆；全站接入智能流式跟屏（`useAutoScroll` 贴底滚动、上滑自动暂停）与挑战 AI 导师真 SSE 流式输出，3D 伴学奶牛猫支持 12 轮多轮上下文优先保真与关闭重开自动恢复会话；学习页支持对话总结一键弹窗自动存笔记，全屏三栏工作台支持一键送代码至 IDE。
 - **🔍 端云协同 4096 维静态 RAG + 标准 MCP 服务**：467 个课程页面构建期生成 FNV-1a 4096 维次线性 TF-IDF 静态索引（TypeScript 与 Python 字节级哈希对齐），零向量库常驻内存，并通过 `partjava-ai/mcp_server.py` 对外暴露标准 MCP（`stdio`）四大工具集。
 - **📚 立体翻书、零代码建课、HTTP 206 PDF 书架与 B 站视频中心**：41 门学科 467 章节 `requestAnimationFrame` 单页立体翻书 + Canvas 截图标注；支持 MySQL 零代码扩展学科课程；「我的书架」基于 `FileChannel` HTTP 206 分片流秒开 7 本开源教材与 100MB 私有 PDF；全新上线 **B 站 5 门 22 讲动画视频教程中心**与链接智能批量拆解公开共创。
 - **🌌 一屏三态全景图谱（3D 星环 × 27 阶成长线 × IT 演进 120）**：`/knowledge-graph` 单屏集成 **1,500 星点 3D 知识宇宙（210 节点 · 346 依赖）**、服务端同步的 **27 阶四阶段开发者成长路线图**，以及 **120 项 2026 前沿 IT 演进交互实验室**（7 大状态机微动画 + 跨卡片血缘流光 + 同屏 PK 对比）。
-- **🧮 54 种 3D 算法光影实验室 & 双隔离代码沙箱**：7 大分类 **54 项 3D 算法推演**（新增大模型 KV Cache & FlashAttention、GRPO、LoRA、ReAct+MCP、RoPE、Raft 等）配备里程碑进度条与计算量对比折线图；同源本地托管 Monaco Editor 结合 Judge0 CE（10 语言即时执行 + AI Diff 热修复 + **JVM 栈帧逐帧回放**）与 OnlineCompiler（11 阶段 214 题 × **4 组隐藏用例**）。
+- **🧮 54 种 3D 算法光影实验室 & 双隔离代码沙箱**：7 大分类 **54 项 3D 算法推演**（新增大模型 KV Cache & FlashAttention、GRPO、LoRA、ReAct+MCP、RoPE、Speculative Decoding 等）配备里程碑进度条与计算量对比折线图；同源本地托管 Monaco Editor 结合 Judge0 CE（10 语言即时执行 + AI Diff 热修复 + **JVM 栈帧逐帧回放**）与 OnlineCompiler（11 阶段 214 题 × **4 组隐藏用例** + MIME Base64 多行输出容错解码与轮询超时加固）。
 - **👑 三档真实 VIP 申请审批制与 CEO 唯一顶权 11 页签后台**：`VipAccessUtils` 统一后端硬鉴权与 PDF 配额（`0 / 5 / 50 / 不限量`），推行「个人申请 → CEO 审批」机制与双轨官方管理员体系，管理后台扩充至 **11 大分组运营页签**、审计日志持久化与墨砚黑曜深色双主题适配。
 - **🎮 20 款 60FPS 原生游戏 & 个人扫码成长名片**：20 套纯 Java 服务端权威状态机校验防作弊，打砖块重构为 680×520 8 大关卡 × 3 档难度；个人中心集成 365 天点击热力图、60 天双轴图、五维雷达图与「**我的禾硙开发者成长名片**」二维码海报导出。
 
@@ -74,7 +74,7 @@
 
 ### 1. 首页空间叙事、无裁剪悬浮 3D 书房与矢量奶牛猫鉴权
 
-首页采用 8 层低饱和漫游流光背景与 **雾蓝玻璃追光（`MistGlassSpotlight`）** 顶栏，右侧嵌入 **无裁剪透明悬浮 3D 书房**（通过 `SANCTUARY_READY` 握手防隐身，`createPortal` 驱动 2.5s 五段羽化漫散全屏转场并内置 C++ 数据结构实验台）；底部展开 **整数列轨道 213 款开发者工具矩阵**（含 21 项 AI Skills 技能库），登录/注册页由 **矢量重绘高清奶牛猫「禾硙 TsuYi」** 眼神跟随与密码遮眼护航。
+首页采用 8 层低饱和漫游流光背景与 **雾蓝玻璃追光（`MistGlassSpotlight`）** 顶栏，右侧嵌入 **无裁剪透明悬浮 3D 书房**（通过 `SANCTUARY_READY` 握手防隐身，`createPortal` 驱动 2.5s 五段羽化漫散全屏转场并内置 C++ 数据结构实验台）；底部展开 **整数列轨道 213 款开发者工具矩阵**（含 21 项 AI Skills 技能库），登录/注册页由 **矢量重绘高清奶牛猫** 眼神跟随与密码遮眼护航。
 
 | 平台首页主屏与无裁剪悬浮 3D 书房 | 全屏禾硙 3D 数字书房（五段羽化转场） |
 | :---: | :---: |
@@ -121,11 +121,11 @@
 
 ---
 
-### 4. 3D 奶牛猫伴侣「禾硙 TsuYi」与自主决策 Agent / MCP
+### 4. 3D 伴学奶牛猫与自主决策 Agent / MCP
 
-全站常驻原生 Three.js + GLSL 顶点着色器驱动的 **3D 奶牛猫「禾硙 TsuYi」**（数千根 `InstancedMesh` 毛簇零穿模同步与程序化 1024PBR 实木书房 9 件科技配饰），搭配 `Plan → Act → Observe` 自主决策循环、`deepseek-flash`/`v4-pro` 双模型升阶、Java 21 虚拟线程真 SSE 流式推送、全屏三栏透明 AI 工作台及标准 `stdio` MCP Server。
+全站常驻原生 Three.js + GLSL 顶点着色器驱动的 **3D 伴学奶牛猫**（数千根 `InstancedMesh` 毛簇零穿模同步与程序化 1024PBR 实木书房 9 件科技配饰），搭配 `Plan → Act → Observe` 自主决策循环、`deepseek-flash`/`v4-pro` 双模型升阶、Java 21 虚拟线程真 SSE 流式推送、全历史可滚动流式气泡、多轮追问上下文锚定（避免背景页面干扰）与关闭重开自动恢复上次会话，以及全屏三栏透明 AI 工作台与标准 `stdio` MCP Server。
 
-| 3D 伴学书房「禾硙 TsuYi」与高对比悬浮交互 | 开启联网深搜：带正文抓取与编号的权威引证卡片 |
+| 3D 伴学书房与高对比悬浮交互 | 开启联网深搜：带正文抓取与编号的权威引证卡片 |
 | :---: | :---: |
 | ![3D 伴学书房与悬浮对话](./public/images/images/robot-3d-room.png) | ![联网深搜权威引证卡片](./public/images/images/robot-3d-chat.png) |
 
@@ -134,7 +134,7 @@
 ### 5. 54 种 3D 算法光影实验室 & 极客代码工坊
 
 - **54 种 3D 算法光影实验室（7 大分类）**：除经典排序/查找/数据结构/数学/机器学习外，新增 **大模型与 Agent（KV Cache+FlashAttention、GRPO、LoRA、ReAct+MCP、RoPE、Speculative Decoding）** 与 **系统与并发（Raft、一致性哈希、B+ 树、Bloom+LRU）**，配备精读/步进切换、阶段里程碑进度条、**实时计算量对比折线图**、三语言源码高亮与 KaTeX 四层原理剖析；
-- **Judge0 CE 隔离极客代码工坊**：同源本地托管 Monaco Editor，支持 10 语言隔离编译运行、**AI 逐行 Diff 热修复补丁** 与 **JVM 栈帧与堆内存逐帧回放**。
+- **Judge0 CE 隔离极客代码工坊**：同源本地托管 Monaco Editor，支持 10 语言隔离编译运行、MIME Base64 多行输出容错解码与轮询超时加固、**AI 逐行 Diff 热修复补丁** 与 **JVM 栈帧与堆内存逐帧回放**。
 
 | 54 种 3D 算法光影实验室（KV Cache & 实时折线） | KaTeX 高清数学方程与四层原理剖析 |
 | :---: | :---: |
@@ -186,7 +186,7 @@
 
 ```text
 浏览器（Next.js 14 App Router · React 18 · TypeScript · Three.js 0.180）
- ├─ 视觉与交互层：4幕开屏/无裁剪3D书房/奶牛猫TsuYi · 54种3D算法/27阶成长线/IT演进120 · 同源Monaco/ECharts/KaTeX
+ ├─ 视觉与交互层：4幕开屏/无裁剪3D书房/3D奶牛猫 · 54种3D算法/27阶成长线/IT演进120 · 同源Monaco/ECharts/KaTeX
  ├─ API 透明网关与双引擎热切（middleware 11路限流 + 3秒熔断热备 + 全站雾蓝追光）
  │   ├─ Built-in Agent Engine（TypeScript）：Function Calling 循环 + 4096 维静态 RAG
  │   └─ Python FastAPI Agent 服务（partjava-ai/，互为热备）+ 标准 MCP Server（stdio）
@@ -292,9 +292,9 @@ cd partjava-backend && mvn test
 
 ## 版权声明
 
-本项目为 **Syntora 团队私有原创参赛作品**，著作权归 Syntora 团队（禾硙·Unolgy）所有，仅授权本届大赛组委会评审使用。
+本项目为 **Syntora 团队私有原创参赛作品**，著作权归 Syntora 团队（禾硙书房·Unolgy）所有，仅授权本届大赛组委会评审使用。
 
 - **禁止** 复制、转载、搬运本仓库全部或部分内容到任何平台
 - **禁止** 对代码与原创视觉资产进行抄袭、二次打包或商业化分发
 
-Copyright © 2024-2026 Syntora · 禾硙·Unolgy · All Rights Reserved
+Copyright © 2024-2026 Syntora · 禾硙书房·Unolgy · All Rights Reserved

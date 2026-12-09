@@ -587,7 +587,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
         const topic = String(args.topic || ctx.message || '').trim();
         ctx.sendSSE('search_status', { stage: 'writing_note', text: '📝 正在提炼对话与当前页面，生成结构化 Markdown 笔记...' });
         const convStr = ctx.history
-          .slice(-6)
+          .slice(-12)
           .map((m) => `${m.role === 'user' ? '用户' : '禾硙'}: ${m.content}`)
           .join('\n');
         let noteDraft: any = null;

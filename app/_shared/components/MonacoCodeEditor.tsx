@@ -258,7 +258,7 @@ fetchMock().then(res => console.log(res));`,
   role: 'developer' | 'researcher';
 }
 
-const user: StudioUser = { id: 'TsuYi-禾硙', role: 'developer' };
+const user: StudioUser = { id: 'Unolgy-禾硙', role: 'developer' };
 console.log(\`欢迎 \${user.id}，权限角色: \${user.role}\`);`,
   },
   go: {

@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const callLog: Array<{ hasTools: boolean; stream: boolean; nMsgs: number }> = [];
+const callLog: Array<{ hasTools: boolean; stream: boolean; nMsgs: number; messages: Array<Record<string, any>> }> = [];
 
 function readBody(req: IncomingMessage): Promise<any> {
   return new Promise(resolve => {
@@ -21,10 +21,12 @@ function readBody(req: IncomingMessage): Promise<any> {
 
 const mockServer = createServer(async (req, res) => {
   const body = await readBody(req);
+  const msgs = Array.isArray(body.messages) ? body.messages : [];
   callLog.push({
     hasTools: 'tools' in body,
     stream: !!body.stream,
-    nMsgs: Array.isArray(body.messages) ? body.messages.length : 0,
+    nMsgs: msgs.length,
+    messages: msgs,
   });
 
   if (body.stream) {
@@ -169,5 +171,51 @@ describe('Agent 流式接口（mock LLM 端到端）', () => {
     // 6) 不应进入离线模式
     const metas = events.filter(e => e.event === 'agent_meta').map(e => e.data);
     expect(metas.every(m => !m.offline)).toBe(true);
+  }, 30000);
+
+  it('多轮追问透传：保留 history 顺序并声明多轮对话优先规则', async () => {
+    callLog.length = 0;
+    const { runAgentStream } = await import('./agent-engine');
+
+    const stream = runAgentStream(
+      {
+        message: '能举个例子吗？',
+        history: [
+          { role: 'user', content: '什么是红黑树？' },
+          { role: 'assistant', content: '红黑树是一种自平衡二叉查找树。' },
+        ],
+        pageContext: '[当前学习页面]\n标题: C++ 向量排序',
+        currentPathname: '/study/computer/cpp/vector',
+        enableWebSearch: false,
+      },
+      'sk-mock-for-test'
+    );
+
+    const text = await new Promise<string>(resolve => {
+      const reader = stream.getReader();
+      const dec = new TextDecoder();
+      let out = '';
+      const pump = () =>
+        reader.read().then(({ value, done }) => {
+          if (done) return resolve(out);
+          out += dec.decode(value, { stream: true });
+          pump();
+        });
+      pump();
+    });
+
+    const events = parseSSE(text);
+    const tokens = events.filter(e => e.event === 'token').map(e => e.data.text).join('');
+    expect(tokens.length).toBeGreaterThan(0);
+
+    const streaming = callLog.filter(c => c.stream);
+    expect(streaming.length).toBe(1);
+    const sentMsgs = streaming[0].messages;
+    expect(sentMsgs.length).toBe(4);
+    expect(sentMsgs[0].role).toBe('system');
+    expect(String(sentMsgs[0].content)).toContain('多轮对话');
+    expect(sentMsgs[1]).toEqual({ role: 'user', content: '什么是红黑树？' });
+    expect(sentMsgs[2]).toEqual({ role: 'assistant', content: '红黑树是一种自平衡二叉查找树。' });
+    expect(sentMsgs[3]).toEqual({ role: 'user', content: '能举个例子吗？' });
   }, 30000);
 });

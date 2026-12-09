@@ -11,7 +11,7 @@ export function meaningfulMessages<T extends ConversationMessage>(messages: T[])
 }
 
 export function conversationHistory(messages: ConversationMessage[]) {
-  return meaningfulMessages(messages).slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 3000) }));
+  return meaningfulMessages(messages).slice(-12).map(({ role, content }) => ({ role, content: content.slice(0, 3000) }));
 }
 
 export function conversationText(messages: ConversationMessage[]) {
