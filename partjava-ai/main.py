@@ -7,10 +7,12 @@
 3. POST /api/ai/agent/summarize-note -> 独立生成结构化 Markdown 笔记 JSON
 """
 
+import os
+from secrets import compare_digest
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from config import settings
@@ -25,13 +27,29 @@ app = FastAPI(
     description="Function Calling Agent：站内领航 / 笔记提炼 / 3D 伴侣 / 联网深搜四大工具，由 LLM 自主调度",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.middleware("http")
+async def internal_access(request: Request, call_next):
+    token = os.getenv("AI_INTERNAL_TOKEN")
+    local = request.client and request.client.host in ("127.0.0.1", "::1")
+    access = request.headers.get("x-agent-access")
+    if token:
+        supplied = request.headers.get("x-agent-token", "")
+        if not compare_digest(token.encode(), supplied.encode()):
+            return JSONResponse({"code": "INTERNAL_ONLY"}, status_code=401)
+    elif not local or request.headers.get("origin") or (
+        request.method != "GET" and access != "basic"
+    ):
+        return JSONResponse({"code": "INTERNAL_ONLY"}, status_code=403)
+    request.state.can_search = bool(token and access == "vip")
+    if request.method == "POST":
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > 512 * 1024:
+                return JSONResponse({"code": "BODY_TOO_LARGE"}, status_code=413)
+            data.extend(chunk)
+        # Replay the bounded body for FastAPI validation.
+        request._body = bytes(data)
+    return await call_next(request)
 
 
 class ChatHistoryItem(BaseModel):
@@ -40,18 +58,18 @@ class ChatHistoryItem(BaseModel):
 
 
 class AgentStreamRequest(BaseModel):
-    message: str = Field(..., description="用户输入的问题或指令")
-    history: List[ChatHistoryItem] = Field(default_factory=list, description="多轮对话历史")
-    pageContext: str = Field(default="", description="当前正在浏览的页面正文上下文")
-    currentPathname: str = Field(default="", description="当前页面路由路径")
+    message: str = Field(..., min_length=1, max_length=64000, description="用户输入的问题或指令")
+    history: List[ChatHistoryItem] = Field(default_factory=list, max_length=64, description="多轮对话历史")
+    pageContext: str = Field(default="", max_length=64000, description="当前正在浏览的页面正文上下文")
+    currentPathname: str = Field(default="", max_length=4096, description="当前页面路由路径")
     enableWebSearch: bool = Field(default=False, description="是否开启联网深搜")
     explicitAgent: Optional[str] = Field(default=None, description="指定唤醒的智能体 ID")
 
 
 class SummarizeNoteRequest(BaseModel):
-    conversationText: str = ""
-    pageContext: str = ""
-    customTopic: str = ""
+    conversationText: str = Field(default="", max_length=96000)
+    pageContext: str = Field(default="", max_length=64000)
+    customTopic: str = Field(default="", max_length=4096)
 
 
 @app.get("/api/ai/agent/health")
@@ -76,9 +94,15 @@ async def health_check() -> Dict[str, Any]:
 
 
 @app.post("/api/ai/agent/stream")
-async def agent_stream(req: AgentStreamRequest) -> StreamingResponse:
+async def agent_stream(req: AgentStreamRequest, request: Request) -> StreamingResponse:
+    can_search = request.state.can_search
+    if not can_search and (req.enableWebSearch or req.explicitAgent == "search"):
+        raise HTTPException(status_code=403, detail="VIP_REQUIRED")
+    if sum(len(h.content) for h in req.history[-12:]) > 96000:
+        raise HTTPException(status_code=413, detail="HISTORY_TOO_LONG")
     history_dicts = [{"role": h.role, "content": h.content} for h in req.history]
     generator = supervisor.stream_dispatch(
+        can_search=can_search,
         message=req.message,
         history=history_dicts,
         page_context=req.pageContext,
@@ -86,8 +110,13 @@ async def agent_stream(req: AgentStreamRequest) -> StreamingResponse:
         enable_web_search=req.enableWebSearch,
         explicit_agent=req.explicitAgent,
     )
+    async def events():
+        async for event in generator:
+            if can_search or not event.startswith("event: agent_step\n"):
+                yield event
+
     return StreamingResponse(
-        generator,
+        events(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
@@ -110,4 +139,4 @@ async def summarize_note(req: SummarizeNoteRequest) -> Dict[str, Any]:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=settings.PORT, reload=False)
+    uvicorn.run("main:app", host="127.0.0.1", proxy_headers=False, port=settings.PORT, reload=False)

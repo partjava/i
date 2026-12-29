@@ -1,3 +1,4 @@
+import { readAiInput } from '../input';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   DEEPSEEK_BASE_URL,
@@ -76,7 +77,8 @@ function buildTreeFromGraph(
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
+  const body = await readAiInput(req, 'note');
+  if (body instanceof Response) return body;
   const title = String(body.title || '技术学习笔记').trim();
   const content = String(body.content || '').trim();
   const category = String(body.category || '').trim();

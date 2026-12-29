@@ -102,6 +102,7 @@ class MultiAgentSupervisor:
         current_pathname: str = "",
         enable_web_search: bool = False,
         explicit_agent: Optional[str] = None,
+        can_search: bool = False,
     ) -> AsyncGenerator[str, None]:
         valid_history: List[Dict[str, str]] = [
             {
@@ -123,7 +124,7 @@ class MultiAgentSupervisor:
         def emit(event: str, data: Dict[str, Any]) -> None:
             pending.append(format_sse(event, data))
 
-        executor = ToolExecutor(emit=emit, conversation_text=conv_str, page_context=page_context)
+        executor = ToolExecutor(can_search=can_search, emit=emit, conversation_text=conv_str, page_context=page_context)
 
         # 3D 伴侣：率先计算奶牛猫的基线情绪/姿态（确定性，零延迟）
         base_reaction = companion.analyze_3d_reaction(message)
@@ -205,7 +206,7 @@ class MultiAgentSupervisor:
                 forced_calls: List[Dict[str, str]] = []
                 if explicit_agent == "note":
                     forced_calls.append(("draft_note", {"topic": message}))
-                if enable_web_search or explicit_agent == "search":
+                if can_search and (enable_web_search or explicit_agent == "search"):
                     forced_calls.append(("web_search", {"query": message}))
                 if forced_calls:
                     synthesized = []
@@ -231,7 +232,7 @@ class MultiAgentSupervisor:
                             },
                         )
                         result = await executor.execute(fname, fargs)
-                        current_model = self._maybe_upgrade_model(fname)
+                        current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
                         self._badge_tool(fname, active_agents)
                         push_meta()
                         while pending:
@@ -267,7 +268,10 @@ class MultiAgentSupervisor:
                         "temperature": 0.3,
                     }
                     if tools_enabled:
-                        payload["tools"] = TOOL_SCHEMAS
+                        payload["tools"] = [
+                            t for t in TOOL_SCHEMAS
+                            if can_search or t["function"]["name"] != "web_search"
+                        ]
                         payload["tool_choice"] = "auto"
 
                     resp = await client.post(
@@ -317,7 +321,7 @@ class MultiAgentSupervisor:
                             },
                         )
                         result = await executor.execute(fname, fargs)
-                        current_model = self._maybe_upgrade_model(fname)
+                        current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
                         self._badge_tool(fname, active_agents)
                         push_meta()
                         while pending:
@@ -434,7 +438,7 @@ class MultiAgentSupervisor:
         )
 
         keyword_jobs: List[Dict[str, str]] = []
-        if intents["use_search"]:
+        if executor.can_search and intents["use_search"]:
             keyword_jobs.append(("web_search", {"query": message}, "联网深搜（离线精选权威索引）"))
         if intents["use_note"]:
             keyword_jobs.append(("draft_note", {"topic": message}, "提炼写笔记（本地结构化提炼）"))

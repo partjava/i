@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 
 const rateMap = new Map<string, { count: number; resetAt: number }>()
 
+const MAX_RATE_ENTRIES = 50000
+let nextSweep = 0
+
 const LIMITS: Record<string, { max: number; windowMs: number }> = {
+  '/api/ai/code-patch': { max: 30, windowMs: 60000 },
+  '/api/ai/note-insights': { max: 30, windowMs: 60000 },
   '/api/ai/agent/stream': { max: 30, windowMs: 60000 },
   '/api/ai/assistant': { max: 30, windowMs: 60000 },
   '/api/ai/chat': { max: 30, windowMs: 60000 },
@@ -31,7 +36,7 @@ export function middleware(request: NextRequest) {
   }
 
   const route = Object.entries(LIMITS).find(([prefix]) =>
-    pathname.startsWith(prefix)
+    pathname === prefix || pathname.startsWith(prefix + '/')
   )
   if (!route) return NextResponse.next()
 
@@ -43,15 +48,20 @@ export function middleware(request: NextRequest) {
   const id = `${ip}:${prefix}`
   const now = Date.now()
 
-  if (rateMap.size > 2000) {
-    for (const [k, v] of rateMap.entries()) {
-      if (now > v.resetAt) rateMap.delete(k)
-    }
+  if (now >= nextSweep) {
+    nextSweep = now + 15000
+    rateMap.forEach((value, key) => {
+      if (now >= value.resetAt) rateMap.delete(key)
+    })
   }
 
   let entry = rateMap.get(id)
+  if (!entry && rateMap.size >= MAX_RATE_ENTRIES) {
+    return NextResponse.json({ error: '服务繁忙，请稍后再试', retryAfter: 15 },
+      { status: 429, headers: { 'Retry-After': '15' } })
+  }
 
-  if (!entry || now > entry.resetAt) {
+  if (!entry || now >= entry.resetAt) {
     entry = { count: 0, resetAt: now + windowMs }
     rateMap.set(id, entry)
   }

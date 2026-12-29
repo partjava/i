@@ -73,6 +73,7 @@ export interface AgentRequestBody {
   history: Array<{ role: string; content: string }>;
   pageContext: string;
   currentPathname: string;
+  canSearch?: boolean;
   enableWebSearch: boolean;
   explicitAgent?: string;
 }
@@ -100,6 +101,7 @@ function mightNeedTools(message: string, enableWebSearch: boolean, explicitAgent
 /** 以 SSE ReadableStream 运行完整 Agent 对话（含离线降级链路） */
 export function runAgentStream(body: AgentRequestBody, apiKey: string): ReadableStream {
   const sendSSE = (controller: ReadableStreamDefaultController, event: string, data: any) => {
+    if (event === 'agent_step' && !body.canSearch) return;
     controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
   };
 
@@ -144,6 +146,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
           reaction: null as any,
         };
         const ctx = {
+          canSearch: body.canSearch === true,
           message, history: validHistory, pageContext, apiKey,
           sendSSE: (event: string, data: any) => sendSSE(controller, event, data),
           state,
@@ -178,14 +181,14 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
             explicitAgent === 'search' ||
             ['联网', '搜索', '上网查', '官网链接', '专业网站', '权威网站', '外部链接', '最新文档'].some((k) => msgLower.includes(k));
           const offlineJobs: Array<[string, Record<string, any>, string]> = [];
-          if (isSearchKw) offlineJobs.push(['web_search', { query: message }, '联网深搜（离线精选权威索引）']);
+          if (body.canSearch && isSearchKw) offlineJobs.push(['web_search', { query: message }, '联网深搜（离线精选权威索引）']);
           if (isNoteKw) offlineJobs.push(['draft_note', { topic: message }, '提炼写笔记（本地结构化提炼）']);
           for (const [fname, fargs, reason] of offlineJobs) {
             const meta = TOOL_LABELS[fname] || { label: fname, desc: '' };
             sendSSE(controller, 'agent_step', { phase: 'act', tool: fname, label: meta.label, detail: reason, status: 'running' });
             await executeTool(fname, fargs, ctx);
             badgeTool(fname);
-            if (fname === 'web_search') currentModel = MODEL_PRO;
+            if (body.canSearch && fname === 'web_search') currentModel = MODEL_PRO;
             sendSSE(controller, 'agent_meta', {
               reaction: mergedReaction(), activeAgents, model: currentModel, offline: true,
             });
@@ -249,7 +252,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
         // 用户显式操作 → 确定性直调工具
         const forcedCalls: Array<[string, Record<string, any>]> = [];
         if (explicitAgent === 'note') forcedCalls.push(['draft_note', { topic: message }]);
-        if (enableWebSearch || explicitAgent === 'search') forcedCalls.push(['web_search', { query: message }]);
+        if (body.canSearch && (enableWebSearch || explicitAgent === 'search')) forcedCalls.push(['web_search', { query: message }]);
         if (forcedCalls.length > 0) {
           const synthesized = forcedCalls.map(([fname, fargs], idx) => ({
             id: `forced-${idx}`,
@@ -265,7 +268,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
             });
             const result = await executeTool(fname, fargs, ctx);
             badgeTool(fname);
-            if (fname === 'web_search') currentModel = MODEL_PRO;
+            if (body.canSearch && fname === 'web_search') currentModel = MODEL_PRO;
             sendSSE(controller, 'agent_meta', {
               reaction: mergedReaction(), activeAgents, model: currentModel, offline: false,
             });
@@ -283,7 +286,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
         for (let step = 0; runPlanningLoop && step < MAX_TOOL_STEPS; step++) {
           const payload: any = { model: MODEL_FLASH, messages: llmMessages, stream: false, temperature: 0.3 };
           if (toolsEnabled) {
-            payload.tools = TOOL_SCHEMAS;
+            payload.tools = TOOL_SCHEMAS.filter(t => body.canSearch || t.function.name !== 'web_search');
             payload.tool_choice = 'auto';
           }
           const resp = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
@@ -319,7 +322,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
             });
             const result = await executeTool(fname, fargs, ctx);
             badgeTool(fname);
-            if (fname === 'web_search') currentModel = MODEL_PRO;
+            if (body.canSearch && fname === 'web_search') currentModel = MODEL_PRO;
             sendSSE(controller, 'agent_meta', {
               reaction: mergedReaction(), activeAgents, model: currentModel, offline: false,
             });

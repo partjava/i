@@ -121,7 +121,7 @@ describe('Agent 流式接口（mock LLM 端到端）', () => {
       enableWebSearch: false,
     };
 
-    const stream = runAgentStream(body, 'sk-mock-for-test');
+    const stream = runAgentStream({ ...body, canSearch: true }, 'sk-mock-for-test');
 
     const text = await new Promise<string>(resolve => {
       const reader = stream.getReader();

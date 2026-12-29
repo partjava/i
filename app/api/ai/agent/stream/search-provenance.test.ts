@@ -4,7 +4,7 @@ afterEach(() => vi.unstubAllGlobals());
 function context() {
  const events: Array<{name:string;data: any}> = [];
  const state = {siteLinks: [], citations: [], ragFragments: []} as any;
- return { events, state, apiKey: 'test-key', sendSSE: (name:string,data:any)=>events.push({name,data}), message:'Java', history:[], pageContext:'' } as any;
+ return { canSearch: true, events, state, apiKey: 'test-key', sendSSE: (name:string,data:any)=>events.push({name,data}), message:'Java', history:[], pageContext:'' } as any;
 }
 describe('search provenance', () => {
  it('marks curated links when search is unavailable and does not claim fetched text', async()=>{

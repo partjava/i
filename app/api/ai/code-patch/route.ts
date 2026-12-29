@@ -1,3 +1,4 @@
+import { readAiInput } from '../input';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   DEEPSEEK_BASE_URL,
@@ -146,7 +147,8 @@ function buildHeuristicCodePatch(
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
+  const body = await readAiInput(req, 'patch');
+  if (body instanceof Response) return body;
   const code = String(body.code || '');
   const language = String(body.language || 'java').toLowerCase();
   const errorOutput = String(body.errorOutput || '');

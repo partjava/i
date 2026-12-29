@@ -1,3 +1,4 @@
+import { readAiInput } from '../../input';
 import { NextRequest } from 'next/server';
 import { getEffectiveVipLevel } from '../../../../_shared/lib/vip-tiers';
 import { resolveDeepSeekApiKey } from './lib';
@@ -14,9 +15,9 @@ const SSE_HEADERS = {
   Connection: 'keep-alive',
 };
 
-async function hasWebSearchVipAccess(authHeader: string | null): Promise<boolean> {
+async function getAgentAccess(authHeader: string | null): Promise<'vip' | 'basic' | 'expired' | 'unavailable'> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return false;
+    return 'basic';
   }
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 3000);
@@ -26,62 +27,80 @@ async function hasWebSearchVipAccess(authHeader: string | null): Promise<boolean
       cache: 'no-store',
       signal: ac.signal,
     });
-    if (!res.ok) return false;
+    if (res.status === 401) return 'expired';
+    if (!res.ok) return 'unavailable';
     const raw = await res.json().catch(() => null);
     const profile =
       raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object'
         ? raw.data
         : raw;
-    return getEffectiveVipLevel(profile) >= 1;
+    if (!profile || raw.success === false) return 'unavailable';
+    return getEffectiveVipLevel(profile) >= 1 ? 'vip' : 'basic';
   } catch {
-    return false;
+    return 'unavailable';
   } finally {
     clearTimeout(timer);
   }
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
+  const body = await readAiInput(req, 'agent');
+  if (body instanceof Response) return body;
   const wantsWebSearch = Boolean(body?.enableWebSearch) || body?.explicitAgent === 'search';
 
-  if (wantsWebSearch) {
-    const allowed = await hasWebSearchVipAccess(req.headers.get('authorization'));
-    if (!allowed) {
-      return Response.json(
-        {
-          success: false,
-          code: 'VIP_REQUIRED',
-          message: 'AI 实时权威技术站点联网检索需要【体验 VIP】及以上会员权限',
-        },
-        { status: 403 }
-      );
-    }
+  const access = await getAgentAccess(req.headers.get('authorization'));
+  const canSearch = access === 'vip';
+  if (wantsWebSearch && !canSearch) {
+    const [status, code, message] = access === 'unavailable'
+      ? [503, 'PROFILE_UNAVAILABLE', '会员服务暂时不可用，请稍后重试'] as const
+      : access === 'expired'
+        ? [401, 'SESSION_EXPIRED', '登录已过期，请重新登录'] as const
+        : [403, 'VIP_REQUIRED', 'AI 实时权威技术站点联网检索需要【体验 VIP】及以上会员权限'] as const;
+    return Response.json({ success: false, code, message }, { status });
   }
 
-  // 1. 优先转发给 Python FastAPI Agent 服务 (http://127.0.0.1:8000/api/ai/agent/stream)
-  // 仅对连接建立阶段设置 4 秒超时，连接成功后清除定时器，避免长耗时 SSE 流在中途被掐断
-  const connectController = new AbortController();
-  const connectTimeout = setTimeout(() => connectController.abort(), 4000);
-  try {
-    const fastApiResp = await fetch(`${FASTAPI_URL}/api/ai/agent/stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: connectController.signal,
-    });
-    clearTimeout(connectTimeout);
-    if (fastApiResp.ok && fastApiResp.body) {
-      return new Response(fastApiResp.body, { headers: SSE_HEADERS });
+  const token = process.env.AI_INTERNAL_TOKEN;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(FASTAPI_URL).hostname);
+  // Without service credentials only basic requests may use the loopback worker.
+  if (token || (local && !canSearch)) {
+    // 1. 优先转发给 Python FastAPI Agent 服务 (http://127.0.0.1:8000/api/ai/agent/stream)
+    // 仅对连接建立阶段设置 4 秒超时，连接成功后清除定时器，避免长耗时 SSE 流在中途被掐断
+    const connectController = new AbortController();
+    const connectTimeout = setTimeout(() => connectController.abort(), 4000);
+    try {
+      const fastApiResp = await fetch(`${FASTAPI_URL}/api/ai/agent/stream`, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Agent-Access': canSearch ? 'vip' : 'basic',
+          ...(token ? { 'X-Agent-Token': token } : {}),
+        },
+        body: JSON.stringify({
+          message: body.message, history: body.history, pageContext: body.pageContext,
+          currentPathname: body.currentPathname, enableWebSearch: body.enableWebSearch,
+          explicitAgent: body.explicitAgent,
+        }),
+        signal: connectController.signal,
+      });
+      clearTimeout(connectTimeout);
+      if (fastApiResp.status >= 400 && fastApiResp.status < 500) {
+        return Response.json({ success: false, message: '智能体请求被拒绝' }, { status: fastApiResp.status });
+      }
+      if (fastApiResp.ok && fastApiResp.body) {
+        return new Response(fastApiResp.body, { headers: SSE_HEADERS });
+      }
+    } catch {
+      clearTimeout(connectTimeout);
+      // FastAPI 未启动时，自动切换至本地 Function Calling Agent 引擎
     }
-  } catch {
-    clearTimeout(connectTimeout);
-    // FastAPI 未启动时，自动切换至本地 Function Calling Agent 引擎
   }
 
   // 2. 本地 Agent 引擎（与 Python 端行为同构，双链路冗余）
   const apiKey = resolveDeepSeekApiKey();
   const stream = runAgentStream(
     {
+      canSearch,
       message: body.message || '',
       history: Array.isArray(body.history) ? body.history : [],
       pageContext: body.pageContext || '',

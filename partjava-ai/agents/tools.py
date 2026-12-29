@@ -171,7 +171,9 @@ class ToolExecutor:
         emit: Callable[[str, Dict[str, Any]], None],
         conversation_text: str = "",
         page_context: str = "",
+        can_search: bool = False,
     ) -> None:
+        self.can_search = can_search
         self.emit = emit
         self.conversation_text = conversation_text
         self.page_context = page_context
@@ -182,6 +184,8 @@ class ToolExecutor:
         self.reaction: Dict[str, Any] = {}
 
     async def execute(self, name: str, arguments: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        if name == "web_search" and not self.can_search:
+            return {"ok": False, "error": "VIP_REQUIRED"}
         args = arguments or {}
         handler = getattr(self, f"_tool_{name}", None)
         if handler is None:

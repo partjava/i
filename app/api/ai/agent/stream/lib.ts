@@ -466,6 +466,7 @@ export const AGENCY_INSTRUCTIONS =
 // ============ 工具执行器（副作用经 sendSSE 回调推送） ============
 
 export interface ToolCtx {
+  canSearch?: boolean;
   message: string;
   history: Array<{ role: string; content: string }>;
   pageContext: string;
@@ -496,6 +497,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
         return { ok: true, count: 0, links: [], note: '站内暂无强相关页面' };
       }
       case 'web_search': {
+        if (!ctx.canSearch) return { ok: false, error: 'VIP_REQUIRED' };
         const query = String(args.query || '').trim();
         if (!query) return { ok: false, error: '缺少检索词 query' };
         ctx.sendSSE('search_status', { stage: 'searching', text: '🌐 正在检索权威技术站点并抓取正文...' });
