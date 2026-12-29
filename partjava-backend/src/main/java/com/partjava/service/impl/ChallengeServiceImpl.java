@@ -291,8 +291,10 @@ public class ChallengeServiceImpl implements ChallengeService {
 
             if (isValidVerdict) {
                 try {
+                    // Serialize only settlement; the remote evaluation has already finished.
+                    recordMapper.lockProgressOwner(userId);
                     UserChallengeRecord record = recordMapper.selectOne(new LambdaQueryWrapper<UserChallengeRecord>()
-                            .eq(UserChallengeRecord::getUserId, userId).eq(UserChallengeRecord::getChallengeId, challengeId));
+                            .eq(UserChallengeRecord::getUserId, userId).eq(UserChallengeRecord::getChallengeId, challengeId).last("FOR UPDATE"));
                     boolean isNew = record == null;
                     if (isNew) record = UserChallengeRecord.builder().userId(userId).challengeId(challengeId).completed(false).build();
                     record.setLastCode(code);

@@ -18,7 +18,8 @@ import {
   subscribePetSpeakingState
 } from '@shared/lib/pet-companion-bus';
 import NotePreviewModal from './ai/NotePreviewModal';
-import CatStage from './ai-robot/CatStage';
+import dynamic from 'next/dynamic';
+const CatStage = dynamic(() => import('./ai-robot/CatStage'), { ssr: false });
 import ChatPanel from './ai-robot/ChatPanel';
 import Composer from './ai-robot/Composer';
 import HistoryPanel from './ai-robot/HistoryPanel';
@@ -656,6 +657,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
     let streamCompleted = false;
     let responseFailed = false;
+    let preventReplay = false;
     let cacheable = true;
     const hint = companionHint();
 
@@ -675,6 +677,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       });
 
       if (!response.ok || !response.body) {
+        preventReplay = response.status < 500 || response.status === 504;
         if (response.status === 403) {
           const errJson = await response.json().catch(() => null);
           openVipModal(
@@ -685,6 +688,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
         throw new Error('回答服务暂时不可用，请稍后重试');
       }
 
+      preventReplay = true;
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
@@ -831,6 +835,15 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     } catch (err) {
       if (request.signal.aborted || accountRef.current !== owner) return;
       cacheable = false;
+      if (preventReplay || fullAnswerRef.current.trim()) {
+        responseFailed = true;
+        const partial = fullAnswerRef.current;
+        setMessages(prev => prev.map(m => m.id === aiMsgId ? {
+          ...m, text: partial || (err instanceof Error ? err.message : '回答未完成'),
+          notice: partial ? '连接中断，已保留部分回答。' : undefined, failed: true, retryText: text,
+        } : m));
+        return;
+      }
       console.error('流式回答不可用，尝试普通流式或同步接口:', err);
       setThought({ phase: 'speaking', icon: '🗣', label: '恢复回答中' });
       try {

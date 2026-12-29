@@ -44,7 +44,12 @@ public class SandboxServiceImpl implements SandboxService {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NEVER).build());
     }
-    SandboxServiceImpl(HttpClient client) { this.client = client; }
+    private final java.util.function.LongSupplier deadlineClock;
+    SandboxServiceImpl(HttpClient client) { this(client, System::nanoTime); }
+    SandboxServiceImpl(HttpClient client, java.util.function.LongSupplier deadlineClock) {
+        this.client = client;
+        this.deadlineClock = deadlineClock;
+    }
 
     @Override
     public JudgementResult evaluateCode(String userCode, String evaluationScript, double timeLimitSec) {
@@ -55,7 +60,7 @@ public class SandboxServiceImpl implements SandboxService {
             return result("SERVICE_UNAVAILABLE", "OnlineCompiler 判题服务尚未配置 API Key，本次未记录通关", start);
         }
         boolean acquired = false;
-        long deadline = start + totalTimeout.toNanos();
+        long deadline = deadlineClock.getAsLong() + totalTimeout.toNanos();
         try {
             validateConfiguration();
             if (evaluationScript == null || bytes(evaluationScript) > 1024 * 1024) throw new IllegalArgumentException("测试配置缺失或过大");
@@ -90,7 +95,7 @@ public class SandboxServiceImpl implements SandboxService {
                     return result(assessed.status(), passed + "/" + tests.size() + " 个用例通过；未记录通关。\n" + details, start);
                 }
             }
-            if (System.nanoTime() >= deadline) throw new TimeoutException();
+            if (deadlineClock.getAsLong() >= deadline) throw new TimeoutException();
             return result("ACCEPTED", passed + "/" + tests.size() + " 个用例通过\n" + details, start);
         } catch (ProviderFailure exception) {
             return result(exception.status, exception.getMessage(), start);
@@ -295,7 +300,7 @@ public class SandboxServiceImpl implements SandboxService {
     }
 
     private JsonNode post(String path, JsonNode body, long deadline, long capNanos) throws Exception {
-        long remaining = Math.min(capNanos, deadline - System.nanoTime());
+        long remaining = Math.min(capNanos, deadline - deadlineClock.getAsLong());
         if (remaining <= 0) throw new TimeoutException();
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + path))
                 .timeout(Duration.ofNanos(remaining)).header("Authorization", apiKey.trim())
@@ -309,7 +314,7 @@ public class SandboxServiceImpl implements SandboxService {
             if (exception.getCause() instanceof HttpTimeoutException) throw new TimeoutException();
             throw exception;
         }
-        if (System.nanoTime() >= deadline) throw new TimeoutException();
+        if (deadlineClock.getAsLong() >= deadline) throw new TimeoutException();
         if (response.statusCode() != 200) {
             throw switch (response.statusCode()) {
                 case 429 -> new ProviderFailure("SYSTEM_BUSY", "OnlineCompiler 配额、待处理任务或并发已达限制，请稍后重试；未记录通关");

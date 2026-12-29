@@ -15,6 +15,7 @@ AI Agent 调度器 (Supervisor Router) — Function Calling 驱动
 """
 
 import json
+import os
 import re
 import asyncio
 from typing import AsyncGenerator, Dict, Any, List, Optional
@@ -103,6 +104,7 @@ class MultiAgentSupervisor:
         enable_web_search: bool = False,
         explicit_agent: Optional[str] = None,
         can_search: bool = False,
+        request_id: str = "",
     ) -> AsyncGenerator[str, None]:
         valid_history: List[Dict[str, str]] = [
             {
@@ -197,6 +199,14 @@ class MultiAgentSupervisor:
             llm_messages.append({"role": h["role"], "content": h["content"]})
         llm_messages.append({"role": "user", "content": message})
 
+        metrics = os.getenv("AI_METRICS") == "1"
+
+        def report_usage(data):
+            count = (data.get("usage") or {}).get("total_tokens")
+            if metrics and isinstance(count, int):
+                print(json.dumps({"event": "ai.usage", "id": request_id[:36], "tokens": count}))
+
+        completed = False
         streamed_any = False
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
@@ -286,7 +296,9 @@ class MultiAgentSupervisor:
                             continue
                         raise RuntimeError(f"planning call failed: {resp.status_code} {resp.text[:200]}")
 
-                    msg = resp.json().get("choices", [{}])[0].get("message", {})
+                    plan = resp.json()
+                    report_usage(plan)
+                    msg = plan.get("choices", [{}])[0].get("message", {})
                     tool_calls = msg.get("tool_calls") or []
                     if not tool_calls:
                         break  # 模型认为信息充分，直接进入最终流式回答
@@ -363,6 +375,7 @@ class MultiAgentSupervisor:
                         "model": final_model,
                         "messages": llm_messages,
                         "stream": True,
+                        **({"stream_options": {"include_usage": True}} if metrics else {}),
                         "temperature": 0.6,
                     },
                 ) as resp:
@@ -372,9 +385,13 @@ class MultiAgentSupervisor:
                                 continue
                             data_str = line[5:].strip()
                             if data_str == "[DONE]":
+                                completed = True
                                 break
                             try:
                                 chunk = json.loads(data_str)
+                                report_usage(chunk)
+                                if chunk.get("choices") and chunk["choices"][0].get("finish_reason"):
+                                    completed = True
                                 delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
                                 if delta:
                                     streamed_any = True
@@ -383,9 +400,15 @@ class MultiAgentSupervisor:
                                 continue
 
         except Exception as e:
-            print(f"[MultiAgentSupervisor] Agent 循环异常，回退离线智能引擎: {e}")
+            if streamed_any:
+                yield format_sse("done", {"ok": False, "interrupted": True})
+                return
+            print(f"[MultiAgentSupervisor] Agent 回退: {type(e).__name__}")
 
         # 流式失败（Key 失效/接口异常/返回空）→ 融合工具结果的本地智能回复（打字机推送，保持猫嘴同步）
+        if streamed_any and not completed:
+            yield format_sse("done", {"ok": False, "interrupted": True})
+            return
         if not streamed_any:
             yield format_sse(
                 "agent_meta",

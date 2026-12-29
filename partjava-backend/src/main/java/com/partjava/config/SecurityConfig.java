@@ -25,6 +25,13 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @org.springframework.context.annotation.Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<AiBudget> budgetRegistration(AiBudget budget) {
+        var bean = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(budget);
+        bean.setEnabled(false); // Registered only inside Spring Security, after JWT validation.
+        return bean;
+    }
+
+    @org.springframework.context.annotation.Bean
     public org.springframework.boot.web.servlet.FilterRegistrationBean<TrafficAuditFilter> trafficAuditRegistration(TrafficAuditFilter filter) {
         var bean = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
         bean.setEnabled(false); // Registered only inside Spring Security, after JWT validation.
@@ -41,7 +48,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, TrafficAuditFilter trafficAuditFilter) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, TrafficAuditFilter trafficAuditFilter, AiBudget budget) throws Exception {
         http
             // 禁用 CSRF，因为使用无状态的 JWT token
             .csrf(AbstractHttpConfigurer::disable)
@@ -85,7 +92,8 @@ public class SecurityConfig {
             ))
             // 注册 JWT 过滤器在密码校验过滤器之前
             .addFilterBefore(jwtAuthenticationFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
-            .addFilterAfter(trafficAuditFilter, JwtAuthenticationFilter.class);
+            .addFilterAfter(trafficAuditFilter, JwtAuthenticationFilter.class)
+            .addFilterAfter(budget, TrafficAuditFilter.class);
 
         return http.build();
     }
@@ -107,7 +115,7 @@ public class SecurityConfig {
             "http://pyigpt.com"
         ));
         configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Range"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Range", "X-Execution-Id"));
         configuration.setExposedHeaders(List.of("Authorization", "Accept-Ranges", "Content-Range", "Content-Length"));
         configuration.setAllowCredentials(true);
 

@@ -19,7 +19,9 @@ it.each([1, 2, 3])('allows verified tier %i and forwards only server authorizati
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ data: { vip: true, vipLevel } }))
     .mockResolvedValueOnce(new Response('stream'));
   vi.stubGlobal('fetch', fetcher);
-  expect((await POST(request({ message: 'test', enableWebSearch: true }))).status).toBe(200);
+  const response = await POST(request({ message: 'test', enableWebSearch: true }));
+  expect(response.status).toBe(200);
+  await response.text();
   expect(fetcher.mock.calls[1][1].headers).toMatchObject({ 'X-Agent-Access': 'vip', 'X-Agent-Token': 'test-only' });
 });
 
@@ -34,7 +36,9 @@ it.each([[{ vip: false }, 200, 403], [{ vip: true, vipLevel: 3, vipExpireTime: '
 it('keeps guest chat and blocks guest search even when requested by a tool', async () => {
   const fetcher = vi.fn().mockResolvedValue(new Response('stream'));
   vi.stubGlobal('fetch', fetcher);
-  expect((await POST(request({ message: 'test', canSearch: true }, false))).status).toBe(200);
+  const response = await POST(request({ message: 'test', canSearch: true }, false));
+  expect(response.status).toBe(200);
+  await response.text();
   expect(fetcher.mock.calls[0][1].headers['X-Agent-Access']).toBe('basic');
   expect((await POST(request({ message: 'test', enableWebSearch: true }, false))).status).toBe(403);
   expect(await executeTool('web_search', { query: 'test' }, {} as ToolCtx)).toMatchObject({ ok: false });
@@ -67,7 +71,9 @@ it.each(['ADMIN', 'OWNER'])('retains the %s override', async role => {
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ role }))
     .mockResolvedValueOnce(new Response('stream'));
   vi.stubGlobal('fetch', fetcher);
-  expect((await POST(request({ message: 'test', explicitAgent: 'search' }))).status).toBe(200);
+  const response = await POST(request({ message: 'test', explicitAgent: 'search' }));
+  expect(response.status).toBe(200);
+  await response.text();
 });
 
 it('keeps basic chat when profiles are offline and does not replay a worker denial', async () => {

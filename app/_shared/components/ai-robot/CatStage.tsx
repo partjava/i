@@ -1,5 +1,6 @@
 'use client';
 
+import { renderLoop } from '@shared/lib/render-loop';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -318,16 +319,8 @@ export default function CatStage(props: CatStageProps) {
     const clock = new THREE.Clock();
     const tmpColor = new THREE.Color();
 
-    let frameId = 0;
-    let lastFrameAt = 0;
-    const animate = (now: number) => {
+    const animate = () => {
       if (disposed) return;
-      frameId = requestAnimationFrame(animate);
-      // 交互态全程解锁 60 FPS 满帧渲染；仅在闲置打瞌睡时降至 24 FPS 省电
-      const minInterval = dozingRef.current ? 1000 / 24 : 0;
-      if (document.hidden || (minInterval > 0 && now - lastFrameAt < minInterval)) return;
-      lastFrameAt = now;
-
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
       const live = livePropsRef.current;
@@ -493,7 +486,7 @@ export default function CatStage(props: CatStageProps) {
         }
       }
     };
-    frameId = requestAnimationFrame(animate);
+    const stopLoop = renderLoop(renderer, animate, 'companion', () => livePropsRef.current.isTyping || (!dozingRef.current && !document.hidden && document.activeElement === renderer.domElement));
 
     // ============ 5. 响应式适配与清理 ============
     const handleResize = () => {
@@ -510,7 +503,7 @@ export default function CatStage(props: CatStageProps) {
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
+      stopLoop();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', onGlobalActivity);
       window.removeEventListener('pointermove', onPointerMove);

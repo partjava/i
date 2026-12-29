@@ -499,7 +499,7 @@ export default function Navbar() {
               data-nav-replay-intro
               aria-label="重播 3D 品牌开场大片"
               onClick={() => window.dispatchEvent(new CustomEvent('hewei-replay-intro'))}
-              className="relative z-10 flex items-center pr-1.5 shrink-0 cursor-pointer rounded-xl transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+              className="relative z-10 flex items-center pr-1.5 shrink-0 cursor-pointer rounded-xl transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/70"
             >
               <span className="inline-flex sm:hidden items-center">
                 <BrandLogo variant="mark" className="w-10 h-10" priority />
@@ -630,7 +630,7 @@ export default function Navbar() {
                     companionBubble
                       ? companionBubble.type === 'celebrate'
                         ? 'ring-2 ring-emerald-400 animate-bounce'
-                        : 'ring-2 ring-amber-400 animate-pulse'
+                        : 'ring-2 ring-brand-primary animate-pulse'
                       : ''
                   }`}
                   style={{
@@ -986,7 +986,7 @@ export default function Navbar() {
                     }
                   : category === '网络安全'
                   ? {
-                      dot: 'bg-amber-600 dark:bg-[#D4AD72]',
+                      dot: 'bg-brand-primary',
                       badge: 'bg-[#D4AD72]/15 text-[#9A7234] border-[#D4AD72]/35 dark:bg-[#D4AD72]/15 dark:text-[#E8CA96] dark:border-[#D4AD72]/30',
                       count: 'bg-[#D4AD72]/15 text-[#9A7234] dark:bg-[#D4AD72]/15 dark:text-[#E8CA96]',
                     }

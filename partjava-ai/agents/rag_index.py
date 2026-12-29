@@ -68,12 +68,17 @@ class RagIndex:
         self.docs: List[Dict] = []
         self.idf: Dict[str, float] = {}
         self.dim = RAG_DIM
+        self.terms = {}
+        self.titles = {}
         index_path: Optional[Path] = None
         if settings.NAVIGATION_TS_PATH.exists():
             index_path = settings.NAVIGATION_TS_PATH.parent / "rag-index.json"
         if index_path and index_path.exists():
             try:
                 data = json.loads(index_path.read_text(encoding="utf-8"))
+                aliases = index_path.with_name("rag-terms.json")
+                if aliases.exists():
+                    self.terms = json.loads(aliases.read_text(encoding="utf-8"))
                 self.docs = data.get("docs", [])
                 self.idf = data.get("idf", {})
                 self.dim = int(data.get("dim", RAG_DIM))
@@ -101,7 +106,7 @@ class RagIndex:
 
     def search(self, query: str, top_k: int = 4) -> List[Dict]:
         """混合检索：0.6×余弦 + 0.4×标题词面；低于阈值的结果过滤掉。"""
-        tokens = tokenize(query)
+        tokens = tokenize(" ".join([query] + [v for k, v in self.terms.items() if k in query]))
         if not tokens or not self.available:
             return []
 
@@ -121,7 +126,10 @@ class RagIndex:
             # 标题词面匹配
             lex_num = 0.0
             if weight_sum > 0:
-                title_toks = set(tokenize(f"{doc.get('title','')} {doc.get('subject','')} {doc.get('href','')}"))
+                title_toks = self.titles.get(doc["href"])
+                if title_toks is None:
+                    title_toks = set(tokenize(" ".join(doc.get(k, "") for k in ("title", "subject", "href"))))
+                    self.titles[doc["href"]] = title_toks
                 for t, w in q_weights.items():
                     if t in title_toks:
                         lex_num += w

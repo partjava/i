@@ -103,6 +103,7 @@ async def agent_stream(req: AgentStreamRequest, request: Request) -> StreamingRe
     history_dicts = [{"role": h.role, "content": h.content} for h in req.history]
     generator = supervisor.stream_dispatch(
         can_search=can_search,
+        request_id=request.headers.get("x-request-id", ""),
         message=req.message,
         history=history_dicts,
         page_context=req.pageContext,

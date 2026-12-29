@@ -1,3 +1,4 @@
+import { reportUsage, withBudget } from '../budget';
 import { readAiInput } from '../input';
 import { NextRequest, NextResponse } from 'next/server';
 import {
@@ -79,6 +80,10 @@ function buildTreeFromGraph(
 export async function POST(req: NextRequest) {
   const body = await readAiInput(req, 'note');
   if (body instanceof Response) return body;
+  return withBudget(req, body, (signal, id) => respond(body, signal, id));
+}
+
+async function respond(body: Record<string, any>, signal: AbortSignal, id: string) {
   const title = String(body.title || '技术学习笔记').trim();
   const content = String(body.content || '').trim();
   const category = String(body.category || '').trim();
@@ -141,6 +146,7 @@ ${content.slice(0, 4500)}
   const timeout = setTimeout(() => controller.abort(), 18000);
 
   try {
+    signal.throwIfAborted();
     const resp = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -162,15 +168,15 @@ ${content.slice(0, 4500)}
           },
         ],
       }),
-      signal: controller.signal,
+      signal: AbortSignal.any([signal, controller.signal]),
     });
-    clearTimeout(timeout);
 
     if (!resp.ok) {
       return NextResponse.json({ success: true, data: fallback });
     }
 
     const json = await resp.json();
+    reportUsage(id, json?.usage);
     const rawContent: string = json?.choices?.[0]?.message?.content || '';
     const cleanedJson = rawContent
       .replace(/^```(?:json)?\s*/i, '')
@@ -253,7 +259,8 @@ ${content.slice(0, 4500)}
 
     return NextResponse.json({ success: true, data: resultData });
   } catch {
-    clearTimeout(timeout);
     return NextResponse.json({ success: true, data: fallback });
+  } finally {
+    clearTimeout(timeout);
   }
 }

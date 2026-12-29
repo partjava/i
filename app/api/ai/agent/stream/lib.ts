@@ -15,6 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 import { navigationItems } from '@shared/data/navigation';
+import terms from '@shared/data/rag-terms.json';
 import ragIndexJson from '@shared/data/rag-index.json';
 
 export const DEEPSEEK_BASE_URL = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/$/, '');
@@ -209,27 +210,7 @@ export function tokenize(text: string): string[] {
   return tokens;
 }
 
-/** 稀疏向量余弦相似度（vec 为 [idx, weight] 数组，按 idx 有序性不假设，用 Map 加速） */
-function cosineSparse(docVec: number[][], queryVec: Array<[number, number]>): number {
-  if (queryVec.length === 0 || docVec.length === 0) return 0;
-  const useMap = docVec.length > 32;
-  const docMap = useMap ? new Map<number, number>(docVec.map(([i, w]) => [i, w])) : null;
-  let dot = 0;
-  for (const [idx, w] of Array.from(queryVec)) {
-    if (docMap) {
-      const dw = docMap.get(idx);
-      if (dw !== undefined) dot += w * dw;
-    } else {
-      for (const [i2, w2] of docVec) {
-        if (i2 === idx) {
-          dot += w * w2;
-          break;
-        }
-      }
-    }
-  }
-  return dot; // 双方都已 L2 归一化，点积即余弦
-}
+const titleTokens = new WeakMap<object, Set<string>>();
 
 export interface RagSearchResult extends SiteLinkResult {
   score: number;
@@ -241,7 +222,8 @@ export interface RagSearchResult extends SiteLinkResult {
  * 无强相关结果时返回空数组，由调用方回落关键词检索。
  */
 export function ragSearch(query: string, topK = 4): RagSearchResult[] {
-  const qTokens = tokenize(query);
+  const aliases = Object.entries(terms).filter(([term]) => query.includes(term)).map(([,alias]) => alias);
+  const qTokens = tokenize([query, ...aliases].join(' '));
   if (qTokens.length === 0 || !RAG_INDEX.docs?.length) return [];
 
   const qf = new Map<string, number>();
@@ -257,16 +239,22 @@ export function ragSearch(query: string, topK = 4): RagSearchResult[] {
     qFeats.push([featureIndex(t), v]);
   }
   qnorm = Math.sqrt(qnorm) || 1;
-  const qFeatN: Array<[number, number]> = qFeats.map(([i, w]) => [i, w / qnorm]);
+  const weights = new Map<number, number>();
+  for (const [i, w] of qFeats) weights.set(i, (weights.get(i) || 0) + w / qnorm);
 
   let lexDen = 0;
   for (const t of Array.from(qf.keys())) lexDen += qf.get(t) || 0;
 
   const scored: RagSearchResult[] = RAG_INDEX.docs.map((d) => {
-    const cos = cosineSparse(d.vec, qFeatN);
+    let cos = 0;
+    for (const [i,w] of d.vec) cos += (weights.get(i) || 0) * w;
     let lexNum = 0;
     if (lexDen > 0) {
-      const titleToks = new Set(tokenize(`${d.title} ${d.subject} ${d.href}`));
+      let titleToks = titleTokens.get(d);
+      if (!titleToks) {
+        titleToks = new Set(tokenize([d.title, d.subject, d.href].join(' ')));
+        titleTokens.set(d, titleToks);
+      }
       for (const t of Array.from(qf.keys())) {
         if (titleToks.has(t)) lexNum += qf.get(t) || 0;
       }
@@ -466,6 +454,7 @@ export const AGENCY_INSTRUCTIONS =
 // ============ 工具执行器（副作用经 sendSSE 回调推送） ============
 
 export interface ToolCtx {
+  signal?: AbortSignal;
   canSearch?: boolean;
   message: string;
   history: Array<{ role: string; content: string }>;
@@ -509,7 +498,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
               method: 'POST',
               headers: { Authorization: `Bearer ${ctx.apiKey}`, 'Content-Type': 'application/json' },
               body: JSON.stringify({ query, top_k: 4 }),
-              signal: AbortSignal.timeout(10000),
+              signal: ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
             });
             if (sResp.ok) {
               const sJson = await sResp.json();
@@ -536,7 +525,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
                   method: 'POST',
                   headers: { Authorization: `Bearer ${ctx.apiKey}`, 'Content-Type': 'application/json' },
                   body: JSON.stringify({ url: cite.url }),
-                  signal: AbortSignal.timeout(8000),
+                  signal: ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
                 });
                 if (fResp.ok) {
                   const fJson = await fResp.json();
@@ -608,7 +597,7 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
                 messages: [{ role: 'user', content: notePrompt }],
                 stream: false,
               }),
-              signal: AbortSignal.timeout(25000),
+              signal: ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000),
             });
             if (nResp.ok) {
               const nData = await nResp.json();

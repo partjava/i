@@ -1,0 +1,10 @@
+{
+  "虚拟机": "jvm",
+  "垃圾回收": "gc",
+  "线程池": "threadpool",
+  "数据库索引": "mysql index",
+  "注意力机制": "attention",
+  "大语言模型": "llm",
+  "深度学习": "deep learning",
+  "二叉搜索树": "bst"
+}

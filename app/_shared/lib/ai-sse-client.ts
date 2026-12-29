@@ -72,6 +72,11 @@ export async function streamSsePost(
       const chunk = obj ? String(obj.text ?? '') : String(parsed);
       if (chunk) callbacks.onToken?.(chunk);
     } else if (eventName === 'done') {
+      if (obj?.ok === false) {
+        receivedError = true;
+        callbacks.onError?.('连接中断，已保留已接收内容');
+        return;
+      }
       receivedDone = true;
       callbacks.onDone?.(
         obj

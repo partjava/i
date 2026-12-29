@@ -17,6 +17,7 @@
  * ============================================================
  */
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -139,6 +140,27 @@ function parseNavigation() {
 // ---------- 主流程 ----------
 const navMap = parseNavigation();
 const pageFiles = walkPages(STUDY_DIR, []);
+const digest = createHash('sha256');
+digest.update(fs.readFileSync(new URL(import.meta.url)));
+digest.update(fs.readFileSync(NAV_PATH));
+for (const file of pageFiles.slice().sort()) {
+  digest.update(path.relative(ROOT, file)).update('\0').update(fs.readFileSync(file)).update('\0');
+}
+const sourceHash = digest.digest('hex');
+function validIndex(data) {
+  return data?.dim === DIM && data.docCount > 0 && data.docCount === data.docs?.length &&
+    data.idf && Object.keys(data.idf).length > 0 &&
+    new Set(data.docs.map(d => d.href)).size === data.docCount &&
+    data.docs.every(d => d.title && (d.href === '/study' || d.href.startsWith('/study/')) && d.vec?.length &&
+      d.vec.every(([i,w]) => Number.isInteger(i) && i >= 0 && i < DIM && Number.isFinite(w)));
+}
+let prior;
+try { prior = JSON.parse(fs.readFileSync(OUT_PATH, 'utf8')); } catch { /* rebuild missing index */ }
+if (prior?.sourceHash === sourceHash && validIndex(prior) && !process.argv.includes('--force')) {
+  console.log('[rag] 已复用有效索引', prior.docCount);
+  process.exit(0);
+}
+if (process.argv.includes('--check')) throw new Error('课程索引需要更新，请执行 npm run rag:index');
 const docs = [];
 const df = new Map(); // token -> 出现文档数
 
@@ -149,12 +171,7 @@ for (const file of pageFiles) {
   const subjKey = parts[2] || '';
   const [category, subject] = SUBJECT_MAP[subjKey] || ['课程中心', subjKey || '综合'];
   const navName = navMap.get(href) || '';
-  let src = '';
-  try {
-    src = fs.readFileSync(file, 'utf-8');
-  } catch {
-    continue;
-  }
+  const src = fs.readFileSync(file, 'utf-8');
   const text = extractText(src);
   // 标题：导航名 > 源码里的中文短标题 > 路径末段
   let title = navName;
@@ -207,6 +224,7 @@ for (const doc of docs) {
 const index = {
   version: 1,
   dim: DIM,
+  sourceHash,
   builtAt: new Date().toISOString(),
   docCount: N,
   idf: {}, // token -> idf（查询侧加权用；只保留中高频 token 控制体积）
@@ -218,7 +236,12 @@ for (const [token, cnt] of df) {
   }
 }
 
-fs.writeFileSync(OUT_PATH, JSON.stringify(index));
+if (!validIndex(index)) throw new Error('索引完整性校验失败');
+const output = OUT_PATH + '.' + process.pid + '.tmp';
+try {
+  fs.writeFileSync(output, JSON.stringify(index), { flag: 'wx' });
+  fs.renameSync(output, OUT_PATH);
+} finally { fs.rmSync(output, { force: true }); }
 const sizeMB = (fs.statSync(OUT_PATH).size / 1024 / 1024).toFixed(2);
 console.log(`✅ RAG 索引构建完成：${N} 个课程页，维度 ${DIM}，idf 词条 ${Object.keys(index.idf).length} 个`);
 console.log(`   输出：app/_shared/data/rag-index.json (${sizeMB} MB)`);

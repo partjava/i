@@ -91,9 +91,15 @@ public final class AiStreamSupport {
 
         SseEmitter emitter = createEmitter(servletResponse);
         AtomicBoolean closed = new AtomicBoolean(false);
-        emitter.onCompletion(() -> closed.set(true));
-        emitter.onTimeout(() -> closed.set(true));
-        emitter.onError(ex -> closed.set(true));
+        var upstream = new java.util.concurrent.atomic.AtomicReference<Stream<String>>();
+        Runnable stop = () -> {
+            closed.set(true);
+            Stream<String> lines = upstream.getAndSet(null);
+            if (lines != null) lines.close();
+        };
+        emitter.onCompletion(stop);
+        emitter.onTimeout(stop);
+        emitter.onError(ex -> stop.run());
 
         CompletableFuture.runAsync(() -> {
             if (closed.get()) return;
@@ -120,9 +126,11 @@ public final class AiStreamSupport {
                 HttpResponse<Stream<String>> resp = httpClient.send(
                         httpRequest, HttpResponse.BodyHandlers.ofLines());
 
-                if (closed.get()) return;
+                upstream.set(resp.body());
+                if (closed.get()) { stop.run(); return; }
 
                 if (resp.statusCode() != 200) {
+                    resp.body().close();
                     log.warn("SSE 上游大模型返回异常状态码: {}", resp.statusCode());
                     handleFallbackOrError(emitter, closed, "AI 服务暂时不可用，请稍后重试", onCompleteSave, fallbackSupplier);
                     return;

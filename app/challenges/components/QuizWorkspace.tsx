@@ -1,5 +1,6 @@
 'use client';
 
+import { executionHeaders } from '@shared/components/execution-state';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Loader } from 'lucide-react';
@@ -186,7 +187,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
     }, execution.waitTimeoutMs);
     try {
       const res = await fetch(execution.endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        method: 'POST', headers: { ...executionHeaders(), 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ code }), signal: request.signal,
       });
       const data = await readExecutionResponse(res);
@@ -216,7 +217,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
             mood: 'happy',
             speak: true,
           });
-        } else if (resultStatus !== 'ACCEPTED' && resultStatus !== 'EXECUTED' && resultStatus !== 'CANCELLED') {
+        } else if (['WRONG_ANSWER', 'COMPILE_ERROR', 'RUNTIME_ERROR', 'TIME_LIMIT_EXCEEDED', 'OUTPUT_LIMIT_EXCEEDED', 'MEMORY_LIMIT_EXCEEDED'].includes(resultStatus)) {
           emitPetCompanionEvent({
             type: 'error_diagnosis',
             title: '禾硙发现报错喵~',

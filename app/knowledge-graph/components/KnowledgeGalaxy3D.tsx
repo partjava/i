@@ -1,5 +1,6 @@
 'use client';
 
+import { renderLoop } from '@shared/lib/render-loop';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -834,11 +835,9 @@ export default function KnowledgeGalaxy3D({
     ro.observe(container);
 
     // Animation loop
-    let rafId = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
-      rafId = requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
 
       astrolabe1.rotation.z = elapsed * 0.05;
@@ -882,10 +881,10 @@ export default function KnowledgeGalaxy3D({
 
       renderer.render(scene, camera);
     };
-    animate();
+    const stop = renderLoop(renderer, animate, 'graph');
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stop();
       ro.disconnect();
       controls.removeEventListener('start', stopFly);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);

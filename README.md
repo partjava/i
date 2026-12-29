@@ -61,7 +61,7 @@
 ## 🌟 核心技术亮点
 
 - **🤖 自主决策 Agent、虚拟线程 SSE 与全屏三栏 AI 工作台**：基于 `deepseek-flash` / `deepseek-v4-pro` 双模型自适应升阶与 `Plan → Act → Observe` 闭环，Java 21 虚拟线程承载真 SSE 流式输出，按「账号 + 路由」物理隔离记忆；全站接入智能流式跟屏（`useAutoScroll` 贴底滚动、上滑自动暂停）与挑战 AI 导师真 SSE 流式输出，3D 伴学奶牛猫支持 12 轮多轮上下文优先保真与关闭重开自动恢复会话；学习页支持对话总结一键弹窗自动存笔记，全屏三栏工作台支持一键送代码至 IDE。
-- **🔍 端云协同 4096 维静态 RAG + 标准 MCP 服务**：467 个课程页面构建期生成 FNV-1a 4096 维次线性 TF-IDF 静态索引（TypeScript 与 Python 字节级哈希对齐），零向量库常驻内存，并通过 `partjava-ai/mcp_server.py` 对外暴露标准 MCP（`stdio`）四大工具集。
+- **🔍 端云协同 4096 维静态 RAG + 标准 MCP 服务**：课程页面在构建期生成 FNV-1a 4096 维次线性 TF-IDF 静态索引（TypeScript 与 Python 字节级哈希对齐），零向量库常驻内存，并通过 `partjava-ai/mcp_server.py` 对外暴露标准 MCP（`stdio`）四大工具集。
 - **📚 立体翻书、零代码建课、HTTP 206 PDF 书架与 B 站视频中心**：41 门学科 467 章节 `requestAnimationFrame` 单页立体翻书 + Canvas 截图标注；支持 MySQL 零代码扩展学科课程；「我的书架」基于 `FileChannel` HTTP 206 分片流秒开 7 本开源教材与 100MB 私有 PDF；全新上线 **B 站 5 门 22 讲动画视频教程中心**与链接智能批量拆解公开共创。
 - **🌌 一屏三态全景图谱（3D 星环 × 27 阶成长线 × IT 演进 120）**：`/knowledge-graph` 单屏集成 **1,500 星点 3D 知识宇宙（210 节点 · 346 依赖）**、服务端同步的 **27 阶四阶段开发者成长路线图**，以及 **120 项 2026 前沿 IT 演进交互实验室**（7 大状态机微动画 + 跨卡片血缘流光 + 同屏 PK 对比）。
 - **🧮 54 种 3D 算法光影实验室 & 双隔离代码沙箱**：7 大分类 **54 项 3D 算法推演**（新增大模型 KV Cache & FlashAttention、GRPO、LoRA、ReAct+MCP、RoPE、Speculative Decoding 等）配备里程碑进度条与计算量对比折线图；同源本地托管 Monaco Editor 结合 Judge0 CE（10 语言即时执行 + AI Diff 热修复 + **JVM 栈帧逐帧回放**）与 OnlineCompiler（11 阶段 214 题 × **4 组隐藏用例** + MIME Base64 多行输出容错解码与轮询超时加固）。
@@ -181,6 +181,11 @@
 ---
 
 ## 技术架构
+
+<!-- stats -->
+当前索引收录 518 个课程页面，算法注册表包含 54 项，MCP 提供 4 个工具。
+<!-- stats-end -->
+
 
 ### 总体架构
 

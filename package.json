@@ -5,8 +5,12 @@
   "scripts": {
     "postinstall": "node scripts/sync-monaco.mjs",
     "predev": "node scripts/sync-monaco.mjs",
-    "prebuild": "node scripts/sync-monaco.mjs",
-    "build": "NODE_OPTIONS='--max-old-space-size=4096' next build && cp -r .next/static/. .next/standalone/.next/static/ && cp -r public/. .next/standalone/public/",
+    "prebuild": "node scripts/sync-monaco.mjs && npm run rag:index && npm run stats:sync",
+    "build": "npm run build:compile && npm run build:assemble",
+    "build:compile": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=4096\" next build",
+    "build:assemble": "node scripts/assemble.mjs",
+    "stats:sync": "node scripts/project-stats.mjs",
+    "rag:check": "node scripts/build-rag-index.mjs --check",
     "dev": "next dev -H 0.0.0.0",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -53,7 +57,6 @@
     "uuid": "^11.1.0"
   },
   "devDependencies": {
-    "@types/next": "^8.0.7",
     "@types/node": "^20.10.5",
     "@types/react": "^18.2.45",
     "@types/react-dom": "^18.2.18",

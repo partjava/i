@@ -12,6 +12,7 @@
  * ============================================================
  */
 
+import { reportUsage } from '../../budget';
 import {
   DEEPSEEK_BASE_URL,
   MODEL_FLASH,
@@ -99,8 +100,9 @@ function mightNeedTools(message: string, enableWebSearch: boolean, explicitAgent
 }
 
 /** 以 SSE ReadableStream 运行完整 Agent 对话（含离线降级链路） */
-export function runAgentStream(body: AgentRequestBody, apiKey: string): ReadableStream {
+export function runAgentStream(body: AgentRequestBody, apiKey: string, signal?: AbortSignal, requestId = 'local'): ReadableStream {
   const sendSSE = (controller: ReadableStreamDefaultController, event: string, data: any) => {
+    signal?.throwIfAborted();
     if (event === 'agent_step' && !body.canSearch) return;
     controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
   };
@@ -146,7 +148,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
           reaction: null as any,
         };
         const ctx = {
-          canSearch: body.canSearch === true,
+          signal, canSearch: body.canSearch === true,
           message, history: validHistory, pageContext, apiKey,
           sendSSE: (event: string, data: any) => sendSSE(controller, event, data),
           state,
@@ -293,7 +295,7 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(45000),
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
           });
           if (!resp.ok) {
             if (toolsEnabled) {
@@ -302,7 +304,9 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
             }
             break;
           }
-          const msg = (await resp.json())?.choices?.[0]?.message || {};
+          const plan = await resp.json();
+          reportUsage(requestId, plan?.usage);
+          const msg = plan?.choices?.[0]?.message || {};
           const toolCalls = msg.tool_calls || [];
           if (!toolCalls.length) break;
 
@@ -344,26 +348,34 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
           const llmResp = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: finalModel, messages: llmMessages, stream: true }),
-            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({ model: finalModel, messages: llmMessages, stream: true,
+              ...(process.env.AI_METRICS === '1' ? { stream_options: { include_usage: true } } : {}) }),
+            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
           });
           if (llmResp.ok && llmResp.body) {
             const reader = llmResp.body.getReader();
             const dec = new TextDecoder('utf-8');
             let buf = '';
-            while (true) {
+            let complete = false;
+            incoming: while (true) {
               const { value, done } = await reader.read();
-              if (done) break;
-              buf += dec.decode(value, { stream: true });
+              if (done && !buf) break;
+              buf += done ? dec.decode() + '\n' : dec.decode(value, { stream: true });
               const lines = buf.split('\n');
               buf = lines.pop() || '';
               for (const ln of lines) {
                 const trimmed = ln.trim();
                 if (!trimmed.startsWith('data:')) continue;
                 const dStr = trimmed.slice(5).trim();
-                if (dStr === '[DONE]') break;
+                if (dStr === '[DONE]') {
+                  complete = true;
+                  void reader.cancel().catch(() => {});
+                  break incoming;
+                }
                 try {
                   const parsed = JSON.parse(dStr);
+                  reportUsage(requestId, parsed?.usage);
+                  if (parsed?.choices?.[0]?.finish_reason) complete = true;
                   const delta = parsed?.choices?.[0]?.delta?.content || '';
                   if (delta) {
                     streamedAny = true;
@@ -372,8 +384,14 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
                 } catch {}
               }
             }
+            if (streamedAny && !complete) throw new Error('上游流未完整结束');
           }
-        } catch {}
+        } catch {
+          if (streamedAny) {
+            sendSSE(controller, 'done', { ok: false, interrupted: true });
+            return;
+          }
+        }
 
         // 兜底：融合工具结果的本地智能回复
         if (!streamedAny) {
@@ -399,10 +417,11 @@ export function runAgentStream(body: AgentRequestBody, apiKey: string): Readable
 
         sendSSE(controller, 'done', { ok: true });
       } catch (e: any) {
+        if (signal?.aborted) return;
         sendSSE(controller, 'token', { text: `喵~ 禾硙刚刚打了个盹：${e?.message || '请稍后再试'}` });
         sendSSE(controller, 'done', { ok: false });
       } finally {
-        controller.close();
+        if (!signal?.aborted) controller.close();
       }
     },
   });

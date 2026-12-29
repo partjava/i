@@ -1,3 +1,4 @@
+import { renderLoop } from '@shared/lib/render-loop';
 import * as THREE from 'three';
 import { CameraPreset } from '../types';
 
@@ -8,7 +9,7 @@ export class SceneManager {
   public contentGroup: THREE.Group;
 
   private canvas: HTMLCanvasElement;
-  private animId: number | null = null;
+  private stopLoop?: () => void;
   private resizeObserver: ResizeObserver | null = null;
 
   // Spherical orbit camera state
@@ -310,9 +311,10 @@ export class SceneManager {
 
   private startLoop() {
     let time = 0;
-    const animate = () => {
-      this.animId = requestAnimationFrame(animate);
-      time += 0.005;
+    let previous = 0;
+    const animate = (now: number) => {
+      time += Math.min(now - previous, 50) * 0.0003;
+      previous = now;
 
       // Gentle ambient orbit when user isn't actively dragging
       if (this.autoOrbitEnabled && !this.isDragging && !this.userInteractedRecently) {
@@ -424,11 +426,12 @@ export class SceneManager {
 
       this.renderer.render(this.scene, this.camera);
     };
-    animate();
+    this.stopLoop = renderLoop(this.renderer, animate, 'algorithm',
+      () => this.isDragging || this.userInteractedRecently || !this.stepTransitionDone);
   }
 
   public dispose() {
-    if (this.animId) cancelAnimationFrame(this.animId);
+    this.stopLoop?.();
     if (this.interactionTimer) clearTimeout(this.interactionTimer);
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);

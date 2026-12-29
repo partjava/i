@@ -5,8 +5,8 @@ const nextConfig = {
   swcMinify: true,             // 生产环境使用SWC压缩，提升构建速度
   
   async rewrites() {
-    return [
-      {
+    return {
+      beforeFiles: [{
         source: '/',
         has: [
           {
@@ -15,12 +15,13 @@ const nextConfig = {
           },
         ],
         destination: '/challenges',
-      },
-      {
+      }],
+      afterFiles: [{
         source: '/api/:path*',
         destination: 'http://localhost:8080/api/:path*',
-      },
-    ]
+      }],
+      fallback: [],
+    }
   },
   
   // 生成确定性构建ID（支持多副本部署与长期静态资源缓存一致性）
@@ -39,6 +40,7 @@ const nextConfig = {
   
   // 实用的实验性优化（保留经过验证的优化项）
   experimental: {
+    proxyTimeout: 210000,
     optimizeCss: true,
     optimizePackageImports: ['antd', '@ant-design/icons', 'lucide-react', 'framer-motion', 'react-icons'],
     scrollRestoration: true,   // 浏览器原生滚动位置恢复

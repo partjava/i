@@ -1,3 +1,9 @@
+export const executionWaitMs = { standalone: 60000, sample: 70000, submit: 240000 } as const;
+
+export function executionHeaders(): Record<string, string> {
+  return typeof globalThis.crypto?.randomUUID === 'function' ? { 'X-Execution-Id': globalThis.crypto.randomUUID() } : {};
+}
+
 const statusLabels: Record<string, string> = {
   ACCEPTED: 'Accepted 通过', EXECUTED: 'Executed 执行完成（未评测）',
   WRONG_ANSWER: 'Wrong Answer 答案错误', COMPILE_ERROR: 'Compile Error 编译错误',
@@ -45,6 +51,10 @@ export async function readExecutionResponse(response: Response): Promise<Executi
   try {
     const result: unknown = await response.json();
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('invalid response');
+    if (!response.ok && (response.status === 429 || response.status >= 502)) {
+      const data = result as ExecutionEnvelope;
+      return { ...data, success: false, status: response.status === 429 ? 'SYSTEM_BUSY' : 'SERVICE_UNAVAILABLE' };
+    }
     return result as ExecutionEnvelope;
   } catch {
     const status = response.status === 429 ? 'SYSTEM_BUSY' : response.status >= 502 ? 'SERVICE_UNAVAILABLE' : 'SYSTEM_ERROR';

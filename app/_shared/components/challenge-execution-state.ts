@@ -1,4 +1,4 @@
-import { ExecutionRequests, executionLabel } from './execution-state';
+import { executionWaitMs, ExecutionRequests, executionLabel } from './execution-state';
 
 export type ChallengeExecutionMode = 'sample' | 'submit';
 
@@ -18,7 +18,7 @@ export class ChallengeExecutionRequests extends ExecutionRequests {
     return {
       controller, mode,
       endpoint: `/api/challenges/${encodeURIComponent(challengeId)}/${mode === 'sample' ? 'run' : 'submit'}`,
-      waitTimeoutMs: mode === 'sample' ? 70000 : 240000,
+      waitTimeoutMs: executionWaitMs[mode],
     };
   }
 }

@@ -1,3 +1,4 @@
+import { withBudget } from '../../budget';
 import { readAiInput } from '../../input';
 import { NextRequest } from 'next/server';
 import { getEffectiveVipLevel } from '../../../../_shared/lib/vip-tiers';
@@ -9,13 +10,15 @@ export const dynamic = 'force-dynamic';
 const FASTAPI_URL = process.env.FASTAPI_AGENT_URL || 'http://127.0.0.1:8000';
 const BACKEND_URL = process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:8080';
 
+let retryWorkerAt = 0;
 const SSE_HEADERS = {
+  'X-Accel-Buffering': 'no',
   'Content-Type': 'text/event-stream; charset=utf-8',
   'Cache-Control': 'no-cache, no-transform',
   Connection: 'keep-alive',
 };
 
-async function getAgentAccess(authHeader: string | null): Promise<'vip' | 'basic' | 'expired' | 'unavailable'> {
+async function getAgentAccess(authHeader: string | null, signal: AbortSignal): Promise<'vip' | 'basic' | 'expired' | 'unavailable'> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return 'basic';
   }
@@ -25,7 +28,7 @@ async function getAgentAccess(authHeader: string | null): Promise<'vip' | 'basic
     const res = await fetch(`${BACKEND_URL}/api/user/profile`, {
       headers: { Authorization: authHeader },
       cache: 'no-store',
-      signal: ac.signal,
+      signal: AbortSignal.any([signal, ac.signal]),
     });
     if (res.status === 401) return 'expired';
     if (!res.ok) return 'unavailable';
@@ -46,9 +49,14 @@ async function getAgentAccess(authHeader: string | null): Promise<'vip' | 'basic
 export async function POST(req: NextRequest) {
   const body = await readAiInput(req, 'agent');
   if (body instanceof Response) return body;
+  return withBudget(req, body, (signal, id) => respond(req, body, signal, id));
+}
+
+async function respond(req: NextRequest, body: Record<string, any>, signal: AbortSignal, requestId: string) {
   const wantsWebSearch = Boolean(body?.enableWebSearch) || body?.explicitAgent === 'search';
 
-  const access = await getAgentAccess(req.headers.get('authorization'));
+  const access = await getAgentAccess(req.headers.get('authorization'), signal);
+  signal.throwIfAborted();
   const canSearch = access === 'vip';
   if (wantsWebSearch && !canSearch) {
     const [status, code, message] = access === 'unavailable'
@@ -62,7 +70,7 @@ export async function POST(req: NextRequest) {
   const token = process.env.AI_INTERNAL_TOKEN;
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(FASTAPI_URL).hostname);
   // Without service credentials only basic requests may use the loopback worker.
-  if (token || (local && !canSearch)) {
+  if (Date.now() >= retryWorkerAt && (token || (local && !canSearch))) {
     // 1. 优先转发给 Python FastAPI Agent 服务 (http://127.0.0.1:8000/api/ai/agent/stream)
     // 仅对连接建立阶段设置 4 秒超时，连接成功后清除定时器，避免长耗时 SSE 流在中途被掐断
     const connectController = new AbortController();
@@ -73,6 +81,7 @@ export async function POST(req: NextRequest) {
         redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
+          'X-Request-Id': requestId,
           'X-Agent-Access': canSearch ? 'vip' : 'basic',
           ...(token ? { 'X-Agent-Token': token } : {}),
         },
@@ -81,18 +90,28 @@ export async function POST(req: NextRequest) {
           currentPathname: body.currentPathname, enableWebSearch: body.enableWebSearch,
           explicitAgent: body.explicitAgent,
         }),
-        signal: connectController.signal,
+        signal: AbortSignal.any([signal, connectController.signal]),
       });
-      clearTimeout(connectTimeout);
+      retryWorkerAt = 0;
       if (fastApiResp.status >= 400 && fastApiResp.status < 500) {
-        return Response.json({ success: false, message: '智能体请求被拒绝' }, { status: fastApiResp.status });
+        void fastApiResp.body?.cancel();
+        return Response.json({ success: false, message: '智能体请求被拒绝' }, { status: fastApiResp.status,
+          headers: { 'Retry-After': fastApiResp.headers.get('Retry-After') || '60' } });
       }
       if (fastApiResp.ok && fastApiResp.body) {
-        return new Response(fastApiResp.body, { headers: SSE_HEADERS });
+        return new Response(fastApiResp.body, { headers: { ...SSE_HEADERS, 'X-Agent-Engine': 'python' } });
       }
+      void fastApiResp.body?.cancel();
+      if (fastApiResp.status !== 503) return Response.json({ message: '智能体响应异常' }, { status: 502 });
+      retryWorkerAt = Date.now() + 10000;
     } catch {
+      signal.throwIfAborted();
+      retryWorkerAt = Date.now() + 10000;
+      if (connectController.signal.aborted) {
+        return Response.json({ message: '智能体连接超时，请重试' }, { status: 504 });
+      }
+    } finally {
       clearTimeout(connectTimeout);
-      // FastAPI 未启动时，自动切换至本地 Function Calling Agent 引擎
     }
   }
 
@@ -108,8 +127,8 @@ export async function POST(req: NextRequest) {
       enableWebSearch: !!body.enableWebSearch,
       explicitAgent: body.explicitAgent,
     },
-    apiKey
+    apiKey, signal, requestId
   );
 
-  return new Response(stream, { headers: SSE_HEADERS });
+  return new Response(stream, { headers: { ...SSE_HEADERS, 'X-Agent-Engine': 'typescript' } });
 }

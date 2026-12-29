@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import HomeIntroSplash from './HomeIntroSplash';
+import dynamic from 'next/dynamic';
+const HomeIntroSplash = dynamic(() => import('./HomeIntroSplash'), { ssr: false });
 
 export const REPLAY_INTRO_EVENT = 'hewei-replay-intro';
 export const INTRO_PLAYED_STORAGE_KEY = 'hewei_intro_played';

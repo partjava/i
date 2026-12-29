@@ -1,3 +1,4 @@
+import { clientAddress } from './app/_shared/lib/client-address'
 import { NextRequest, NextResponse } from 'next/server'
 
 const rateMap = new Map<string, { count: number; resetAt: number }>()
@@ -72,16 +73,6 @@ const BLOCKED_UA_PATTERNS = [
 let blockedIps = new Set<string>()
 let nextBlockSync = 0
 
-function extractIp(request: NextRequest): string {
-  const raw =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip')?.trim() ||
-    'anonymous'
-  if (raw.startsWith('::ffff:')) return raw.slice(7)
-  if (raw === '::1' || raw === '0:0:0:0:0:0:0:1') return '127.0.0.1'
-  return raw
-}
-
 function isLoopback(ip: string): boolean {
   return ip === '127.0.0.1' || ip === '::1' || ip === 'localhost' || ip === 'anonymous'
 }
@@ -141,7 +132,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const ip = extractIp(request)
+  const ip = clientAddress(request.headers, request.ip)
   const now = Date.now()
 
   // 3. 同步并执行 IP 黑名单拦截（跳过本机回环与管理端）

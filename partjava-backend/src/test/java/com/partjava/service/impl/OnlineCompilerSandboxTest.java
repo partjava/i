@@ -20,7 +20,7 @@ import static org.mockito.Mockito.*;
 class OnlineCompilerSandboxTest {
  private final ObjectMapper mapper = new ObjectMapper();
  private final HttpClient transport = mock(HttpClient.class);
- private final SandboxServiceImpl sandbox = new SandboxServiceImpl(transport);
+ private SandboxServiceImpl sandbox = new SandboxServiceImpl(transport);
  private final List<HttpRequest> sent = new ArrayList<>();
  private final Deque<CompletableFuture<HttpResponse<String>>> replies = new ArrayDeque<>();
  private static final String SOURCE = "def solve(*args, **kwargs): return 3";
@@ -139,11 +139,22 @@ class OnlineCompilerSandboxTest {
   var result=assertTimeoutPreemptively(Duration.ofSeconds(2),()->sandbox.evaluateCode(SOURCE,spec(1),5));
   assertEquals("SERVICE_UNAVAILABLE",result.getStatus());assertTrue(result.getMessage().contains("未完成全部用例"));assertTrue(pending.isCancelled());assertEquals(1,sent.size());
  }
+ @Test void expiredAfterFirstBatchDoesNotSendAnotherRequest() throws Exception {
+  sandbox = new SandboxServiceImpl(transport, () -> sent.isEmpty() ? 0L : Duration.ofMillis(36).toNanos());
+  configured();
+  ReflectionTestUtils.setField(sandbox,"totalTimeout",Duration.ofMillis(35));
+  ObjectNode[] first=new ObjectNode[8];Arrays.setAll(first,i->test("accepted",false));enqueue(batch("accepted",first));
+  var result=sandbox.evaluateCode(SOURCE,spec(9),5);
+  assertEquals("SERVICE_UNAVAILABLE",result.getStatus());
+  assertEquals(1,sent.size());
+ }
  @Test void totalDeadlinePreventsPartialCompletionFromBecomingAccepted() throws Exception {
+  // The first response is immediate in simulated time. The second transport still has a real timed wait.
+  sandbox = new SandboxServiceImpl(transport, () -> sent.isEmpty() ? 0L : Duration.ofMillis(10).toNanos());
   configured();ReflectionTestUtils.setField(sandbox,"totalTimeout",Duration.ofMillis(35));
   ObjectNode[] first=new ObjectNode[8];Arrays.setAll(first,i->test("accepted",false));enqueue(batch("accepted",first));
   CompletableFuture<HttpResponse<String>> pending=new CompletableFuture<>();replies.add(pending);
-  var result=assertTimeoutPreemptively(Duration.ofSeconds(2),()->sandbox.evaluateCode(SOURCE,spec(9),5));assertEquals("SERVICE_UNAVAILABLE",result.getStatus());assertTrue(pending.isCancelled());
+  var result=assertTimeoutPreemptively(Duration.ofSeconds(2),()->sandbox.evaluateCode(SOURCE,spec(9),5));assertEquals("SERVICE_UNAVAILABLE",result.getStatus());assertEquals(2,sent.size());assertTrue(pending.isCancelled());
  }
  @Test void malformedResponsesAndTransportExceptionsNeverFabricateSuccess() throws Exception {
   configured();replies.add(http(200,"not json"));assertNotEquals("ACCEPTED",sandbox.evaluateCode(SOURCE,spec(1),5).getStatus());
