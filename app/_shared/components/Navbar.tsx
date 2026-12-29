@@ -26,6 +26,7 @@ import {
   Gamepad2,
   Sun,
   Moon,
+  Globe2,
 } from 'lucide-react';
 import { useLocale, UI_DICT } from '../lib/i18n';
 import { getEffectiveVipLevel } from '../lib/vip-tiers';
@@ -84,6 +85,17 @@ export default function Navbar() {
       }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('hewei_world_origin');
+      if (!raw) return;
+      const origin = JSON.parse(raw) as { focusId?: string; targetPath?: string };
+      if (pathname !== '/world' && origin?.targetPath && pathname !== origin.targetPath) {
+        sessionStorage.removeItem('hewei_world_origin');
+      }
+    } catch {}
+  }, [pathname]);
 
   const notifications = [
     {
@@ -211,6 +223,12 @@ export default function Navbar() {
   }, []);
 
   const homeHref = isPyiGpt ? '/home' : '/';
+
+  useEffect(() => {
+    const onOpenRobot = () => setShowRobot(true);
+    window.addEventListener('hewei-open-robot', onOpenRobot);
+    return () => window.removeEventListener('hewei-open-robot', onOpenRobot);
+  }, []);
 
   // 订阅全站「禾硙」主动伴学事件，直接赋能顶部导航栏 AI 助手按钮（无需右下角冗余悬浮球）
   useEffect(() => {
@@ -547,6 +565,29 @@ export default function Navbar() {
               <Bot className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.robot}</span>
             </button>
+
+            <Link
+              href="/world"
+              onClick={(e) => {
+                try {
+                  const raw = sessionStorage.getItem('hewei_world_origin');
+                  if (!raw) return;
+                  const origin = JSON.parse(raw) as { focusId?: string; targetPath?: string };
+                  if (origin?.focusId && origin.targetPath === pathname) {
+                    e.preventDefault();
+                    sessionStorage.removeItem('hewei_world_origin');
+                    router.push(`/world?focus=${encodeURIComponent(origin.focusId)}`);
+                  }
+                } catch {}
+              }}
+              data-nav-item
+              aria-current={isActive('/world') ? 'page' : undefined}
+              className={navItemClass('/world')}
+              title="浮光屿 3D 海景别墅空间"
+            >
+              <Globe2 className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
+              <span className="text-[11px] leading-tight">{t.world}</span>
+            </Link>
           </div>
         </div>
 

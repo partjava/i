@@ -16,8 +16,9 @@ import {
 } from 'react-icons/si';
 import { VscVscode } from 'react-icons/vsc';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Trophy, ArrowRight, Code2, ChevronDown, ChevronUp, Users, FileText, Clock, Box, BookOpen, Wrench, Gamepad2, Search, X, Sparkles, Palette, Eye, Film, Layers, Wand2, LayoutGrid, MousePointerClick, Activity, Clapperboard, Play, Video, GraduationCap, PenTool, ShieldCheck, Blocks, ListChecks, Zap, Minimize2, Scissors, Smile } from 'lucide-react';
+import { Trophy, ArrowRight, Code2, ChevronDown, ChevronUp, Users, FileText, Clock, Box, BookOpen, Wrench, Gamepad2, Search, X, Sparkles, Palette, Eye, Film, Layers, Wand2, LayoutGrid, MousePointerClick, Activity, Clapperboard, Play, Video, GraduationCap, PenTool, ShieldCheck, Blocks, ListChecks, Zap, Minimize2, Scissors, Smile, Globe2 } from 'lucide-react';
 import SanctuaryHero, { SanctuaryFocusTarget } from './_shared/components/sanctuary/SanctuaryHero';
 import { ALGORITHM_REGISTRY } from './_shared/components/visualizer/registry';
 import { navigationItems } from './_shared/data/navigation';
@@ -567,6 +568,7 @@ const brandColors: { [key: string]: string } = {  'VS Code': '#007ACC',
 };
 
 export default function Home() {
+  const router = useRouter();
   const { collapsed } = useSidebar();
   const locale = useLocale();
   const t = UI_DICT[locale].home;
@@ -594,6 +596,20 @@ export default function Home() {
   }>({ users: null, notes: null, studyHours: null, challenges: 215 });
 
   useEffect(() => {
+    // 可选偏好：开启「默认进入浮光屿 3D 空间」后，直接访问根路径 / 自动进入 /world
+    try {
+      if (typeof window !== 'undefined' && window.location.pathname === '/') {
+        const host = window.location.hostname;
+        const isChallengeDomain = host === 'pyigpt.com' || host === 'www.pyigpt.com';
+        const params = new URLSearchParams(window.location.search);
+        const bypass = params.get('classic') === '1' || params.get('intro') === '1';
+        if (!isChallengeDomain && !bypass && localStorage.getItem('hewei_default_world_home') === 'true') {
+          router.replace('/world');
+          return;
+        }
+      }
+    } catch {}
+
     let cancelled = false;
     fetch('/api/stats/platform')
       .then((r) => (r.ok ? r.json() : null))
@@ -611,7 +627,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
   const [folderConfigsExpanded, setFolderConfigsExpanded] = useState<Record<string, { k: number; r: number }>>({});
   const [folderConfigsCollapsed, setFolderConfigsCollapsed] = useState<Record<string, { k: number; r: number }>>({});
   const [previewGroup, setPreviewGroup] = useState<string | null>(null);
@@ -1007,6 +1023,13 @@ export default function Home() {
               >
                 <Code2 className="w-4 h-4 text-brand-primary" />
                 <span>{t.ctaSecondary}</span>
+              </Link>
+              <Link
+                href="/world"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-raised hover:bg-surface-muted text-content-primary border border-[#D4AD72]/55 text-sm font-medium shadow-sm transition-[transform,background-color,border-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+              >
+                <Globe2 className="w-4 h-4 text-[#D4AD72]" />
+                <span>{t.ctaWorld}</span>
               </Link>
             </div>
 

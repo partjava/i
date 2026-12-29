@@ -142,15 +142,15 @@ export default function CatStage(props: CatStageProps) {
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // 注入温暖书房实时 IBL 环境反射贴图（PMREM），赋予奶牛猫丝绒、琥珀/琉璃瞳孔清漆层与木器铜饰真实光影反射
+    // 注入海景书房舱实时 IBL 环境反射贴图（PMREM），赋予奶牛猫丝绒、琥珀/琉璃瞳孔清漆层与暖金饰件真实海湾光影
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#221d18');
+    envScene.background = new THREE.Color('#131d2e');
     const envPanels: { pos: [number, number, number]; size: [number, number, number]; color: string; intensity: number }[] = [
-      { pos: [-8, 4, -3], size: [1, 7, 9], color: '#c4e2ff', intensity: 2.4 },
-      { pos: [5.5, 6.2, 3.5], size: [7, 0.8, 7], color: '#ffe1b5', intensity: 2.1 },
-      { pos: [0, 4.2, -9], size: [9, 4, 1], color: '#e4f0ff', intensity: 1.75 },
-      { pos: [0, -4.5, 0], size: [14, 0.6, 14], color: '#5c3f2b', intensity: 1.0 },
+      { pos: [0, 4.2, -9.5], size: [12, 5.5, 1], color: '#a8d8ff', intensity: 2.6 },
+      { pos: [5.5, 6.2, 3.2], size: [7, 0.8, 7], color: '#ffe5bc', intensity: 2.1 },
+      { pos: [-7.5, 3.8, -2.5], size: [1, 6, 8], color: '#d4ad72', intensity: 1.6 },
+      { pos: [0, -4.5, 0], size: [14, 0.6, 14], color: '#8c735b', intensity: 1.05 },
     ];
     const envDisposables: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
     for (const p of envPanels) {

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, X } from 'lucide-react';
+import Link from 'next/link';
+import { Globe2, Maximize2, X } from 'lucide-react';
 import { useLocale, UI_DICT } from '../../lib/i18n';
 
 export type SanctuaryFocusTarget = 'monitor' | 'book' | 'lamp' | null;
@@ -441,16 +442,26 @@ export default function SanctuaryHero({
             </span>
           </div>
 
-          {/* 右上角全屏体验入口（紧邻 iframe 右上角独立音效按钮，互不遮挡） */}
-          <button
-            type="button"
-            onClick={openFullscreen}
-            className="absolute top-3 left-auto right-14 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0E1116]/80 hover:bg-[#1B2230] backdrop-blur-md border border-[#D4AD72]/40 text-[11px] font-medium text-[#D4AD72] hover:text-[#F2EDE4] transition-[transform,background-color,color] duration-150 active:scale-[0.96] shadow-md"
-            title="全屏沉浸式浏览 3D 数字书房"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>{st.fullscreen}</span>
-          </button>
+          {/* 右上角全屏体验入口与浮光屿 3D 世界穿梭入口 */}
+          <div className="absolute top-3 left-auto right-14 z-20 flex items-center gap-1.5">
+            <Link
+              href="/world"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0E1116]/80 hover:bg-[#1B2230] backdrop-blur-md border border-sky-400/35 text-[11px] font-medium text-sky-200 hover:text-white transition-[transform,background-color,color] duration-150 active:scale-[0.96] shadow-md whitespace-nowrap"
+              title="从书房步出至浮光屿 3D 海景别墅世界"
+            >
+              <Globe2 className="w-3 h-3 text-sky-300" />
+              <span className="hidden sm:inline">{st.enterWorld}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={openFullscreen}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0E1116]/80 hover:bg-[#1B2230] backdrop-blur-md border border-[#D4AD72]/40 text-[11px] font-medium text-[#D4AD72] hover:text-[#F2EDE4] transition-[transform,background-color,color] duration-150 active:scale-[0.96] shadow-md whitespace-nowrap"
+              title="全屏沉浸式浏览 3D 数字书房"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>{st.fullscreen}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -468,14 +479,23 @@ export default function SanctuaryHero({
             aria-modal="true"
             aria-label="禾硙全屏 3D 数字书房"
           >
-            <button
-              type="button"
-              onClick={() => closeFullscreen('fade')}
-              className="fixed top-5 right-5 z-[10000] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0E1116]/85 hover:bg-[#1B2230] border border-[#D4AD72]/40 text-xs text-[#F2EDE4] shadow-xl backdrop-blur-md transition-[transform,background-color] duration-150 active:scale-[0.96]"
-            >
-              <X className="w-3.5 h-3.5 text-[#D4AD72]" />
-              <span>{st.exitFullscreen}</span>
-            </button>
+            <div className="fixed top-5 right-5 z-[10000] flex items-center gap-2">
+              <Link
+                href="/world"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0E1116]/85 hover:bg-[#1B2230] border border-sky-400/40 text-xs text-sky-200 hover:text-white shadow-xl backdrop-blur-md transition-[transform,background-color,color] duration-150 active:scale-[0.96]"
+              >
+                <Globe2 className="w-3.5 h-3.5 text-sky-300" />
+                <span>飞往浮光屿 3D 世界 →</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => closeFullscreen('fade')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0E1116]/85 hover:bg-[#1B2230] border border-[#D4AD72]/40 text-xs text-[#F2EDE4] shadow-xl backdrop-blur-md transition-[transform,background-color] duration-150 active:scale-[0.96]"
+              >
+                <X className="w-3.5 h-3.5 text-[#D4AD72]" />
+                <span>{st.exitFullscreen}</span>
+              </button>
+            </div>
             <iframe
               ref={fullscreenIframeRef}
               src="/sanctuary/index.html"

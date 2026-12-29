@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Navbar from './Navbar';
 import mobileStyles from './MobileLayout.module.css';
 import chromeTheme from './ChromeTheme.module.css';
@@ -17,6 +17,7 @@ import CommandPalette from './CommandPalette';
 import FetchInterceptor from './FetchInterceptor';
 import HomeIntroSplashHost from './HomeIntroSplashHost';
 import { StudyContentPageProvider } from './StudyContentPageContext';
+import MansionWorldHost from './MansionWorldHost';
 
 interface RootLayoutClientProps {
   children: React.ReactNode;
@@ -24,7 +25,29 @@ interface RootLayoutClientProps {
 
 export default function RootLayoutClient({ children }: RootLayoutClientProps) {
   const [ambientFlow, setAmbientFlow] = useState(true);
+  const [worldMounted, setWorldMounted] = useState(false);
   const pathname = usePathname() || '/';
+  const router = useRouter();
+  const isWorldFullscreen = pathname === '/world';
+
+  useEffect(() => {
+    if (isWorldFullscreen) {
+      setWorldMounted(true);
+      return;
+    }
+    if (pathname === '/') {
+      try {
+        const host = window.location.hostname;
+        const isChallengeDomain = host === 'pyigpt.com' || host === 'www.pyigpt.com';
+        const params = new URLSearchParams(window.location.search);
+        const bypass = params.get('classic') === '1' || params.get('intro') === '1';
+        if (!isChallengeDomain && !bypass && localStorage.getItem('hewei_default_world_home') === 'true') {
+          setWorldMounted(true);
+          router.replace('/world');
+        }
+      } catch {}
+    }
+  }, [isWorldFullscreen, pathname, router]);
   const isReadingFocusPage =
     (pathname.startsWith('/study/') &&
       pathname !== '/study/library' &&
@@ -156,21 +179,33 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
                   <div className={`${chromeTheme.ambientOrb} ${chromeTheme.orbOrange}`} />
                   <div className={chromeTheme.ambientSheen} />
                 </div>
-                <Navbar />
-                <div className="relative flex flex-1 overflow-hidden">
-                  <SidebarSpacer position="left" />
-                  <Sidebar />
-                  <main className={`${mobileStyles.main} relative flex-1 overflow-auto transition-all duration-300`}>
-                    <div className={`${mobileStyles.content} min-h-full pb-16 lg:pb-0`}>
+                {worldMounted && <MansionWorldHost active={isWorldFullscreen} />}
+                {isWorldFullscreen ? (
+                  <>
+                    <main className="relative flex-1 w-full h-full overflow-hidden">
                       {children}
+                    </main>
+                    <CommandPalette />
+                  </>
+                ) : (
+                  <>
+                    <Navbar />
+                    <div className="relative flex flex-1 overflow-hidden">
+                      <SidebarSpacer position="left" />
+                      <Sidebar />
+                      <main className={`${mobileStyles.main} relative flex-1 overflow-auto transition-all duration-300`}>
+                        <div className={`${mobileStyles.content} min-h-full pb-16 lg:pb-0`}>
+                          {children}
+                        </div>
+                      </main>
+                      <SidebarSpacer position="right" />
                     </div>
-                  </main>
-                  <SidebarSpacer position="right" />
-                </div>
-                <AiChat />
-                <CommandPalette />
-                <BottomNavigation />
-                <HomeIntroSplashHost />
+                    <AiChat />
+                    <CommandPalette />
+                    <BottomNavigation />
+                    <HomeIntroSplashHost />
+                  </>
+                )}
               </div>
             </MobileGestureHandler>
           </SidebarProvider>

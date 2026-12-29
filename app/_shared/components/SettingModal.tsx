@@ -61,6 +61,7 @@ export default function SettingModal({ open, onClose, initialTab = 'general' }: 
   const [publicProfile, setPublicProfile] = useState(true);
   const [autoSave, setAutoSave] = useState(true);
   const [ambientFlow, setAmbientFlow] = useState(true);
+  const [defaultWorldHome, setDefaultWorldHome] = useState(false);
   const [fontSize, setFontSize] = useState('medium');
   const [codeTheme, setCodeTheme] = useState('vs-dark');
 
@@ -76,6 +77,7 @@ export default function SettingModal({ open, onClose, initialTab = 'general' }: 
     setPublicProfile(localStorage.getItem('publicProfile') !== 'false');
     setAutoSave(localStorage.getItem('autoSave') !== 'false');
     setAmbientFlow(localStorage.getItem('ambientFlow') !== 'false');
+    setDefaultWorldHome(localStorage.getItem('hewei_default_world_home') === 'true');
     setFontSize(localStorage.getItem('fontSize') || 'medium');
     setCodeTheme(localStorage.getItem('codeTheme') || 'vs-dark');
     
@@ -125,6 +127,13 @@ export default function SettingModal({ open, onClose, initialTab = 'general' }: 
     localStorage.setItem('ambientFlow', String(checked));
     emitSettingsChange({ ambientFlow: checked });
     message.success(checked ? '已开启流动光影背景' : '已切换为极简纯色背景');
+  };
+
+  const handleDefaultWorldHomeChange = (checked: boolean) => {
+    setDefaultWorldHome(checked);
+    localStorage.setItem('hewei_default_world_home', String(checked));
+    emitSettingsChange({ defaultWorldHome: checked });
+    message.success(checked ? '已将浮光屿 3D 空间设为默认首页入口' : '已恢复经典首页为默认入口');
   };
 
   const handleLanguageChange = (value: string) => {
@@ -434,6 +443,28 @@ export default function SettingModal({ open, onClose, initialTab = 'general' }: 
                       onChange={handleAmbientFlowChange}
                       checkedChildren="流动"
                       unCheckedChildren="极简"
+                    />
+                  </div>
+
+                  <div className={`${styles.row} border-b border-[var(--settings-line)] pb-4`} data-default-world-switch>
+                    <div>
+                      <div className="font-semibold text-[var(--settings-text)]">
+                        {st.worldHomeTitle}
+                        <a
+                          href="/world"
+                          className="ml-2 text-[11px] font-medium text-[#D4AD72] hover:underline"
+                          onClick={() => onClose()}
+                        >
+                          立即体验 →
+                        </a>
+                      </div>
+                      <div className="text-xs text-[var(--settings-secondary)] mt-0.5">{st.worldHomeDesc}</div>
+                    </div>
+                    <Switch
+                      checked={defaultWorldHome}
+                      onChange={handleDefaultWorldHomeChange}
+                      checkedChildren="3D"
+                      unCheckedChildren="经典"
                     />
                   </div>
 

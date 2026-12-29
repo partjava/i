@@ -49,6 +49,21 @@ export default function HomeIntroSplashHost() {
       return;
     }
 
+    const host = window.location.hostname;
+    const isChallengeDomain = host === 'pyigpt.com' || host === 'www.pyigpt.com';
+    const redirectToWorld =
+      pathname === '/' &&
+      !isChallengeDomain &&
+      params.get('classic') !== '1' &&
+      localStorage.getItem('hewei_default_world_home') === 'true';
+    if (redirectToWorld) {
+      hasResolvedEntryThisLoad = true;
+      if (document.documentElement.hasAttribute('data-hewei-intro-boot')) {
+        document.documentElement.removeAttribute('data-hewei-intro-boot');
+      }
+      return;
+    }
+
     if (hasResolvedEntryThisLoad) return;
     hasResolvedEntryThisLoad = true;
 
