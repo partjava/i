@@ -377,6 +377,45 @@ public class DatabaseMigrationConfig {
             // 18. 幂等种子化示范视频课程（数据结构 6 讲 + C++ 4 讲 + 计算机网络 4 讲，归属 example@qq.com）
             seedDefaultVideoCourses();
 
+            // 19. 创建全站访客与流量监控表（site_access_logs / blocked_ips）
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS site_access_logs (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  source VARCHAR(16) NOT NULL DEFAULT 'api',\n" +
+                    "  ip VARCHAR(64) NOT NULL,\n" +
+                    "  path VARCHAR(255) NOT NULL,\n" +
+                    "  method VARCHAR(12) NOT NULL DEFAULT 'GET',\n" +
+                    "  status_code INT NOT NULL DEFAULT 200,\n" +
+                    "  bytes_sent BIGINT NOT NULL DEFAULT 0,\n" +
+                    "  duration_ms INT NOT NULL DEFAULT 0,\n" +
+                    "  is_authenticated TINYINT(1) NOT NULL DEFAULT 0,\n" +
+                    "  user_id INT NULL DEFAULT NULL,\n" +
+                    "  visitor_id VARCHAR(64) NOT NULL DEFAULT '',\n" +
+                    "  is_bot TINYINT(1) NOT NULL DEFAULT 0,\n" +
+                    "  bot_name VARCHAR(48) NOT NULL DEFAULT '',\n" +
+                    "  device_type VARCHAR(16) NOT NULL DEFAULT 'desktop',\n" +
+                    "  user_agent VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  referer VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_sal_created (created_at),\n" +
+                    "  INDEX idx_sal_ip_created (ip, created_at),\n" +
+                    "  INDEX idx_sal_source_created (source, created_at),\n" +
+                    "  INDEX idx_sal_path_created (path(120), created_at),\n" +
+                    "  INDEX idx_sal_bot_auth (is_bot, is_authenticated, created_at)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+            jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS blocked_ips (\n" +
+                    "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
+                    "  ip VARCHAR(64) NOT NULL UNIQUE,\n" +
+                    "  reason VARCHAR(255) NOT NULL DEFAULT '',\n" +
+                    "  operator VARCHAR(64) NOT NULL DEFAULT '',\n" +
+                    "  expires_at TIMESTAMP NULL DEFAULT NULL,\n" +
+                    "  hit_count BIGINT NOT NULL DEFAULT 0,\n" +
+                    "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n" +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n" +
+                    "  INDEX idx_blocked_expires (expires_at)\n" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            log.info("site_access_logs / blocked_ips 表迁移成功");
+
             log.info("数据库 DDL 自动迁移成功！");
         } catch (Exception e) {
             log.error("数据库 DDL 迁移失败", e);

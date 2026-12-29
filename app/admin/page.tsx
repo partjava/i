@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Crown,
   PlaySquare,
+  Activity,
 } from 'lucide-react';
 
 import { getStoredUser, getAuthHeaders } from '@shared/lib/auth-client';
@@ -35,6 +36,7 @@ const CommentTab = dynamic(() => import('./components/CommentTab'), { ssr: false
 const CourseTab = dynamic(() => import('./components/CourseTab'), { ssr: false });
 const PdfLibraryTab = dynamic(() => import('./components/PdfLibraryTab'), { ssr: false });
 const AiUsageTab = dynamic(() => import('./components/AiUsageTab'), { ssr: false });
+const TrafficTab = dynamic(() => import('./components/TrafficTab'), { ssr: false });
 const HealthModal = dynamic(() => import('./components/HealthModal'), { ssr: false });
 
 export type AdminTabKey =
@@ -48,7 +50,8 @@ export type AdminTabKey =
   | 'comments'
   | 'courses'
   | 'library'
-  | 'ai';
+  | 'ai'
+  | 'traffic';
 
 const NAV_GROUPS: Array<{
   title: string;
@@ -80,8 +83,9 @@ const NAV_GROUPS: Array<{
     ],
   },
   {
-    title: 'AI 服务监控',
+    title: '服务与流量监控',
     items: [
+      { key: 'traffic', shortLabel: '访客流量', label: '访客与流量监控', icon: <Activity size={17} /> },
       { key: 'ai', shortLabel: 'AI用量', label: 'AI 对话与用量', icon: <Bot size={17} /> },
     ],
   },
@@ -525,6 +529,13 @@ export default function AdminDashboard() {
               )}
               {activeTab === 'ai' && (
                 <AiUsageTab
+                  isDark={isDark}
+                  onLogAdd={handleLogAdd}
+                  onStatsDirty={() => void refreshStatsAndLogs()}
+                />
+              )}
+              {activeTab === 'traffic' && (
+                <TrafficTab
                   isDark={isDark}
                   onLogAdd={handleLogAdd}
                   onStatsDirty={() => void refreshStatsAndLogs()}

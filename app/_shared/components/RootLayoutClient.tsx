@@ -18,6 +18,7 @@ import FetchInterceptor from './FetchInterceptor';
 import HomeIntroSplashHost from './HomeIntroSplashHost';
 import { StudyContentPageProvider } from './StudyContentPageContext';
 import MansionWorldHost from './MansionWorldHost';
+import VisitorBeacon from './VisitorBeacon';
 
 interface RootLayoutClientProps {
   children: React.ReactNode;
@@ -157,6 +158,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
         <FetchInterceptor />
         <UserProvider>
           <PWAProvider />
+          <VisitorBeacon />
           <DevTools />
           <SidebarProvider>
             <MobileGestureHandler>

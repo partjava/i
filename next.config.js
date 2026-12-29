@@ -71,9 +71,56 @@ const nextConfig = {
             : 'public, max-age=31536000, immutable'
         }]
       },
-      // 页面缓存策略（重要！）
+      // 大体积 public 静态资源长期缓存（避免每次访问重复下载图片/模型/编辑器资源）
       {
-        source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
+        source: '/(images|models|monaco|pdfjs|avatars|icons)/(.*)',
+        headers: [{
+          key: 'Cache-Control',
+          value: isDev
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=2592000, stale-while-revalidate=86400'
+        }]
+      },
+      {
+        source: '/pdf.worker.min.mjs',
+        headers: [{
+          key: 'Cache-Control',
+          value: isDev
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=2592000, stale-while-revalidate=86400'
+        }]
+      },
+      // 3D 场景资源缓存 7 天，HTML 入口短缓存以便快速迭代更新
+      {
+        source: '/(mansion|sanctuary)/(.*)',
+        headers: [{
+          key: 'Cache-Control',
+          value: isDev
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=604800, stale-while-revalidate=86400'
+        }]
+      },
+      {
+        source: '/mansion/index.html',
+        headers: [{
+          key: 'Cache-Control',
+          value: isDev
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=300, stale-while-revalidate=600'
+        }]
+      },
+      {
+        source: '/sanctuary/index.html',
+        headers: [{
+          key: 'Cache-Control',
+          value: isDev
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=300, stale-while-revalidate=600'
+        }]
+      },
+      // 页面缓存策略（排除已单独配置长期缓存的静态资源目录）
+      {
+        source: '/((?!api|_next/static|_next/image|favicon\\.ico|images/|models/|monaco/|pdfjs/|avatars/|mansion/|sanctuary/|icons/|pdf\\.worker\\.min\\.mjs).*)',
         headers: [{
           key: 'Cache-Control',
           // 开发环境：不缓存，生产环境：短期缓存

@@ -51,14 +51,14 @@ it('rejects invalid roles, oversized history, streamed bodies and malformed flag
   }
 });
 
-it.each(['code-patch', 'note-insights'])('limits %s independently and resets after a minute', path => {
+it.each(['code-patch', 'note-insights'])('limits %s independently and resets after a minute', async path => {
   vi.useFakeTimers();
   try {
     const req = new NextRequest('http://localhost/api/ai/' + path);
-    for (let i = 0; i < 30; i++) expect(middleware(req).status).toBe(200);
-    expect(middleware(req).status).toBe(429);
+    for (let i = 0; i < 30; i++) expect((await middleware(req)).status).toBe(200);
+    expect((await middleware(req)).status).toBe(429);
     vi.advanceTimersByTime(60000);
-    expect(middleware(req).status).toBe(200);
+    expect((await middleware(req)).status).toBe(200);
   } finally { vi.useRealTimers(); }
 });
 

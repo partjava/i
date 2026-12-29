@@ -24,6 +24,13 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    @org.springframework.context.annotation.Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<TrafficAuditFilter> trafficAuditRegistration(TrafficAuditFilter filter) {
+        var bean = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        bean.setEnabled(false); // Registered only inside Spring Security, after JWT validation.
+        return bean;
+    }
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
@@ -34,7 +41,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, TrafficAuditFilter trafficAuditFilter) throws Exception {
         http
             // 禁用 CSRF，因为使用无状态的 JWT token
             .csrf(AbstractHttpConfigurer::disable)
@@ -46,6 +53,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // 认证与找回密码流程
                 .requestMatchers("/api/auth/**", "/api/forgot-password/**").permitAll()
+                // 轻量匿名/登录页面访问埋点（不采集敏感信息）与本地回环封禁同步接口（控制器强制回环校验）
+                .requestMatchers(HttpMethod.POST, "/api/stats/visit").permitAll()
+                .requestMatchers(HttpMethod.GET, "/internal/traffic/blocked-ips").permitAll()
                 // 公开只读内容：笔记广场、评论、图片、统计、搜索、课程中心、自定义课程、视频课程、题库、开源演示书架与公开用户主页
                 .requestMatchers(HttpMethod.GET,
                     "/api/notes/**", "/api/comments/**", "/api/images/**", "/api/stats/**",
@@ -74,7 +84,8 @@ public class SecurityConfig {
                     response.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED, "未登录或登录状态已过期")
             ))
             // 注册 JWT 过滤器在密码校验过滤器之前
-            .addFilterBefore(jwtAuthenticationFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthenticationFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(trafficAuditFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
