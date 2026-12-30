@@ -326,8 +326,10 @@ function createSeasonEffects() {
       bursts.forEach(b => b.visible = q === 1 && h === 3);
     },
     tick(t) {
-      mat.uniforms.t.value = t;
-      mat.uniforms.anchor.value.copy(controls.target).lerp(camera.position, .28);
+      if (dust.visible) {
+        mat.uniforms.t.value = t;
+        mat.uniforms.anchor.value.copy(controls.target).lerp(camera.position, .28);
+      }
       people(t);
       bursts.forEach((b, i) => {
         if (!b.visible) return;

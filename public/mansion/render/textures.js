@@ -206,11 +206,11 @@
       };
       tryLoad('/images/heauio/heauio-light.png', (img) => {
         BRAND_LOGO_LIGHT = img;
-        refreshAllLiveScreens(LAST_LIVE_DATA);
+        refreshAllLiveScreens(LAST_LIVE_DATA, true);
       });
       tryLoad('/images/heauio/logo-mark.png', (img) => {
         BRAND_LOGO_MARK = img;
-        refreshAllLiveScreens(LAST_LIVE_DATA);
+        refreshAllLiveScreens(LAST_LIVE_DATA, true);
       });
     }
     preloadBrandAssets();
@@ -225,21 +225,49 @@
       tex.anisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 8;
       const entry = { canvas: c, ctx, texture: tex, draw: drawFn };
       LIVE_SCREENS[key] = entry;
-      drawFn(ctx, width, height, LAST_LIVE_DATA);
-      tex.needsUpdate = true;
+      paintScreen(entry, key);
       return tex;
     }
 
-    function refreshAllLiveScreens(data) {
+    // Record exactly which payload fields each drawing function reads, including
+    // conditional branches. Nested values are compared by content across messages.
+    function screenSignature(key, fields) {
+      const data = LAST_LIVE_DATA || {};
+      const minute = key === 'foyerPanel' ? Math.floor(Date.now() / 60000) : 0;
+      return JSON.stringify([minute, ...Array.from(fields, field => data[field])]);
+    }
+    function paintScreen(entry, key) {
+      const fields = new Set();
+      const input = new Proxy(LAST_LIVE_DATA || {}, {
+        get(target, field) {
+          if (typeof field === 'string') fields.add(field);
+          return target[field];
+        }
+      });
+      entry.draw(entry.ctx, entry.canvas.width, entry.canvas.height, input);
+      entry.fields = fields;
+      entry.signature = screenSignature(key, fields);
+      entry.texture.needsUpdate = true;
+    }
+    let pendingScreens = false, invalidateScreens = false;
+    function refreshAllLiveScreens(data, force = false) {
       LAST_LIVE_DATA = data || LAST_LIVE_DATA || {};
-      Object.values(LIVE_SCREENS).forEach((entry) => {
+      pendingScreens = true;
+      invalidateScreens ||= force;
+    }
+    function flushLiveScreens() {
+      if (!pendingScreens || STATE.pageHidden) return;
+      pendingScreens = false;
+      for (const [key, entry] of Object.entries(LIVE_SCREENS)) {
         try {
-          entry.draw(entry.ctx, entry.canvas.width, entry.canvas.height, LAST_LIVE_DATA);
-          entry.texture.needsUpdate = true;
+          if (invalidateScreens || entry.signature !== screenSignature(key, entry.fields)) {
+            paintScreen(entry, key);
+          }
         } catch (err) {
           console.warn('[mansion] live screen redraw failed:', err);
         }
-      });
+      }
+      invalidateScreens = false;
     }
 
     // Pure-white emissiveMap OLED material factory so screen UI stays true-color day & night

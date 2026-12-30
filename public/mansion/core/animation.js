@@ -104,8 +104,10 @@
     let worldTime = 0;
     let ecoSkipAccum = 0;
     function animate() {
+      STATE.rafId = null;
+      if (STATE.pageHidden) return;
       STATE.rafId = requestAnimationFrame(animate);
-      if (STATE.pageHidden || (STATE.mode === 'preview' && modulePreview.classList.contains('opacity-0') === false)) return;
+      if (STATE.mode === 'preview' && !modulePreview.classList.contains('opacity-0')) return;
 
       const step = Math.min(.12, clock.getDelta());
       if (STATE.qualityTier === 'eco') {
@@ -114,16 +116,8 @@
         ecoSkipAccum = 0;
       }
 
-      // Gentle adaptive DPR scaling in auto quality mode when frames run consistently slow
-      if (STATE.qualityTier === 'auto' && STATE.firstFrameEmitted && step > 0.004 && step < 0.1) {
-        STATE.fpsAvgMs = STATE.fpsAvgMs * 0.92 + step * 1000 * 0.08;
-        STATE.fpsSampleCount++;
-        if (STATE.fpsSampleCount >= 90 && STATE.fpsAvgMs > 38 && STATE.autoDprScale > 0.85) {
-          STATE.autoDprScale = Math.max(0.85, STATE.autoDprScale - 0.1);
-          STATE.fpsSampleCount = 0;
-          renderer.setPixelRatio(pixelRatio());
-        }
-      }
+      adaptResolution(step);
+      flushLiveScreens();
 
       const dt = Math.min(.05, step);
       const elapsed = worldTime += step;
@@ -333,6 +327,7 @@
       calendar.effects.tick(STATE.reducedMotion ? 1.8 : elapsed);
       animateLagoon(STATE.reducedMotion ? 0 : elapsed);
       harborMotion?.(elapsed * animScale);
+      updateFoliageDetail();
       coast.reflect(elapsed);
 
       if (composer && STATE.qualityTier !== 'eco') composer.render();

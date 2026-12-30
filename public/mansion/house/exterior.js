@@ -12,6 +12,7 @@ function updateSections(){
 function block(group,mat,x,y,z,w,h,d,r=0){
   const m=new THREE.Mesh(r?new RoundedBoxGeometry(w,h,d,2,r):new THREE.BoxGeometry(w,h,d),mat);
   m.position.set(x,y,z);m.castShadow=m.receiveShadow=!mat.isMeshBasicMaterial;
+  m.userData.staticBox = !r;
   group.add(m);return m;
 }
 // A rounded, hollow perimeter, leaving stairwells and the central light well clear.

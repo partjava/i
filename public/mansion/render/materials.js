@@ -31,9 +31,15 @@
       envScene.add(groundBounce);
 
       const pmrem = new THREE.PMREMGenerator(r);
-      const tex = pmrem.fromScene(envScene, 0.04).texture;
-      pmrem.dispose();
-      return tex;
+      try {
+        return pmrem.fromScene(envScene, 0.04).texture;
+      } finally {
+        pmrem.dispose();
+        envScene.traverse(node => {
+          node.geometry?.dispose();
+          node.material?.dispose();
+        });
+      }
     }
 
 

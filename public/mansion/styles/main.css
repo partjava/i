@@ -1540,6 +1540,15 @@ body.twilight-ui .subtle-muted {
   color: var(--mist);
 }
 
+/* Keep intrinsic control widths in the grid, so wide labels shift the floor
+   selector instead of painting over it when the two side columns differ. */
+#tools, #brand-island { min-width: max-content; }
+@media (min-width: 769px) and (max-width: 930px) {
+  #levels button { padding-inline: 10px; }
+  #levels button span { display: none; }
+  #btn-lighting .tool-label { display: none !important; }
+}
+
 /* Responsive: Compact Desktop / Tablet */
 @media (max-width: 1180px) {
   .brand-divider,
@@ -1774,7 +1783,7 @@ body.twilight-ui .subtle-muted {
   #skies .pane-head-row { margin-bottom: 2px; }
 }
 
-@media (min-width: 520px) and (max-height: 550px) {
+@media (min-width: 541px) and (max-height: 550px) {
   #skies:not([hidden]) ~ #studio-toast {
     top: auto;
     bottom: max(10px, env(safe-area-inset-bottom));
@@ -1801,6 +1810,19 @@ body.twilight-ui .subtle-muted {
   #skies .sky-season-row { grid-area: 3 / 2; margin: 0; }
   #skies .sky-restore-btn { grid-area: 4 / 2; margin: 0; }
   #skies button { font-size: 13px; }
+}
+
+@media (max-height: 550px) and (max-width: 540px) {
+  #hud { grid-template-columns: auto 1fr; row-gap: 4px; padding: 6px 8px 0; }
+  #levels { grid-column: 1 / -1; grid-row: 2; height: 38px; }
+  #brand-island { height: 38px; }
+  #tools { height: 38px; }
+  #skies:not([hidden]), #settings, #roam-panel {
+    top: 92px;
+    bottom: auto;
+    max-height: calc(100dvh - 100px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -233,6 +233,7 @@ function connectPanel() {
     rmBtn.setAttribute('aria-pressed', String(Boolean(STATE.reducedMotion)));
     rmBtn.addEventListener('click', () => {
       STATE.reducedMotion = !STATE.reducedMotion;
+      window.dispatchEvent(new Event('world-visibility'));
       rmBtn.setAttribute('aria-pressed', String(STATE.reducedMotion));
       if (controls) controls.enableDamping = !STATE.reducedMotion;
       try { localStorage.setItem('hewei_world_reduced_motion', String(STATE.reducedMotion)); } catch {}
@@ -308,8 +309,8 @@ function connectPanel() {
 function bindHudLiquidGlassRefraction() {
   const hud = document.getElementById('hud');
   if (!hud) return;
-  const getIslands = () => Array.from(hud.querySelectorAll('.hud-island'));
-  if (getIslands().length === 0) return;
+  const islands = Array.from(hud.querySelectorAll('.hud-island'));
+  if (islands.length === 0) return;
 
   let pointerInside = false;
   let targetX = 0;
@@ -317,11 +318,12 @@ function bindHudLiquidGlassRefraction() {
   let curX = 0;
   let curY = 0;
   let initialized = false;
-  let rafId = 0;
+  let rafId = 0, lastGlow = -Infinity;
 
   const applyCoords = (clientX, clientY, glowOpacity) => {
-    for (const island of getIslands()) {
-      const rect = island.getBoundingClientRect();
+    const rects = islands.map(island => island.getBoundingClientRect());
+    for (let i = 0; i < islands.length; i++) {
+      const island = islands[i], rect = rects[i];
       if (!rect.width || !rect.height) continue;
       island.style.setProperty('--nav-mx', `${(clientX - rect.left).toFixed(1)}px`);
       island.style.setProperty('--nav-my', `${(clientY - rect.top).toFixed(1)}px`);
@@ -330,7 +332,7 @@ function bindHudLiquidGlassRefraction() {
   };
 
   const setStaticFallback = () => {
-    for (const island of getIslands()) {
+    for (const island of islands) {
       island.style.setProperty('--nav-mx', '35%');
       island.style.setProperty('--nav-my', '50%');
       island.style.setProperty('--nav-glow-opacity', '0.45');
@@ -355,8 +357,11 @@ function bindHudLiquidGlassRefraction() {
   }, { passive: true });
 
   const tick = (now) => {
+    rafId = 0;
+    if (STATE.pageHidden || STATE.reducedMotion) return;
     rafId = requestAnimationFrame(tick);
-    if (STATE.pageHidden || STATE.immersiveMode || STATE.reducedMotion) return;
+    if (STATE.immersiveMode || now - lastGlow < (pointerInside ? 15 : 32)) return;
+    lastGlow = now;
     const rect = hud.getBoundingClientRect();
     if (!rect.width) return;
     if (!pointerInside) {
@@ -379,8 +384,10 @@ function bindHudLiquidGlassRefraction() {
   } else {
     rafId = requestAnimationFrame(tick);
   }
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('world-visibility', () => {
     if (rafId) cancelAnimationFrame(rafId);
+    if (STATE.reducedMotion) setStaticFallback();
+    rafId = STATE.pageHidden || STATE.reducedMotion ? 0 : requestAnimationFrame(tick);
   });
 }
 
@@ -452,7 +459,10 @@ function getVisibleNavColliders() {
 }
 
 function bindEvents() {
-  window.addEventListener('resize', () => {
+  let resizeFrame = 0;
+  function resizeWorld() {
+    resizeFrame = 0;
+    if (STATE.pageHidden) return;
     const w = window.innerWidth, h = window.innerHeight;
     if (w <= 0 || h <= 0) return;
     camera.aspect = w / h;
@@ -464,13 +474,29 @@ function bindEvents() {
     else if (STATE.mode === 'explore' && STATE.camMode === 'god' && !STATE.manualView) setFloorCutaway(STATE.floorCutaway);
     else if (STATE.mode === 'focus' && STATE.focusedItem) focusOnNavObject(STATE.focusedItem, true);
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(pixelRatio());
-    renderer.setSize(w, h);
-    if (composer) composer.setSize(w, h);
+    syncRenderSize();
+  }
+  let pendingResize = false;
+  window.addEventListener('resize', () => {
+    pendingResize = true;
+    if (STATE.pageHidden || resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      if (!STATE.pageHidden) pendingResize = false;
+      resizeWorld();
+    });
+  });
+  window.addEventListener('world-visibility', () => {
+    if (STATE.pageHidden && resizeFrame) {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = 0;
+    } else if (!STATE.pageHidden && pendingResize) {
+      pendingResize = false;
+      resizeWorld();
+    }
   });
 
   document.addEventListener('visibilitychange', () => {
-    STATE.pageHidden = STATE.hostHidden || document.hidden;
+    window.syncWorldVisibility();
     if (!STATE.pageHidden) {
       clock.getDelta();
       syncClockAndSeason();

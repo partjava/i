@@ -1,6 +1,23 @@
 'use strict';
 // Small compound leaves and branching trunks. Each canopy is drawn in one batch.
 const sprout=randomStream(853);
+// Preserve all four outline vertices. At subpixel scale only the central fold
+// is omitted; the instance transforms and seasonal colour buffers never change.
+const foliageLevels = [];
+const foliageCenter = new THREE.Vector3();
+function updateFoliageDetail() {
+  const projectionScale = renderer.domElement.height * camera.projectionMatrix.elements[5] * .5;
+  for (const level of foliageLevels) {
+    const { mesh, near, far, span } = level;
+    mesh.updateWorldMatrix(true, false);
+    const scale = mesh.matrixWorld.getMaxScaleOnAxis();
+    const center = foliageCenter.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+    const nearest = Math.max(.01, camera.position.distanceTo(center) - mesh.boundingSphere.radius * scale);
+    const pixels = projectionScale * span * scale / nearest;
+    const simplify = STATE.qualityTier !== 'high' && pixels < (mesh.geometry === far ? 1.65 : 1.25);
+    mesh.geometry = simplify ? far : near;
+  }
+}
 function leaves(g,count,place,scale,grass=false){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,-.36,.43,.12,0,1,.28,.36,.43,.12,0,.48,0],3));
@@ -14,17 +31,30 @@ function leaves(g,count,place,scale,grass=false){
     p.scale.set(k*(grass?.28:.71),k,k);p.updateMatrix();
     m.setMatrixAt(i,p.matrix);m.setColorAt(i,c.setHSL(.188+R()*.08,.31+R()*.19,(grass?.18:.11)+R()*.27));
   }
+  m.computeBoundingSphere();
+  const far = new THREE.BufferGeometry();
+  far.setAttribute('position', geo.getAttribute('position'));
+  far.setAttribute('normal', geo.getAttribute('normal'));
+  far.setIndex([0,2,1,0,3,2]);
+  foliageLevels.push({ mesh:m, near:geo, far, span:scale * 1.5 });
   m.userData.grass=grass;calendar.greens.push(m);
   m.receiveShadow=true;m.castShadow=!grass;g.add(m);
 }
+const stemGeometry = new THREE.CylinderGeometry(.62,1,1,6);
+const stemWood = new THREE.MeshStandardMaterial({color:'#655044',roughness:.9});
 function createRealisticOliveTree(scale=1){
-  const g=new THREE.Group(),R=sprout,wood=new THREE.MeshStandardMaterial({color:'#655044',roughness:.9});
+  const g=new THREE.Group(),R=sprout;
+  const limbs=new THREE.InstancedMesh(stemGeometry,stemWood,1+9*(2+5));
+  const limb=new THREE.Object3D();
+  let index=0;
+  limbs.castShadow=true;
+  g.add(limbs);
   const V=THREE.Vector3, up=new V(0,1,0);
   function stem(a,b,r){
     const delta=b.clone().sub(a);
-    const limb=new THREE.Mesh(new THREE.CylinderGeometry(r*.62,r,delta.length()+.025,6),wood);
+    limb.scale.set(r,delta.length()+.025,r);
     limb.position.lerpVectors(a,b,.5);limb.quaternion.setFromUnitVectors(up,delta.normalize());
-    limb.castShadow=true;g.add(limb);
+    limb.updateMatrix();limbs.setMatrixAt(index++,limb.matrix);
   }
   const centers=[],root=new V(.08,.87,-.05);stem(new V(),root,.095);
   for(let i=0;i<9;i++){

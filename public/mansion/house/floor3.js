@@ -303,15 +303,13 @@
         new THREE.MeshStandardMaterial({ color: '#e0f2fe', emissive: '#38bdf8', emissiveIntensity: 1.55 })
       );
       const synMat = new THREE.MeshStandardMaterial({ color: '#bae6fd', emissive: '#38bdf8', emissiveIntensity: 1.4 });
-      const synPts = [];
+      const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(.028,8,8), synMat, 20);
+      neuralCore.add(dots);
       for (let i = 0; i < 20; i++) {
         const phi = Math.acos(1 - 2 * (i + 0.5) / 20);
         const theta = Math.PI * (1 + Math.sqrt(5)) * i;
         const p = new THREE.Vector3(Math.sin(phi) * Math.cos(theta) * 0.54, Math.cos(phi) * 0.54, Math.sin(phi) * Math.sin(theta) * 0.54);
-        synPts.push(p);
-        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), synMat);
-        dot.position.copy(p);
-        neuralCore.add(dot);
+        dots.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x,p.y,p.z));
       }
       const outerCage = new THREE.Mesh(
         new THREE.IcosahedronGeometry(0.62, 1),

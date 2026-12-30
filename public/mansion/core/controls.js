@@ -28,12 +28,14 @@ class OrbitControls extends THREE.EventDispatcher {
     const start=()=>{this.dispatchEvent({type:'start'})};
     const span=()=>{const [a,b]=points.values(); return a&&b?a.distanceTo(b):0};
     dom.style.touchAction='none';
-    dom.oncontextmenu=e=>e.preventDefault();
+    const events = new AbortController();
+    const {signal} = events;
+    dom.addEventListener('contextmenu', e=>e.preventDefault(), {signal});
     dom.addEventListener('pointerdown',e=>{
       if(e.button===2 && STATE.mode==='focus')return;
       dom.setPointerCapture(e.pointerId); points.set(e.pointerId,new THREE.Vector2(e.clientX,e.clientY));
       prev=span();start();
-    });
+    },{signal});
     dom.addEventListener('pointermove',e=>{
       let p=points.get(e.pointerId); if(!p)return;
       const dx=e.clientX-p.x,dy=e.clientY-p.y;
@@ -47,9 +49,18 @@ class OrbitControls extends THREE.EventDispatcher {
         this.target.addScaledVector(diff.setFromMatrixColumn(camera.matrix,1),dy*scale);
         this.target.y=THREE.MathUtils.clamp(this.target.y,.3,12);
       }else delta.x-=dx*4*this.rotateSpeed/dom.clientHeight,delta.y-=dy*4*this.rotateSpeed/dom.clientHeight;
-    });
-    for(const evt of ['pointerup','pointercancel','lostpointercapture'])dom.addEventListener(evt,e=>points.delete(e.pointerId));
-    dom.addEventListener('wheel',e=>{e.preventDefault();start();zoom+=THREE.MathUtils.clamp(e.deltaY*(e.deltaMode? .035:.0015),-.3,.3)*this.zoomSpeed},{passive:false});
+    },{signal});
+    for(const evt of ['pointerup','pointercancel','lostpointercapture'])dom.addEventListener(evt,e=>points.delete(e.pointerId),{signal});
+    dom.addEventListener('wheel',e=>{e.preventDefault();start();zoom+=THREE.MathUtils.clamp(e.deltaY*(e.deltaMode? .035:.0015),-.3,.3)*this.zoomSpeed},{passive:false,signal});
+    this.dispose=()=>{
+      events.abort();
+      for(const id of points.keys()) {
+        if(dom.hasPointerCapture(id)) dom.releasePointerCapture(id);
+      }
+      points.clear();
+      delta.set(0,0);
+      zoom=prev=0;
+    };
     this.update=(dt=.016)=>{
       const f=1-Math.exp(-dt*16);
       if(STATE.cameraTween){zoom=0;delta.set(0,0)}

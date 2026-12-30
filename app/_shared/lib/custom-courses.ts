@@ -108,9 +108,10 @@ async function parseApiJson<T>(res: Response): Promise<T> {
   return (json?.data ?? json) as T;
 }
 
-export async function fetchCustomCategories(): Promise<CustomCourseCategory[]> {
+export async function fetchCustomCategories(signal?: AbortSignal): Promise<CustomCourseCategory[]> {
   const res = await fetch('/api/courses/categories', {
     headers: { ...getAuthHeaders() },
+    signal: signal ?? AbortSignal.timeout?.(10000),
     cache: 'no-store',
   });
   return parseApiJson<CustomCourseCategory[]>(res);
@@ -141,9 +142,10 @@ export async function deleteCustomCategory(categoryId: number): Promise<void> {
   notifyCustomCoursesUpdated();
 }
 
-export async function fetchCustomCourses(): Promise<CustomCourseSummary[]> {
+export async function fetchCustomCourses(signal?: AbortSignal): Promise<CustomCourseSummary[]> {
   const res = await fetch('/api/courses', {
     headers: { ...getAuthHeaders() },
+    signal: signal ?? AbortSignal.timeout?.(10000),
     cache: 'no-store',
   });
   return parseApiJson<CustomCourseSummary[]>(res);

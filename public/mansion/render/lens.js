@@ -75,7 +75,7 @@ function buildLens(){
     size.set(1/size.x,1/size.y);
   }
   setSize();
-  return {setSize,render(){
+  return {setSize,release(){hdr.dispose();soft.dispose();blur.dispose();},render(){
     renderer.setRenderTarget(hdr);renderer.render(scene,camera);
     quad.material=lights;renderer.setRenderTarget(soft);renderer.render(film,ortho);
     uniforms.lightMap.value=soft.texture;

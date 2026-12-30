@@ -66,6 +66,8 @@ export default function VisitorBeacon() {
           ...getAuthHeaders(),
         },
         body: payload,
+        // A stalled analytics endpoint must not occupy a connection across route changes.
+        signal: AbortSignal.timeout?.(5000),
         keepalive: true,
       }).catch(() => {});
     } catch {

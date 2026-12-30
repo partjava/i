@@ -699,17 +699,20 @@ function buildWaterfrontDistrict(paint,ivory,graphite,brass,white,ice){
   advanceTraffic=startTraffic({nw:nwRoad,ea:eaRoad,cs:csRoad,ws:wsRoad},paint,cabMat,headStripMat,tailStripMat);
 }
 
-function batchDistrictBoxes(root){
+function batchDistrictBoxes(root, localOnly=false){
   const sets=new Map(),unit=new THREE.BoxGeometry();
   root.updateWorldMatrix(true,true);
   const inverse=root.matrixWorld.clone().invert();
-  root.traverseVisible(obj=>{
+  const collect=obj=>{
+    if(localOnly && (!obj.visible || !obj.userData.staticBox))return;
     if(!obj.isMesh||obj.isInstancedMesh||obj.geometry.constructor!==THREE.BoxGeometry||
        Array.isArray(obj.material)||obj.material.transparent||obj.children.length)return;
     const key=[obj.material.id,obj.castShadow,obj.receiveShadow].join('/');
     if(!sets.has(key))sets.set(key,[]);
     sets.get(key).push(obj);
-  });
+  };
+  if(localOnly) root.children.forEach(collect);
+  else root.traverseVisible(collect);
   const scale=new THREE.Vector3(),matrix=new THREE.Matrix4();
   for(const group of sets.values()){
     if(group.length<4)continue;
@@ -722,6 +725,7 @@ function batchDistrictBoxes(root){
       batch.setMatrixAt(i,matrix);
       mesh.removeFromParent();
     });
+    batch.computeBoundingSphere();
     root.add(batch);
   }
 }

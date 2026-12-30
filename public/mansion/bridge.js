@@ -72,8 +72,38 @@
     }
   }
 
+  // Serialize primitives only; retaining a Three.js object would pin the old iframe.
+  window.captureWorldView = () => JSON.stringify({
+    position: camera.position.toArray(), target: controls.target.toArray(),
+    floor: STATE.floorCutaway, mode: STATE.camMode, orbit: STATE.autoOrbit,
+    place: STATE.place, focus: STATE.mode === 'focus',
+    season: STATE.syncRealSeason ? null : calendar.season
+  });
+
   function handleCommand(msg) {
     const cmd = msg.cmd;
+    if (cmd === 'restore_view' && typeof msg.view === 'string') {
+      let view;
+      try { view = JSON.parse(msg.view); } catch { return; }
+      if (!view || ![view.position, view.target].every(v =>
+        Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))) return;
+      if (Number.isInteger(view.season) && view.season >= 0 && view.season <= 3) {
+        STATE.syncRealSeason = false;
+        calendar.season = view.season;
+        resumeLocalTime(true);
+      }
+      if (view.focus || STATE.hasInitialUrlFocus || STATE.mode === 'focus') return;
+      setCameraMode(view.mode);
+      setFloorCutaway(view.floor, false, true);
+      STATE.cameraTween = null;
+      STATE.place = view.place;
+      STATE.manualView = !view.place;
+      camera.position.fromArray(view.position);
+      controls.target.fromArray(view.target);
+      controls.update();
+      toggleAutoOrbit(Boolean(view.orbit));
+      return;
+    }
     if (cmd === 'resume_local_time') return resumeLocalTime(true);
     if (cmd === 'focus' && msg.id) {
       const target = NAV_OBJECTS.find((o) => o.id === msg.id);
@@ -135,7 +165,7 @@
       handleSyncData(msg.payload);
     } else if (msg.type === 'MANSION_VISIBILITY') {
       STATE.hostHidden = !msg.visible;
-      STATE.pageHidden = STATE.hostHidden || document.hidden;
+      syncWorldVisibility();
       if (msg.visible) {
         if (typeof clock !== 'undefined' && clock) {
           clock.getDelta();
@@ -152,9 +182,7 @@
             camera.projectionMatrix.elements[9] = -shift;
             camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
           }
-          if (typeof pixelRatio === 'function') renderer.setPixelRatio(pixelRatio());
-          renderer.setSize(w, h);
-          if (typeof composer !== 'undefined' && composer) composer.setSize(w, h);
+          syncRenderSize();
         }
         if (STATE.mode === 'explore' && !STATE.immersiveMode && typeof showPinsBriefly === 'function') {
           showPinsBriefly(3000);
@@ -167,34 +195,66 @@
 
   function refreshLocalClock() {
     if (document.hidden || STATE.pageHidden) return;
+    refreshAllLiveScreens(null);
     if (STATE.syncRealTime || STATE.syncRealSeason) syncClockAndSeason();
     else updateSkiesPanelUI();
   }
-  window.addEventListener('pageshow', refreshLocalClock);
-
-  // 停留时每 60 秒自动检查一次当地时间变化并平滑过渡
+  let coolDown;
+  function syncWorldVisibility() {
+    STATE.pageHidden = STATE.hostHidden || document.hidden || STATE.contextLost || STATE.frozen || false;
+    clearTimeout(coolDown);
+    clearTimeout(STATE.clockSyncTimer);
+    if (STATE.pageHidden) {
+      if (STATE.rafId != null) cancelAnimationFrame(STATE.rafId);
+      STATE.rafId = null;
+      coolDown = setTimeout(() => {
+        if (!STATE.pageHidden || STATE.contextLost) return;
+        trimSkylineCache(1);
+        composer?.release?.();
+        coast.releaseReflection?.();
+      }, 30000);
+    } else {
+      if (!clock || !renderer) return;
+      clock.getDelta();
+      STATE.fpsSampleCount = 0;
+      syncRenderSize();
+      if (STATE.rafId == null) STATE.rafId = requestAnimationFrame(animate);
+      scheduleClockSync();
+    }
+    window.dispatchEvent(new Event('world-visibility'));
+  }
+  window.syncWorldVisibility = syncWorldVisibility;
   function scheduleClockSync() {
     STATE.clockSyncTimer = window.setTimeout(() => {
       refreshLocalClock();
-      scheduleClockSync();
+      if (!STATE.pageHidden) scheduleClockSync();
     }, 60000 - Date.now() % 60000);
   }
-  scheduleClockSync();
-
-  // 页面卸载时释放定时器与渲染帧
-  window.addEventListener('pagehide', (event) => {
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      STATE.frozen = false;
+      syncWorldVisibility();
+    }
+    refreshLocalClock();
+  });
+  if (!document.hidden) scheduleClockSync();
+  window.addEventListener('pagehide', event => {
+    STATE.frozen = true;
+    syncWorldVisibility();
     if (event.persisted) return;
-    if (STATE.rafId) {
-      cancelAnimationFrame(STATE.rafId);
-      STATE.rafId = null;
-    }
-    if (STATE.clockSyncTimer) {
-      clearTimeout(STATE.clockSyncTimer);
-      STATE.clockSyncTimer = null;
-    }
-    if (STATE.pinHideTimer) {
-      clearTimeout(STATE.pinHideTimer);
-      STATE.pinHideTimer = null;
+    clearTimeout(coolDown);
+    clearTimeout(STATE.pinHideTimer);
+    for (const release of [
+      () => controls?.dispose(),
+      () => composer?.release(),
+      () => coast.releaseReflection?.(),
+      () => trimSkylineCache(0),
+      () => scene?.environment?.dispose(),
+      () => renderer?.dispose(),
+      () => renderer?.forceContextLoss()
+    ]) {
+      try { release(); }
+      catch (error) { console.warn('[mansion] resource release failed', error); }
     }
   });
 })();

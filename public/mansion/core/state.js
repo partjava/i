@@ -34,6 +34,9 @@
       autoOrbit: false,
       scanProgress: 0.0,        // 0..1 vertical laser scan wave
       scanActive: false,
+      contextLost: false,
+      frozen: false,
+      scaleDirection: 0,
       hostHidden: false,
       pageHidden: document.hidden,
       isAdmin: false,

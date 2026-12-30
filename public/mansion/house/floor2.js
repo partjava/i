@@ -167,14 +167,20 @@
       rail.rotation.x = Math.PI / 2; rail.position.set(9.2, F2_Y + 2.65, -1.6);
       // Hanging minimalist clothes silhouettes
       const clothCols = ['#f1f5f9', '#cbd5e1', '#94a3b8', '#c46a4a', '#334155', '#e2e8f0'];
-      for (let i = 0; i < 10; i++) {
-        const gm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.46, 0.95 + (i % 3) * 0.14, 0.14),
-          new THREE.MeshStandardMaterial({ color: clothCols[i % clothCols.length], roughness: 0.85 })
-        );
-        gm.position.set(9.22, F2_Y + 2.05, -3.3 + i * 0.36);
-        ward.add(gm);
+      // Share one unit box per finish, keeping the original dimensions and tint.
+      function placeBoxes(parent, items, roughness) {
+        const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(),
+          new THREE.MeshStandardMaterial({roughness}), items.length);
+        const transform = new THREE.Matrix4(), color = new THREE.Color();
+        items.forEach(([x,y,z,w,h,d,tint], i) => {
+          boxes.setMatrixAt(i, transform.makeScale(w,h,d).setPosition(x,y,z));
+          boxes.setColorAt(i, color.set(tint));
+        });
+        parent.add(boxes);
       }
+      placeBoxes(ward, Array.from({length:10}, (_,i) => [
+        9.22, F2_Y + 2.05, -3.3 + i * .36, .46, .95 + (i%3)*.14, .14, clothCols[i%clothCols.length]
+      ]), .85);
       addCoveStrip(ward, 9.0, F2_Y + 3.05, -1.6, 0.04, 0.04, 4.1, '#ffd9a0', 1.2, 2.8);
       ward.add(wardBack, wardGlass, rail);
       g.add(ward);
@@ -264,6 +270,7 @@
       const shelfUnit = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.3, 0.56), MATS.walnutWood);
       shelfUnit.position.set(-6.1, F2_Y + 1.68, -5.74); shelfUnit.castShadow = true;
       shelfGroup.add(shelfUnit);
+      const stacks = [], upright = [];
       const bookTone = ['#e8e2d8', '#cbd5e1', '#475569', '#1e293b', '#c46a4a', '#94a3b8', '#d4ad72'];
       for (let row = 0; row < 4; row++) {
         const baseY = F2_Y + 0.14 + row * 0.74;
@@ -273,12 +280,8 @@
           if ((row * 3 + b) % 6 === 2) {
             // Horizontal stacked books
             for (let s = 0; s < 3; s++) {
-              const stk = new THREE.Mesh(
-                new THREE.BoxGeometry(0.32 - s * 0.03, 0.068, 0.28),
-                new THREE.MeshStandardMaterial({ color: bookTone[(row + b + s) % bookTone.length], roughness: 0.72 })
-              );
-              stk.position.set(slotX, baseY + 0.04 + s * 0.07, -5.62);
-              shelfGroup.add(stk);
+              stacks.push([slotX, baseY + .04 + s * .07, -5.62, .32 - s * .03, .068, .28,
+                bookTone[(row + b + s) % bookTone.length]]);
             }
           } else if ((row * 5 + b) % 7 === 0) {
             // Curated ceramic vase or minimal brass polyhedron accent
@@ -293,12 +296,8 @@
             }
           } else {
             const bkH = 0.4 + (b % 3) * 0.06;
-            const bk = new THREE.Mesh(
-              new THREE.BoxGeometry(0.12 + (b % 2) * 0.04, bkH, 0.34),
-              new THREE.MeshStandardMaterial({ color: bookTone[(row * 5 + b) % bookTone.length], roughness: 0.7 })
-            );
-            bk.position.set(slotX, baseY + bkH * 0.5, -5.65);
-            shelfGroup.add(bk);
+            upright.push([slotX, baseY + bkH * .5, -5.65, .12 + (b%2)*.04, bkH, .34,
+              bookTone[(row * 5 + b) % bookTone.length]]);
             if ((b + row) % 5 === 4) {
               const endBook = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.22), MATS.brushedBrass);
               endBook.position.set(slotX + 0.11, baseY + 0.12, -5.64);
@@ -307,6 +306,8 @@
           }
         }
       }
+      placeBoxes(shelfGroup, stacks, .72);
+      placeBoxes(shelfGroup, upright, .7);
       g.add(shelfGroup);
       registerRealNavObject('study', g, shelfGroup, new THREE.Vector3(6.8, 3.25, 0.95));
 

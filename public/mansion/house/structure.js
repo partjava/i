@@ -9,6 +9,7 @@
       m.position.set(x, y + h / 2, z);
       m.castShadow = true;
       m.receiveShadow = true;
+      m.userData.staticBox = true;
       parent.add(m);
       return m;
     }
@@ -43,6 +44,8 @@
 
       }
       g.position.set(x, y, z);
+      for (const child of g.children) child.userData.staticBox = true;
+      batchDistrictBoxes(g, true);
       parent.add(g);
       return g;
     }
@@ -73,6 +76,7 @@
         const tread = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.075, 0.36), MATS.oakFloor);
         tread.position.set(baseX, baseY + (i + 1) * stepH, startZ - i * stepD);
         tread.castShadow = true; tread.receiveShadow = true;
+        tread.userData.staticBox = true;
         sg.add(tread);
         addCoveStrip(sg, baseX, baseY + (i + 1) * stepH - 0.042, startZ - i * stepD + 0.145, 1.38, 0.02, 0.025, '#38bdf8', 0.6, 2.2);
       }
@@ -91,6 +95,7 @@
       const hand=block(sg,MATS.brushedBrass,baseX-.8,baseY+riseH/2+.92,startZ-run/2+stepD,.062,.08,beamLen);
       hand.rotation.x=rail.rotation.x;
 
+      batchDistrictBoxes(sg, true);
       parent.add(sg);
     }
 

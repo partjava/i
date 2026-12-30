@@ -1,14 +1,24 @@
 'use strict';
 // A distant shoreline, rendered once per lighting preset. The wrap is continuous
 // in azimuth and the horizon stays level when the camera orbits the villa.
-const coast = { effect:{value:0}, time: {value:0}, mode: {value:1}, waterY:-.77, cache:[null,null,null] };
+const coast = { effect:{value:0}, time: {value:0}, mode: {value:1}, waterY:-.77, cache:new Map() };
 function randomStream(seed){
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 }
+function trimSkylineCache(limit) {
+  while (coast.cache.size > limit) {
+    const oldest = coast.cache.keys().next().value;
+    const texture = coast.cache.get(oldest);
+    coast.cache.delete(oldest);
+    texture.dispose();
+  }
+}
 function drawCoast(mode){
   const snow=calendar.season===3, slot=mode+(snow?3:0);
-  if(coast.cache[slot]){
-    coast.city=coast.cache[slot];
+  if(coast.cache.has(slot)){
+    coast.city=coast.cache.get(slot);
+    coast.cache.delete(slot);
+    coast.cache.set(slot,coast.city);
     if(skyMat)skyMat.uniforms.city.value=coast.city;
     return;
   }
@@ -64,7 +74,8 @@ function drawCoast(mode){
   }
   const tex=new THREE.CanvasTexture(c);
   tex.wrapS=THREE.RepeatWrapping;
-  coast.cache[slot]=tex;
+  coast.cache.set(slot,tex);
+  trimSkylineCache(3);
   coast.city=tex;
   if(skyMat)skyMat.uniforms.city.value=tex;
 }

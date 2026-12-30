@@ -88,11 +88,13 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       : null
   );
   const currentFocusRef = useRef<string | null>(initialFocusRef.current);
-  const [iframeSrc] = useState(() =>
+  const [iframeSrc, setIframeSrc] = useState(() =>
     initialFocusRef.current
-      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261230b`
-      : '/mansion/index.html?v=20261230b'
+      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261231b`
+      : '/mansion/index.html?v=20261231b'
   );
+  const [sleeping, setSleeping] = useState(false);
+  const savedView = useRef<string | null>(null);
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeReady, setIframeReady] = useState(false);
   const [loadStage, setLoadStage] = useState('正在准备海岛');
@@ -129,10 +131,10 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   }, []);
 
   // 并发拉取平台统计与当前登录用户的真实学习数据（按账号隔离，游客零伪造数据）
-  const refreshLearningData = useCallback(async () => {
+  const refreshLearningData = useCallback(async (signal: AbortSignal) => {
     const nextPatch: Partial<MansionSyncPayload> = {};
     try {
-      const platRes = await fetch('/api/stats/platform', { cache: 'no-store' });
+      const platRes = await fetch('/api/stats/platform', { cache: 'no-store', signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal });
       if (platRes.ok) {
         const d = unwrapData(await platRes.json().catch(() => null));
         if (d) {
@@ -144,6 +146,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       }
     } catch {}
 
+    if (signal.aborted) return;
     const isLoggedIn = status === 'authenticated' || Boolean(session?.user || user);
     nextPatch.loggedIn = isLoggedIn;
 
@@ -176,7 +179,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
             route: guestActivity.lastVideo.route,
           }
         : undefined;
-      setSyncData((prev) => ({ ...prev, ...nextPatch }));
+      if (!signal.aborted) setSyncData((prev) => ({ ...prev, ...nextPatch }));
       return;
     }
 
@@ -205,14 +208,15 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       : undefined;
 
     const results = await Promise.allSettled([
-      fetch('/api/user/profile', { cache: 'no-store' }),
-      fetch('/api/user/stats', { cache: 'no-store' }),
-      fetch('/api/user/learning-stats', { cache: 'no-store' }),
-      fetch('/api/notes?page=1&limit=1', { cache: 'no-store' }),
-      fetch('/api/study/stats', { cache: 'no-store' }),
-      fetch('/api/pdf-books', { cache: 'no-store' }),
+      fetch('/api/user/profile', { cache: 'no-store', signal }),
+      fetch('/api/user/stats', { cache: 'no-store', signal }),
+      fetch('/api/user/learning-stats', { cache: 'no-store', signal }),
+      fetch('/api/notes?page=1&limit=1', { cache: 'no-store', signal }),
+      fetch('/api/study/stats', { cache: 'no-store', signal }),
+      fetch('/api/pdf-books', { cache: 'no-store', signal }),
     ]);
 
+    if (signal.aborted) return;
     if (results[0].status === 'fulfilled' && results[0].value.ok) {
       const p = unwrapData(await results[0].value.json().catch(() => null));
       if (p) {
@@ -313,18 +317,50 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       }
     }
 
-    setSyncData((prev) => ({ ...prev, ...nextPatch }));
+    if (!signal.aborted) setSyncData((prev) => ({ ...prev, ...nextPatch }));
   }, [session, status, user]);
 
   useEffect(() => {
-    void refreshLearningData();
-  }, [refreshLearningData]);
+    if (!active) return;
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 20000);
+    void refreshLearningData(controller.signal).finally(() => window.clearTimeout(deadline));
+    return () => {
+      window.clearTimeout(deadline);
+      controller.abort();
+    };
+  }, [active, refreshLearningData]);
 
   // 数据更新或 iframe 就绪后主动同步至浮光屿
   useEffect(() => {
-    if (!readyRef.current) return;
+    if (!active || !readyRef.current) return;
     postToMansion({ type: 'MANSION_SYNC_DATA', payload: syncData });
-  }, [syncData, postToMansion]);
+  }, [active, syncData, postToMansion]);
+
+  // Fullscreen overlays keep the route active. Only a route departure evicts the frame.
+  useEffect(() => {
+    if (active && sleeping) {
+      const focus = new URLSearchParams(window.location.search).get('focus');
+      currentFocusRef.current = focus;
+      setIframeSrc('/mansion/index.html?v=20261231b' + (focus ? '&focus=' + encodeURIComponent(focus) : ''));
+      setSyncData(prev => ({ ...prev, initialFocus: focus || undefined }));
+      setSleeping(false);
+    }
+    if (active || sleeping) return;
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const timer = window.setTimeout(() => {
+      if (activeRef.current) return;
+      const child = iframeRef.current?.contentWindow as (Window & { captureWorldView?: () => string }) | null;
+      try { savedView.current = child?.captureWorldView?.() ?? null; } catch { savedView.current = null; }
+      readyRef.current = false;
+      setIframeReady(false);
+      setLoadFailed(false);
+      setErrorMessage(undefined);
+      setLoadStage('正在准备海岛');
+      setSleeping(true);
+    }, memory && memory <= 4 ? 60000 : 120000);
+    return () => window.clearTimeout(timer);
+  }, [active, sleeping]);
 
   // 路由切换时保活浮光屿 WebGL 上下文，暂停/恢复 GPU 渲染并即时同步 URL 聚焦态
   useEffect(() => {
@@ -334,13 +370,11 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     if (!active) {
       setShowRobot(false);
       setShowSanctuary(false);
-      postToMansion({ type: 'MANSION_VISIBILITY', visible: false });
       return;
     }
 
     if (!wasActive && active && readyRef.current) {
       postToMansion({ type: 'MANSION_COMMAND', cmd: 'resume_local_time' });
-      void refreshLearningData();
       const urlFocus = new URLSearchParams(window.location.search).get('focus');
       if (urlFocus && urlFocus !== currentFocusRef.current) {
         currentFocusRef.current = urlFocus;
@@ -350,7 +384,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
         postToMansion({ type: 'MANSION_COMMAND', cmd: 'reset_instant' });
       }
     }
-  }, [active, postToMansion, refreshLearningData]);
+  }, [active, postToMansion]);
 
   // 当离开 /world 或 AI 奶牛猫 / 微观 3D 书房模态层覆盖时，暂停浮光屿后台渲染降低 GPU 消耗
   useEffect(() => {
@@ -420,6 +454,10 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
           setLoadStage('即将进入浮光屿');
           setIframeReady(true);
           postToMansion({ type: 'MANSION_SYNC_DATA', payload: syncDataRef.current });
+          if (savedView.current) {
+            postToMansion({ type: 'MANSION_COMMAND', cmd: 'restore_view', view: savedView.current });
+            savedView.current = null;
+          }
           postToMansion({
             type: 'MANSION_VISIBILITY',
             visible: activeRef.current && !showRobot && !showSanctuary,
@@ -509,7 +547,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
           : 'z-[-1] opacity-0 invisible pointer-events-none'
       }`}
     >
-      <iframe
+      {!sleeping && <iframe
         key={iframeKey}
         ref={iframeRef}
         src={iframeSrc}
@@ -519,7 +557,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
           iframeReady && !loadFailed ? 'opacity-100' : 'opacity-0'
         }`}
         allow="autoplay"
-      />
+      />}
 
       {active && (
         <WorldHorizonLoader

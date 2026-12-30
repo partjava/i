@@ -9,29 +9,55 @@ function emitLoadStage(stageText, progress) {
 }
 
 function pixelRatio() {
-  const isCoarse = matchMedia('(pointer:coarse)').matches;
-  const nativeDpr = devicePixelRatio || 1;
-  const tier = STATE.qualityTier || 'auto';
-  if (tier === 'eco') {
-    return Math.min(nativeDpr, 1.0);
+  const mobile = matchMedia('(pointer:coarse)').matches;
+  const native = devicePixelRatio || 1;
+  const tier = STATE.qualityTier;
+  // Physical pixel budgets apply even to 4K displays and fractional browser zoom.
+  const [budget, ratio] = {
+    eco: [mobile ? 900000 : 1500000, Math.min(native, 1)],
+    standard: [mobile ? 1200000 : 2400000, Math.min(Math.max(native, 1), 1.35)],
+    auto: [mobile ? 1350000 : 3620000, Math.min(Math.max(native, mobile ? 1 : 1.32), 1.8)],
+    high: [mobile ? 1800000 : 4200000, Math.min(Math.max(native, 1.25), 1.85)]
+  }[tier || 'auto'];
+  const capped = Math.min(ratio, Math.sqrt(budget / Math.max(1, innerWidth * innerHeight)));
+  return tier === 'auto' ? capped * STATE.autoDprScale : capped;
+}
+
+function syncRenderSize() {
+  const w = innerWidth, h = innerHeight;
+  if (!renderer || STATE.pageHidden || w < 1 || h < 1) return;
+  const ratio = pixelRatio();
+  const size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== w || size.y !== h || renderer.getPixelRatio() !== ratio) {
+    renderer.setDrawingBufferSize(w, h, ratio);
+    renderer.domElement.style.width = w + 'px';
+    renderer.domElement.style.height = h + 'px';
   }
-  if (tier === 'standard') {
-    return Math.min(Math.max(nativeDpr, 1.0), 1.35);
-  }
-  if (tier === 'high') {
-    const budget = isCoarse ? 1800000 : 4200000;
-    return Math.min(Math.max(nativeDpr, 1.25), 1.85, Math.sqrt(budget / Math.max(1, innerWidth * innerHeight)));
-  }
-  // auto
-  const budget = isCoarse ? 1350000 : 3620000;
-  const base = Math.min(Math.max(nativeDpr, isCoarse ? 1 : 1.32), 1.8, Math.sqrt(budget / Math.max(1, innerWidth * innerHeight)));
-  return Math.max(0.85, base * (STATE.autoDprScale || 1.0));
+  if (STATE.qualityTier === 'eco') composer?.release();
+  else composer?.setSize();
+}
+
+function adaptResolution(step) {
+  if (STATE.qualityTier !== 'auto' || !STATE.firstFrameEmitted || step < .004) return;
+  STATE.fpsAvgMs += (Math.min(step * 1000, 120) - STATE.fpsAvgMs) * .08;
+  const slow = STATE.fpsAvgMs > 38;
+  const fast = STATE.fpsAvgMs < 22;
+  const direction = slow ? -1 : fast ? 1 : 0;
+  if (!direction || STATE.scaleDirection !== direction) STATE.fpsSampleCount = 0;
+  STATE.scaleDirection = direction;
+  if (!direction || ++STATE.fpsSampleCount < (slow ? 60 : 240)) return;
+  STATE.fpsSampleCount = 0;
+  const next = Math.max(.85, Math.min(1, STATE.autoDprScale + direction * .05));
+  if (next === STATE.autoDprScale) return;
+  STATE.autoDprScale = next;
+  syncRenderSize();
 }
 
 function applyQualityTier(tier) {
   const valid = tier === 'eco' || tier === 'standard' || tier === 'high' ? tier : 'auto';
   STATE.qualityTier = valid;
   if (valid === 'auto') {
+    STATE.fpsAvgMs = 16.7;
     STATE.autoDprScale = 1.0;
     STATE.fpsSampleCount = 0;
   }
@@ -39,13 +65,10 @@ function applyQualityTier(tier) {
     localStorage.setItem('hewei_world_quality', valid);
   } catch {}
   if (renderer) {
-    renderer.setPixelRatio(pixelRatio());
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    syncRenderSize();
     renderer.shadowMap.needsUpdate = true;
   }
-  if (composer) {
-    composer.setSize(window.innerWidth, window.innerHeight);
-  }
+
 }
 
 function initScene() {
@@ -61,8 +84,9 @@ function initScene() {
   camera.position.copy(GOD_CAM_POS);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(pixelRatio());
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, pixelRatio());
+  renderer.domElement.style.width = innerWidth + 'px';
+  renderer.domElement.style.height = innerHeight + 'px';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -70,6 +94,39 @@ function initScene() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   canvasContainer.appendChild(renderer.domElement);
+  let restoreTimeout;
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) clearTimeout(restoreTimeout);
+  });
+  const reportLoss = () => dispatchHostMessage({
+    type: 'MANSION_ERROR', message: '图形资源暂时不可用，请重新加载浮光屿。'
+  });
+  renderer.domElement.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    if (STATE.frozen) return;
+    STATE.contextLost = true;
+    window.syncWorldVisibility();
+    clearTimeout(restoreTimeout);
+    restoreTimeout = setTimeout(reportLoss, 12000);
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    if (!STATE.contextLost) return;
+    clearTimeout(restoreTimeout);
+    try {
+      const environment = buildCustomSciFiEnvironment(renderer);
+      scene.environment?.dispose();
+      scene.environment = environment;
+      renderer.shadowMap.needsUpdate = true;
+      refreshAllLiveScreens(null, true);
+      coast.releaseReflection?.();
+      STATE.contextLost = false;
+      STATE.firstFrameEmitted = false;
+      STATE.hasInitialUrlFocus = true;
+      window.syncWorldVisibility();
+    } catch {
+      reportLoss();
+    }
+  });
 
   try {
     scene.environment = buildCustomSciFiEnvironment(renderer);
@@ -108,6 +165,10 @@ function initScene() {
   buildPlinthAndForecourt();
   buildThreeStoryMansion();
   refinePavilion();
+  // Batch only direct static siblings. Doors, glass, pick targets and animated groups stay independent.
+  for (const group of [floor1Group, floor2Group, floor3Group, siteGroup, architectural.roof, ...architectural.screens]) {
+    batchDistrictBoxes(group, true);
+  }
   buildLagoon();
   buildHoloShieldAndScan();
   buildPetsAndBall();

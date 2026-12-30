@@ -196,12 +196,16 @@ export default function Sidebar() {
 
   useEffect(() => {
     let cancelled = false;
+    let pending: AbortController | undefined;
     const loadCourses = () => {
+      pending?.abort();
+      pending = new AbortController();
+      const { signal } = pending;
       Promise.all([
-        fetchCustomCourses().catch(() => []),
-        fetchCustomCategories().catch(() => []),
+        fetchCustomCourses(signal).catch(() => []),
+        fetchCustomCategories(signal).catch(() => []),
       ]).then(([list, cats]) => {
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
         if (Array.isArray(list)) setCustomCourses(list);
         if (Array.isArray(cats)) setCustomCategories(cats);
       });
@@ -210,6 +214,7 @@ export default function Sidebar() {
     window.addEventListener('custom-courses-updated', loadCourses);
     return () => {
       cancelled = true;
+      pending?.abort();
       window.removeEventListener('custom-courses-updated', loadCourses);
     };
   }, [authStatus]);
@@ -222,8 +227,11 @@ export default function Sidebar() {
   useEffect(() => {
     if (authStatus === 'loading') return;
     let cancelled = false;
+    let request: AbortController | undefined;
     const loadRecent = () => {
-      fetch('/api/pdf-books', { headers: { ...getAuthHeaders() }, cache: 'no-store' })
+      request?.abort();
+      request = new AbortController();
+      fetch('/api/pdf-books', { signal: request.signal, headers: { ...getAuthHeaders() }, cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
           if (cancelled || !json?.success || !Array.isArray(json.data)) return;
@@ -249,14 +257,18 @@ export default function Sidebar() {
     window.addEventListener('pdf-library-updated', loadRecent);
     return () => {
       cancelled = true;
+      request?.abort();
       window.removeEventListener('pdf-library-updated', loadRecent);
     };
   }, [authStatus]);
 
   useEffect(() => {
     let cancelled = false;
+    let pending: AbortController | undefined;
     const loadVideoCourses = () => {
-      fetchPublishedVideoCourses()
+      pending?.abort();
+      pending = new AbortController();
+      fetchPublishedVideoCourses(pending.signal)
         .then((list) => {
           if (!cancelled && Array.isArray(list)) {
             setVideoCourses(list);
@@ -268,6 +280,7 @@ export default function Sidebar() {
     window.addEventListener(VIDEO_COURSES_UPDATED_EVENT, loadVideoCourses);
     return () => {
       cancelled = true;
+      pending?.abort();
       window.removeEventListener(VIDEO_COURSES_UPDATED_EVENT, loadVideoCourses);
     };
   }, []);
@@ -616,6 +629,7 @@ export default function Sidebar() {
                                 }`}
                                 ref={(el: HTMLButtonElement | null) => {
                                   if (el) itemRefs.current[item.name] = el;
+                                  else delete itemRefs.current[item.name];
                                 }}
                               >
                                 <span className="truncate">{item.name}</span>

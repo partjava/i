@@ -225,8 +225,8 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   return (json && 'data' in json ? json.data : json) as T;
 }
 
-export async function fetchPublishedVideoCourses(): Promise<VideoCourse[]> {
-  return requestJson<VideoCourse[]>('/api/video-courses');
+export async function fetchPublishedVideoCourses(signal?: AbortSignal): Promise<VideoCourse[]> {
+  return requestJson<VideoCourse[]>('/api/video-courses', { signal: signal ?? AbortSignal.timeout?.(10000) });
 }
 
 export async function fetchPublishedVideoCourseDetail(slug: string): Promise<VideoCourse> {

@@ -157,17 +157,41 @@ let harborMotion;function buildBay(){
   const waterClip=new THREE.Plane(new THREE.Vector3(0,1,0),-coast.waterY);
   const at=new THREE.Vector3(),previousEye=new THREE.Vector3(),previousAim=new THREE.Vector3();
   let last=-10;
+  const clip = [waterClip];
+  const view = new THREE.Frustum(), projection = new THREE.Matrix4();
+  const waterBounds = new THREE.Box3(
+    new THREE.Vector3(-192.5,coast.waterY-2,-192.5),
+    new THREE.Vector3(192.5,coast.waterY+2,192.5)
+  );
+  coast.releaseReflection=()=>{rt.dispose();last=-10;};
   coast.reflect=(sec)=>{
-    if(sec-last<.095 && !STATE.cameraTween && !STATE.liftTween && previousEye.distanceToSquared(camera.position)<.0004 && previousAim.distanceToSquared(controls.target)<.0004 && mirror.aspect===camera.aspect)return;
+    const still=!STATE.cameraTween && !STATE.liftTween &&
+      previousEye.distanceToSquared(camera.position)<.0004 &&
+      previousAim.distanceToSquared(controls.target)<.0004 && mirror.aspect===camera.aspect;
+    const eco=STATE.qualityTier==='eco';
+    const interval=still ? (eco ? .16 : .095) : (eco ? .06 : 0);
+    if(sec-last<interval)return;
+    camera.updateMatrixWorld();
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    view.setFromProjectionMatrix(projection);
+    if(!view.intersectsBox(waterBounds)){last=-10;return;}
+    const narrow=innerWidth<720;
+    rt.setSize(narrow?448:1024,narrow?680:576);
     last=sec;previousEye.copy(camera.position);previousAim.copy(controls.target);
     mirror.copy(camera);mirror.position.y=2*coast.waterY-camera.position.y;
     at.copy(controls.target);at.y=2*coast.waterY-at.y;
     mirror.up.set(0,-1,0);mirror.lookAt(at);mirror.updateMatrixWorld();
     vp.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    const target=renderer.getRenderTarget(), planes=renderer.clippingPlanes;
     sea.visible=false;
-    renderer.clippingPlanes=[waterClip];
-    renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null);
-    renderer.clippingPlanes=[];
-    sea.visible=true;
+    renderer.clippingPlanes=clip;
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.render(scene,mirror);
+    } finally {
+      renderer.setRenderTarget(target);
+      renderer.clippingPlanes=planes;
+      sea.visible=true;
+    }
   };
 }
