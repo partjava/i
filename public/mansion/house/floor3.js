@@ -104,20 +104,28 @@
       const rimRight = rimLeft.clone(); rimRight.position.x = 7.2;
       g.add(architectural.roof);architectural.roof.add(rimFront,rimBack,rimLeft,rimRight);
 
-      // Quantum Cryo-Server Blade Racks & Neural Telemetry Ribbon on 3F Rear Wall (Admin-only Nav: 后台 /admin)
+      // Architectural Obsidian-Brass Data Monoliths on 3F Rear Wall (Admin-only Nav: 管理 /admin)
       const adminRackGroup = new THREE.Group();
       g.add(adminRackGroup);
       [-7.55, -3.35, 2.75, 4.05].forEach((rx) => {
         const rack = new THREE.Group();
-        const cab = new THREE.Mesh(new RoundedBoxGeometry(1.06, 2.72, 0.56, 2, 0.03), MATS.brushedTitanium);
+        const cab = new THREE.Mesh(new RoundedBoxGeometry(1.06, 2.72, 0.56, 2, 0.03), MATS.darkAlum);
         cab.position.y = 1.38; cab.castShadow = true;
         const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.48, 0.03), MATS.smokedGlass);
         door.position.set(0, 1.38, 0.285);
-        rack.add(cab, door);
-        for (let row = 0; row < 8; row++) {
-          const ledCol = row % 3 === 0 ? '#38bdf8' : row % 3 === 1 ? '#10b981' : '#f59e0b';
-          const led = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.045, 0.02), new THREE.MeshStandardMaterial({ color: ledCol, emissive: ledCol, emissiveIntensity: 1.15 }));
-          led.position.set(0, 0.42 + row * 0.27, 0.27);
+        // Slim vertical brass fins & warm-gold crown cap aligning 3F with 1F/2F aesthetic
+        const finL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 2.66, 0.05), MATS.brushedBrass);
+        finL.position.set(-0.48, 1.38, 0.282);
+        const finR = finL.clone(); finR.position.x = 0.48;
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.048, 0.58), MATS.brushedBrass);
+        crown.position.y = 2.75;
+        rack.add(cab, door, finL, finR, crown);
+        for (let row = 0; row < 6; row++) {
+          const ledCol = row % 3 === 0 ? '#d4ad72' : '#7dd3fc';
+          const ledMat = new THREE.MeshStandardMaterial({ color: ledCol, emissive: ledCol, emissiveIntensity: 0.68, roughness: 0.2 });
+          emissiveAccents.push({ mat: ledMat, day: 0.45, night: 0.78 });
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.016, 0.016), ledMat);
+          led.position.set(0, 0.62 + row * 0.34, 0.27);
           rack.add(led);
         }
         rack.position.set(rx, F3_Y + 0.04, -4.68);
@@ -126,10 +134,7 @@
       registerRealNavObject('admin', g, adminRackGroup, new THREE.Vector3(1.3, 2.7, 0.9));
       const ribFrame = new THREE.Mesh(new RoundedBoxGeometry(3.0, 1.55, 0.08, 2, 0.02), MATS.darkAlum);
       ribFrame.position.set(-5.45, F3_Y + 1.92, -4.90);
-      const ribScrMat = new THREE.MeshStandardMaterial({
-        map: makeAICoreScreenTexture(), emissive: '#38bdf8', emissiveMap: makeAICoreScreenTexture(), emissiveIntensity: 0.72, roughness: 0.1
-      });
-      emissiveAccents.push({ mat: ribScrMat, day: 0.55, night: 1.55 });
+      const ribScrMat = createScreenMaterial(makeKnowledgeWallTexture(), { day: 0.92, night: 0.96 });
       const ribScr = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 1.40), ribScrMat);
       ribScr.position.set(-5.45, F3_Y + 1.92, -4.85);
       g.add(ribFrame, ribScr);
@@ -188,16 +193,18 @@
       addWarmLight(g, 4.8, F3_Y + 2.9, 0.4, '#ffdfb3', 1.3, 3.6, 10);
       addWarmLight(g, -4.6, F3_Y + 2.9, -0.4, '#a5f3fc', 1.2, 3.4, 10);
 
-      // Rooftop Sky Garden Linear Planters with Ornamental Grasses & Sculptural Trees
-      const roofTree1 = createRealisticOliveTree(0.85);
-      roofTree1.position.set(-9.0, F3_Y + 0.05, .1);
+      // Rooftop Sky Garden Linear Planters with Ornamental Grasses & Sculptural Trees (clear of walls!)
+      const roofTree1 = createRealisticOliveTree(0.72);
+      roofTree1.position.set(-9.55, F3_Y + 0.05, 1.85);
       const roofTree2 = createRealisticOliveTree(0.8);
       roofTree2.position.set(8.3, F3_Y + 0.05, -5.2);
       g.add(roofTree1, roofTree2);
 
-      // Livable Futuristic Curved Lounge Sofa (RoundedBoxGeometry) & Smoked-Glass Table + Area Light
-
+      // Livable Curved Lounge Sofa on round oatmeal rug + accent pillows + glass tea set & warm lamp
       const lounge3F = new THREE.Group();
+      const rug3F = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.55, 0.03, 40), MATS.boucleCream);
+      rug3F.position.set(4.5, F3_Y + 0.06, -0.3); rug3F.receiveShadow = true;
+      lounge3F.add(rug3F);
       for (let i = 0; i < 5; i++) {
         const a = -0.6 + i * 0.3;
         const seg = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.42, 0.92, 3, 0.08), MATS.boucleCream);
@@ -207,12 +214,37 @@
         bk.position.set(4.5 + Math.cos(a) * 2.02, F3_Y + 0.6, -0.3 + Math.sin(a) * 2.02);
         bk.rotation.y = -a + Math.PI / 2; bk.castShadow = true;
         lounge3F.add(seg, bk);
+        if (i === 0 || i === 2 || i === 4) {
+          const pil = new THREE.Mesh(
+            new RoundedBoxGeometry(0.38, 0.28, 0.14, 3, 0.05),
+            i === 2 ? MATS.slateFabric : MATS.terracottaLinen
+          );
+          pil.position.set(4.5 + Math.cos(a) * 1.72, F3_Y + 0.58, -0.3 + Math.sin(a) * 1.72);
+          pil.rotation.y = -a + Math.PI / 2;
+          lounge3F.add(pil);
+        }
       }
       const t3F = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.06, 28), MATS.smokedGlass);
       t3F.position.set(4.5, F3_Y + 0.46, -0.3);
       const t3FBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.4, 20), MATS.brushedTitanium);
       t3FBase.position.set(4.5, F3_Y + 0.23, -0.3);
-      lounge3F.add(t3F, t3FBase);
+      // Glass teapot, 2 teacups & low warm ambient lamp
+      const teaPot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), MATS.smokedGlass);
+      teaPot.scale.set(1, 0.82, 1); teaPot.position.set(4.36, F3_Y + 0.57, -0.36);
+      const teaLid = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 12), MATS.brushedBrass);
+      teaLid.position.set(4.36, F3_Y + 0.66, -0.36);
+      [[4.6, -0.2], [4.5, -0.06]].forEach(([cx, cz]) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.06, 12), MATS.boucleCream);
+        cup.position.set(cx, F3_Y + 0.52, cz);
+        lounge3F.add(cup);
+      });
+      const tLamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.11, 0.18, 16),
+        new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#f5b951', emissiveIntensity: 0.95, roughness: 0.25 })
+      );
+      tLamp.position.set(4.68, F3_Y + 0.58, -0.52);
+      emissiveAccents.push({ mat: tLamp.material, day: 0.4, night: 1.4 });
+      lounge3F.add(t3F, t3FBase, teaPot, teaLid, tLamp);
       g.add(lounge3F);
 
       // (A) 3F CENTERPIECE — PRECISION QUANTUM NEURAL REACTOR & SEGMENTED BIOMIMETIC AI DRONE
@@ -220,6 +252,9 @@
       // Multi-tiered Machined Titanium Reactor Well with Cooling Louvers & Smoked Glass Deck
       const daisOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 2.04, 0.24, 48), MATS.aeroPearlSlab);
       daisOuter.position.y = 0.12; daisOuter.receiveShadow = true; daisOuter.castShadow = true;
+      const daisBrassTrim = new THREE.Mesh(new THREE.TorusGeometry(2.01, 0.022, 10, 56), MATS.brushedBrass);
+      daisBrassTrim.rotation.x = Math.PI / 2; daisBrassTrim.position.y = 0.06;
+      aiHub.add(daisBrassTrim);
       const daisBevel = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.84, 0.08, 48), MATS.brushedTitanium);
       daisBevel.position.y = 0.26;
       const daisGlass = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.48, 0.04, 40), MATS.smokedGlass);
@@ -308,15 +343,11 @@
       const aiTerm = new THREE.Group();
       const termStand = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.16, 0.94, 16), MATS.brushedTitanium);
       termStand.position.y = 0.47;
-      const termScrMat = new THREE.MeshStandardMaterial({
-        map: makeAICoreScreenTexture(), emissive: '#38bdf8', emissiveMap: makeAICoreScreenTexture(),
-        emissiveIntensity: 0.92, transparent: true, opacity: 0.94
-      });
-      emissiveAccents.push({ mat: termScrMat, day: 0.75, night: 1.45 });
+      const termScrMat = createScreenMaterial(makeAICoreScreenTexture(), { day: 0.94, night: 0.98, transparent: true, opacity: 0.96 });
       const termScr = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.7, 0.036), termScrMat);
       termScr.position.set(0, 1.12, 0); termScr.rotation.x = -0.22;
       aiTerm.add(termStand, termScr);
-      aiTerm.position.set(0, 0.16, 1.55);
+      aiTerm.position.set(0, 0.16, 1.74);
       aiHub.add(aiTerm);
 
       // Precision Segmented Ceramic-Titanium AI Companion Bot (Optical Visor + Side Thruster Pods!)
@@ -420,10 +451,12 @@
 
       nodePositions.forEach((p, idx) => {
         const rad = idx === 0 ? 0.14 : 0.072;
-        const col = idx === 0 ? '#f0f9ff' : idx % 3 === 0 ? '#38bdf8' : idx % 3 === 1 ? '#818cf8' : '#2dd4bf';
+        const col = idx === 0 ? '#e5c38a' : idx % 3 === 0 ? '#38bdf8' : idx % 3 === 1 ? '#818cf8' : '#2dd4bf';
+        const nodeMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: idx === 0 ? 0.72 : 0.58, roughness: 0.25 });
+        emissiveAccents.push({ mat: nodeMat, day: 0.42, night: 0.68 });
         const node = new THREE.Mesh(
           new THREE.OctahedronGeometry(rad, 1),
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.35, roughness: 0.15 })
+          nodeMat
         );
         node.position.copy(p);
         holoGroup.add(node);
@@ -433,7 +466,12 @@
         new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.45 })
       );
       holoRing.rotation.x = Math.PI / 2; holoRing.position.y = -0.38;
-      holoGroup.add(holoRing);
+      const holoGoldRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.86, 0.014, 8, 48),
+        MATS.brushedBrass
+      );
+      holoGoldRing.rotation.x = Math.PI / 2 + 0.34; holoGoldRing.position.y = 0.06;
+      holoGroup.add(holoRing, holoGoldRing);
       graphObj.add(holoGroup);
 
       // Sculpted Pod Accent Chairs flanking the Knowledge Table
@@ -513,7 +551,7 @@
         holoGroup.visible = holoMode === 0;
         algoHoloGroup.visible = holoMode === 1;
         if (typeof showToast === 'function') {
-          showToast(holoMode === 0 ? '🌌 已切换：3D 星环知识宇宙投影' : '📊 已切换：3D 算法排序 & 神经网络流形');
+          showToast(holoMode === 0 ? '已切换：立体知识星环' : '已切换：算法排序与神经网络演示');
         }
       };
 

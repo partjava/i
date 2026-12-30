@@ -37,7 +37,7 @@
       addArchWall(g, -10.05, 0, -0.8, 0.32, 0.72, 3.8, MATS.whiteArch);
       addArchWall(g, -10.05, 2.95, -0.8, 0.32, 0.7, 3.8, MATS.whiteArch);
       addGlassCurtainWall(g, -10.05, 0.72, -0.8, 3.8, 2.23, true, 2);
-      // Twin illuminated architectural display niches on left living room wall
+      // Twin illuminated architectural display niches + framed ink landscape art on left living room wall
       [-4.9, -3.5].forEach((nz) => {
         const niche = new THREE.Mesh(new RoundedBoxGeometry(0.16, 1.65, 0.92, 2, 0.02), MATS.warmPlaster);
         niche.position.set(-9.84, 1.72, nz);
@@ -48,6 +48,17 @@
         vase.position.set(-9.8, 1.68, nz);
         g.add(niche, shelf, vase);
       });
+      // New-Chinese ink misty mountain artwork in slim walnut frame
+      const livArt = new THREE.Group();
+      const artFrame = new THREE.Mesh(new RoundedBoxGeometry(0.06, 1.56, 1.18, 2, 0.015), MATS.walnutWood);
+      const artCanvas = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.06, 1.44),
+        new THREE.MeshStandardMaterial({ map: makeInkLandscapeArtTexture(0), roughness: 0.72, metalness: 0.02 })
+      );
+      artCanvas.rotation.y = Math.PI / 2; artCanvas.position.x = 0.034;
+      livArt.add(artFrame, artCanvas);
+      livArt.position.set(-9.85, 1.88, 1.38);
+      g.add(livArt);
       addArchWall(g, 10.05, 0, -3.2, 0.32, 3.65, 6.0, MATS.concreteGrey);   // Right kitchen back armor wall
       addCoveStrip(g, 10.23, 1.9, -3.2, 0.04, 0.05, 5.8, '#38bdf8', 0.85, 2.3);
       addGlassCurtainWall(g, 10.05, 0, 2.8, 5.8, 3.6, true, 3);             // Right dining floor-to-ceiling glass
@@ -105,6 +116,16 @@
       entryBench.add(ebBase, ebCush);
       entryBench.position.set(1.48, 0.03, -0.5); entryBench.rotation.y = -Math.PI / 2;
       g.add(entryBench);
+      // Tall travertine foyer vase with slender dried branches
+      const fVase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.72, 16), MATS.travertine);
+      fVase.position.set(1.52, 0.4, -1.55); fVase.castShadow = true;
+      g.add(fVase);
+      [[0.08, 0.2], [-0.07, -0.18], [0.02, -0.1]].forEach(([rx, rz]) => {
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.92, 6), MATS.walnutWood);
+        branch.position.set(1.52 + rx * 0.6, 1.05, -1.55 + rz * 0.4);
+        branch.rotation.set(rx * 1.4, 0, rz * 1.4);
+        g.add(branch);
+      });
 
 
       addWarmLight(g, -5.8, 3.25, -0.6, '#ffcf96', 0.9, 2.2, 12);
@@ -128,19 +149,16 @@
       const legR = legL.clone(); legR.position.x = 0.74;
       const panelStand = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.46, 0.055, 2, 0.018), MATS.darkAlum);
       panelStand.position.set(-0.34, 1.24, -0.02); panelStand.rotation.x = -0.25;
-      const foyerScrMat = new THREE.MeshStandardMaterial({
-        map: makeFoyerHomePanelTexture(), emissive: '#38bdf8', emissiveMap: makeFoyerHomePanelTexture(), emissiveIntensity: 0.95
-      });
-      emissiveAccents.push({ mat: foyerScrMat, day: 0.7, night: 1.85 });
+      const foyerScrMat = createScreenMaterial(makeFoyerHomePanelTexture(), { day: 0.94, night: 0.98 });
       const foyerScr = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.39), foyerScrMat);
       foyerScr.position.z = 0.03;
       panelStand.add(foyerScr);
 
-      // Hovering 3D Layered Architectural Citadel Hologram + Micro VTOL Ring
+      // Hovering 3D Layered Architectural Citadel Hologram + Warm-Gold Accent Ring
       const miniHouseHolo = new THREE.Group();
       miniHouseHolo.position.set(0.42, 1.38, 0.0);
-      const holoWireMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', wireframe: true, transparent: true, opacity: 0.72 });
-      const holoSlabMat = new THREE.MeshBasicMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.22 });
+      const holoWireMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true, opacity: 0.68 });
+      const holoSlabMat = new THREE.MeshBasicMaterial({ color: '#0ea5e9', transparent: true, opacity: 0.18 });
       [0, 0.16, 0.32].forEach((hy, idx) => {
         const w = 0.56 - idx * 0.06;
         const wire = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.32), holoWireMat);
@@ -151,7 +169,7 @@
       });
       const miniPad = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.008, 6, 18), MATS.plasmaCyan);
       miniPad.rotation.x = Math.PI / 2; miniPad.position.set(-0.26, 0.28, 0.08);
-      const miniRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.01, 6, 36), MATS.plasmaCyan);
+      const miniRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.01, 6, 36), MATS.brushedBrass);
       miniRing.rotation.x = Math.PI / 2; miniRing.position.y = -0.14;
       miniHouseHolo.add(miniPad, miniRing);
 
@@ -187,23 +205,54 @@
         pil.position.set(px, py, pz); pil.rotation.z = rz; pil.castShadow = true;
         sofa.add(pil);
       });
+      // Soft folded terracotta/oatmeal cashmere throw blanket draped over chaise arm
+      const throwTop = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.055, 0.68, 3, 0.022), MATS.terracottaLinen);
+      throwTop.position.set(-8.02, 0.515, -0.35); throwTop.rotation.y = 0.14; throwTop.castShadow = true;
+      const throwDrop = new THREE.Mesh(new RoundedBoxGeometry(0.74, 0.34, 0.06, 3, 0.022), MATS.terracottaLinen);
+      throwDrop.position.set(-8.02, 0.34, -0.66); throwDrop.rotation.set(0.08, 0.14, 0);
+      sofa.add(throwTop, throwDrop);
       sofa.add(baseLong, backLong, chaise, backSide);
       g.add(sofa);
+      // Small travertine cylindrical side table & warm glass candle beside sofa
+      const sideTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.46, 20), MATS.travertine);
+      sideTbl.position.set(-3.28, 0.26, 1.88); sideTbl.castShadow = true;
+      const candleJar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, 0.11, 14),
+        new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: '#f59e0b', emissiveIntensity: 0.95, transparent: true, opacity: 0.85, roughness: 0.25 })
+      );
+      candleJar.position.set(-3.28, 0.54, 1.88);
+      emissiveAccents.push({ mat: candleJar.material, day: 0.4, night: 1.45 });
+      g.add(sideTbl, candleJar);
 
-      // Sculptural Chamfered Glass & Pearl-White Coffee Table + Dual Wireless Controllers + Tactical Hologram (Nav: 游戏 /tools/game)
+      // Sculptural Chamfered Glass & Pearl-White Coffee Table + Dual Wireless Controllers + Tea Tray & Art Books
       const gameLoungeGroup = new THREE.Group(); g.add(gameLoungeGroup);
       const cTable = new THREE.Mesh(new RoundedBoxGeometry(2.38, 0.32, 1.4, 3, 0.05), MATS.aeroPearlSlab);
       cTable.position.set(-5.7, 0.24, -0.35); cTable.castShadow = true; cTable.receiveShadow = true;
       const cTableTop = new THREE.Mesh(new RoundedBoxGeometry(2.28, 0.035, 1.3, 2, 0.012), MATS.smokedGlass);
       cTableTop.position.set(-5.7, 0.42, -0.35);
-      addCoveStrip(g, -5.7, 0.06, -0.35, 2.15, 0.025, 1.2, '#38bdf8', 0.45, 1.4);
+      addCoveStrip(g, -5.7, 0.06, -0.35, 2.15, 0.025, 1.2, '#d4ad72', 0.35, 1.15);
       const tacOrb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.18, 1),
-        new THREE.MeshBasicMaterial({ color: '#60a5fa', wireframe: true, transparent: true, opacity: 0.72 })
+        new THREE.OctahedronGeometry(0.15, 1),
+        new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true, opacity: 0.65 })
       );
       tacOrb.position.set(-5.7, 0.72, -0.35);
+      const tacHalo = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.01, 8, 32), MATS.brushedBrass);
+      tacHalo.rotation.x = Math.PI / 2 + 0.28; tacHalo.position.set(-5.7, 0.72, -0.35);
+      // Wooden tea tray + 2 ceramic cups + 2 staggered art books
+      const tray = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.024, 0.38, 2, 0.01), MATS.walnutWood);
+      tray.position.set(-6.18, 0.448, -0.68);
+      [[-6.3, -0.68], [-6.05, -0.68]].forEach(([cx, cz]) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.04, 0.08, 14), MATS.boucleCream);
+        cup.position.set(cx, 0.495, cz);
+        gameLoungeGroup.add(cup);
+      });
+      const bk1 = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.036, 0.26, 2, 0.006), MATS.charcoalCab);
+      bk1.position.set(-5.12, 0.456, -0.72); bk1.rotation.y = 0.12;
+      const bk2 = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.032, 0.22, 2, 0.006), MATS.warmPlaster);
+      bk2.position.set(-5.12, 0.49, -0.72); bk2.rotation.y = -0.06;
+      gameLoungeGroup.add(tray, bk1, bk2, tacHalo);
       // Two sculpted dual-grip wireless gamepads resting on coffee table
-      [[-6.35, -0.25, 0.35], [-5.02, -0.42, -0.42]].forEach(([gx, gz, ry]) => {
+      [[-6.35, -0.18, 0.35], [-5.02, -0.28, -0.42]].forEach(([gx, gz, ry]) => {
         const pad = new THREE.Group();
         const body = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.04, 0.13, 2, 0.016), MATS.whiteArch);
         const gripL = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.038, 0.16, 2, 0.015), MATS.charcoalCab);
@@ -218,7 +267,9 @@
       gameLoungeGroup.add(cTable, cTableTop, tacOrb);
       registerRealNavObject('game', g, gameLoungeGroup, new THREE.Vector3(2.8, 1.1, 1.8), new THREE.Vector3(), (t, h) => {
         tacOrb.rotation.y = t * (0.7 + h * 1.5);
+        tacHalo.rotation.z = -t * (0.55 + h * 1.2);
         tacOrb.position.y = 0.72 + Math.sin(t * 2.2) * 0.04 + h * 0.14;
+        tacHalo.position.y = tacOrb.position.y;
       });
 
       // Warm Arching Metallic Designer Floor Lamp
@@ -265,10 +316,7 @@
       addCoveStrip(gameSetup, -6.0, 0.16, -5.06, 4.4, 0.028, 0.04, '#6366f1', 0.65, 2.0);
       const tvBezel = new THREE.Mesh(new RoundedBoxGeometry(3.68, 2.1, 0.065, 2, 0.02), MATS.darkAlum);
       tvBezel.position.set(-6.0, 2.0, -5.8); tvBezel.castShadow = true;
-      const tvScrMat = new THREE.MeshStandardMaterial({
-        map: makeHomeHeroScreenTexture(), emissive: '#D4AD72', emissiveMap: makeHomeHeroScreenTexture(), emissiveIntensity: 0.65, roughness: 0.08
-      });
-      emissiveAccents.push({ mat: tvScrMat, day: 0.65, night: 1.65 });
+      const tvScrMat = createScreenMaterial(makeHomeHeroScreenTexture(), { day: 0.94, night: 0.98, roughness: 0.72, metalness: 0.0 });
       const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(3.52, 1.96), tvScrMat);
       tvScr.position.z = 0.036;
       tvBezel.add(tvScr);
@@ -363,10 +411,14 @@
         cab.position.set(6.5 + Math.cos(a) * 0.22, 3.02, 2.35 + Math.sin(a) * 0.22);
         floor2Group.add(cab);
       });
-      const dHalo1 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.02, 8, 36), MATS.plasmaCyan);
-      dHalo1.rotation.x = Math.PI / 2 + 0.14; dHalo1.position.set(6.5, 2.55, 2.35);
-      const dHalo2 = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.018, 8, 32), new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#f5b951', emissiveIntensity: 1.5 }));
-      dHalo2.rotation.x = Math.PI / 2 - 0.18; dHalo2.position.set(6.5, 2.68, 2.35);
+      // Warm Champagne-Gold & Alabaster Dual Halo Chandelier over Dining Table
+      const dHalo1Mat = new THREE.MeshStandardMaterial({ color: '#f6d399', emissive: '#e8b86d', emissiveIntensity: 0.95, roughness: 0.25 });
+      const dHalo2Mat = new THREE.MeshStandardMaterial({ color: '#fff8eb', emissive: '#f5d59c', emissiveIntensity: 1.05, roughness: 0.28 });
+      emissiveAccents.push({ mat: dHalo1Mat, day: 0.6, night: 1.35 }, { mat: dHalo2Mat, day: 0.65, night: 1.45 });
+      const dHalo1 = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.024, 10, 40), dHalo1Mat);
+      dHalo1.rotation.x = Math.PI / 2 + 0.12; dHalo1.position.set(6.5, 2.55, 2.35);
+      const dHalo2 = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.022, 10, 36), dHalo2Mat);
+      dHalo2.rotation.x = Math.PI / 2 - 0.15; dHalo2.position.set(6.5, 2.68, 2.35);
       // Kitchen Countertop Lifestyle Details (Espresso Machine, Smart Recipe Tablet, Fruit Bowl)
       const espMachine = new THREE.Group();
       const espBody = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.42, 0.34, 2, 0.03), MATS.brushedTitanium);
@@ -414,12 +466,32 @@
       dTableTop.position.set(6.5, 0.82, 2.35); dTableTop.castShadow = true; dTableTop.receiveShadow = true;
       const dTablePed = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 0.78, 18), MATS.darkAlum);
       dTablePed.position.set(6.5, 0.41, 2.35); dTablePed.castShadow = true;
-      const centerpiece = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.12, 16), MATS.warmPlaster);
-      centerpiece.position.set(6.5, 0.92, 2.35);
-      g.add(dTableTop, dTablePed, centerpiece);
+      // Sculpted ceramic wide vase with foliage twigs
+      const vaseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.28, 18), MATS.boucleCream);
+      vaseBody.position.set(6.5, 0.99, 2.35);
+      const vaseNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.12, 16), MATS.boucleCream);
+      vaseNeck.position.set(6.5, 1.18, 2.35);
+      g.add(dTableTop, dTablePed, vaseBody, vaseNeck);
+      [[0.12, 0.08], [-0.1, 0.1], [0.02, -0.12]].forEach(([dx, dz]) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.56, 6), MATS.walnutWood);
+        stem.position.set(6.5 + dx * 0.5, 1.42, 2.35 + dz * 0.5);
+        stem.rotation.set(dz * 1.4, 0, -dx * 1.4);
+        const leafCluster = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), MATS.foliageOlive);
+        leafCluster.scale.set(1.2, 0.7, 1.0);
+        leafCluster.position.set(6.5 + dx * 1.3, 1.66, 2.35 + dz * 1.3);
+        g.add(stem, leafCluster);
+      });
 
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.3;
+        // Ceramic dinner plate & slim brass cutlery along table edge
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.018, 20), MATS.boucleCream);
+        plate.position.set(6.5 + Math.cos(a) * 0.92, 0.87, 2.35 + Math.sin(a) * 0.92);
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.2), MATS.brushedBrass);
+        fork.position.set(6.5 + Math.cos(a + 0.21) * 0.92, 0.87, 2.35 + Math.sin(a + 0.21) * 0.92);
+        fork.rotation.y = -a - Math.PI / 2;
+        g.add(plate, fork);
+
         const ch = new THREE.Group();
         const seat = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.09, 0.52, 3, 0.03), MATS.boucleCream);
         seat.position.y = 0.48; seat.castShadow = true;
@@ -436,20 +508,19 @@
         g.add(ch);
       }
 
-      // REAL NAV OBJECT: Flush-Mounted Transparent Smart Home Data Analytics Glass Wall (数据 /data)
+      // REAL NAV OBJECT: Slim-Bezel Smart Learning Calendar Display (记录 /profile)
       const dataWall = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.45, 2.65), MATS.darkAlum);
-      frame.position.set(2.35, 1.65, 1.35); frame.castShadow = true;
-      const dataScrMat = new THREE.MeshStandardMaterial({
-        map: makeSmartDataGlassTexture(), emissive: '#10b981', emissiveMap: makeSmartDataGlassTexture(),
-        emissiveIntensity: 0.72, transparent: true, opacity: 0.94, roughness: 0.1
-      });
-      emissiveAccents.push({ mat: dataScrMat, day: 0.65, night: 1.75 });
+      const frame = new THREE.Mesh(new RoundedBoxGeometry(0.11, 2.02, 2.62, 2, 0.025), MATS.darkAlum);
+      frame.position.set(2.35, 1.75, 1.35); frame.castShadow = true;
+      const dataBezelTrim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.04, 2.64), MATS.brushedTitanium);
+      dataBezelTrim.position.set(2.35, 1.75, 1.35);
+      dataBezelTrim.scale.set(0.5, 0.995, 0.995);
+      const dataScrMat = createScreenMaterial(makeSmartDataGlassTexture(), { day: 0.92, night: 0.96, roughness: 0.65, metalness: 0.0 });
       const dataScrR = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 1.85), dataScrMat);
-      dataScrR.rotation.y = Math.PI / 2; dataScrR.position.set(2.43, 1.75, 1.35);
+      dataScrR.rotation.y = Math.PI / 2; dataScrR.position.set(2.412, 1.75, 1.35);
       const dataScrL = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 1.85), dataScrMat);
-      dataScrL.rotation.y = -Math.PI / 2; dataScrL.position.set(2.27, 1.75, 1.35);
-      dataWall.add(frame, dataScrR, dataScrL);
+      dataScrL.rotation.y = -Math.PI / 2; dataScrL.position.set(2.288, 1.75, 1.35);
+      dataWall.add(frame, dataBezelTrim, dataScrR, dataScrL);
       g.add(dataWall);
       registerRealNavObject('data', g, dataWall, new THREE.Vector3(0.9, 2.5, 2.8));
     }

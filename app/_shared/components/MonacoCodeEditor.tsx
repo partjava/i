@@ -54,6 +54,7 @@ import { useStandaloneExecution } from './useStandaloneExecution';
 import InlineCodePatchModal, { CodePatchData } from './InlineCodePatchModal';
 import VisualExecutionTracePlayer from './VisualExecutionTracePlayer';
 import { emitPetCompanionEvent } from '@shared/lib/pet-companion-bus';
+import { recordLastCode } from '@shared/lib/world-activity';
 
 interface MonacoCodeEditorProps {
   className?: string;
@@ -1150,7 +1151,10 @@ ${output ? `### 终端运行输出\n\`\`\`\n${output}\n\`\`\`\n` : ''}
                 </div>
                 <textarea
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    recordLastCode(currentLangConfig.fileName, language);
+                  }}
                   className="w-full flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl font-mono text-sm text-slate-100 focus:outline-none focus:border-indigo-500 custom-scrollbar resize-none"
                   placeholder="在此输入代码..."
                 />
@@ -1160,7 +1164,10 @@ ${output ? `### 终端运行输出\n\`\`\`\n${output}\n\`\`\`\n` : ''}
                 height="100%"
                 language={monacoLanguageMap[language] || language}
                 value={code}
-                onChange={(value) => setCode(value || '')}
+                onChange={(value) => {
+                  setCode(value || '');
+                  recordLastCode(currentLangConfig.fileName, language);
+                }}
                 beforeMount={registerAtomOneThemes}
                 onMount={handleEditorDidMount}
                 theme={theme}

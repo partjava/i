@@ -7,7 +7,9 @@ import { X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useUser } from '../providers/UserProvider';
 import { getEffectiveVipLevel } from '../lib/vip-tiers';
+import { readWorldActivity } from '../lib/world-activity';
 import { ALGORITHM_REGISTRY } from './visualizer/registry';
+import WorldHorizonLoader from './WorldHorizonLoader';
 
 const AI3DRobot = dynamic(() => import('./AI3DRobot'), { ssr: false });
 
@@ -24,6 +26,7 @@ interface MansionSyncPayload {
   algosCount: number;
   chaptersCount: number;
   studyHours: number;
+  todayStudyMinutes: number;
   notesCount: number;
   badgesCount: number;
   streakDays: number;
@@ -31,6 +34,11 @@ interface MansionSyncPayload {
   challengeStage: number;
   heatmap?: number[];
   latestNoteTitle?: string;
+  latestNoteId?: number;
+  lastCourse?: { title: string; route: string };
+  lastCode?: { fileName: string; language: string };
+  lastVideo?: { courseTitle: string; lessonTitle: string; route: string };
+  lastBook?: { title: string; id: number };
 }
 
 function unwrapData(raw: unknown): Record<string, any> | null {
@@ -41,6 +49,27 @@ function unwrapData(raw: unknown): Record<string, any> | null {
   }
   return obj;
 }
+
+const DEFAULT_SYNC_PAYLOAD: MansionSyncPayload = {
+  theme: 'dark',
+  loggedIn: false,
+  nickname: '',
+  vipLevel: 0,
+  isAdmin: false,
+  defaultWorldHome: false,
+  challengesCount: 215,
+  algosCount: ALGORITHM_REGISTRY.length,
+  chaptersCount: 518,
+  studyHours: 0,
+  todayStudyMinutes: 0,
+  notesCount: 0,
+  badgesCount: 0,
+  streakDays: 0,
+  challengePassed: 0,
+  challengeStage: 1,
+};
+
+const LOAD_TIMEOUT_MS = 12000;
 
 export default function MansionWorldHost({ active }: { active: boolean }) {
   const router = useRouter();
@@ -61,32 +90,21 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   const currentFocusRef = useRef<string | null>(initialFocusRef.current);
   const [iframeSrc] = useState(() =>
     initialFocusRef.current
-      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}`
-      : '/mansion/index.html'
+      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261229e`
+      : '/mansion/index.html?v=20261229e'
   );
+  const [iframeKey, setIframeKey] = useState(0);
   const [iframeReady, setIframeReady] = useState(false);
+  const [loadStage, setLoadStage] = useState('正在准备海岛');
+  const [loadProgress, setLoadProgress] = useState(14);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+
   const [showRobot, setShowRobot] = useState(false);
   const [showSanctuary, setShowSanctuary] = useState(false);
   const [sanctuaryLoaded, setSanctuaryLoaded] = useState(false);
 
-  const [syncData, setSyncData] = useState<MansionSyncPayload>({
-    theme: 'dark',
-    loggedIn: false,
-    nickname: '',
-    vipLevel: 0,
-    isAdmin: false,
-    defaultWorldHome: false,
-    challengesCount: 215,
-    algosCount: ALGORITHM_REGISTRY.length,
-    chaptersCount: 467,
-    studyHours: 0,
-    notesCount: 0,
-    badgesCount: 0,
-    streakDays: 0,
-    challengePassed: 0,
-    challengeStage: 1,
-  });
-
+  const [syncData, setSyncData] = useState<MansionSyncPayload>(DEFAULT_SYNC_PAYLOAD);
   const syncDataRef = useRef(syncData);
   syncDataRef.current = syncData;
 
@@ -111,118 +129,197 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     }));
   }, []);
 
-  // 并发拉取平台统计与当前登录用户的真实学习数据（容错降级，游客模式零报错）
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadData = async () => {
-      const nextPatch: Partial<MansionSyncPayload> = {};
-      try {
-        const platRes = await fetch('/api/stats/platform', { cache: 'no-store' });
-        if (platRes.ok) {
-          const d = unwrapData(await platRes.json().catch(() => null));
-          if (d) {
-            if (typeof d.users === 'number') nextPatch.platformUsers = d.users;
-            if (typeof d.challenges === 'number' && d.challenges > 0) {
-              nextPatch.challengesCount = d.challenges;
-            }
-          }
-        }
-      } catch {}
-
-      const isLoggedIn = status === 'authenticated' || Boolean(session?.user || user);
-      nextPatch.loggedIn = isLoggedIn;
-
-      if (isLoggedIn) {
-        const nickname =
-          user?.name ||
-          session?.user?.name ||
-          user?.email?.split('@')[0] ||
-          session?.user?.email?.split('@')[0] ||
-          '';
-        if (nickname) nextPatch.nickname = nickname;
-
-        const results = await Promise.allSettled([
-          fetch('/api/user/profile', { cache: 'no-store' }),
-          fetch('/api/user/stats', { cache: 'no-store' }),
-          fetch('/api/user/learning-stats', { cache: 'no-store' }),
-          fetch('/api/notes?page=1&limit=1', { cache: 'no-store' }),
-        ]);
-
-        if (results[0].status === 'fulfilled' && results[0].value.ok) {
-          const p = unwrapData(await results[0].value.json().catch(() => null));
-          if (p) {
-            if (p.nickname || p.name) nextPatch.nickname = String(p.nickname || p.name);
-            nextPatch.vipLevel = getEffectiveVipLevel(p as any);
-            const role = String(p.role || p.userRole || '').toUpperCase();
-            nextPatch.isAdmin = Boolean(
-              p.isAdmin || p.isCeo || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'CEO'
-            );
-          }
-        }
-
-        if (results[1].status === 'fulfilled' && results[1].value.ok) {
-          const st = unwrapData(await results[1].value.json().catch(() => null));
-          if (st) {
-            if (typeof st.totalNotes === 'number') nextPatch.notesCount = st.totalNotes;
-            if (typeof st.notes === 'number') nextPatch.notesCount = st.notes;
-            if (typeof st.studyHours === 'number') nextPatch.studyHours = st.studyHours;
-            if (typeof st.totalStudyTime === 'number') {
-              nextPatch.studyHours = Math.round((st.totalStudyTime / 3600) * 10) / 10;
-            }
-            if (typeof st.achievements === 'number') nextPatch.badgesCount = st.achievements;
-            if (typeof st.unlockedAchievements === 'number') {
-              nextPatch.badgesCount = st.unlockedAchievements;
-            }
-            if (typeof st.streakDays === 'number') nextPatch.streakDays = st.streakDays;
-            if (typeof st.challengePassed === 'number') {
-              nextPatch.challengePassed = st.challengePassed;
-              nextPatch.challengeStage = Math.min(11, Math.floor(st.challengePassed / 18) + 1);
-            }
-          }
-        }
-
-        if (results[2].status === 'fulfilled' && results[2].value.ok) {
-          const ls = unwrapData(await results[2].value.json().catch(() => null));
-          if (ls) {
-            if (typeof ls.streak === 'number') nextPatch.streakDays = ls.streak;
-            if (typeof ls.streakDays === 'number') nextPatch.streakDays = ls.streakDays;
-            if (typeof ls.totalStudyTime === 'number') {
-              nextPatch.studyHours = Math.round((ls.totalStudyTime / 3600) * 10) / 10;
-            }
-            if (Array.isArray(ls.heatmap)) {
-              nextPatch.heatmap = ls.heatmap.map((item: any) =>
-                typeof item === 'number' ? item : Number(item?.count ?? item?.value ?? 0)
-              );
-            }
-          }
-        }
-
-        if (results[3].status === 'fulfilled' && results[3].value.ok) {
-          const rawNotes = await results[3].value.json().catch(() => null);
-          const list = Array.isArray(rawNotes?.data?.items)
-            ? rawNotes.data.items
-            : Array.isArray(rawNotes?.data?.records)
-              ? rawNotes.data.records
-              : Array.isArray(rawNotes?.data)
-                ? rawNotes.data
-                : [];
-          if (list[0]?.title) {
-            nextPatch.latestNoteTitle = String(list[0].title);
+  // 并发拉取平台统计与当前登录用户的真实学习数据（按账号隔离，游客零伪造数据）
+  const refreshLearningData = useCallback(async () => {
+    const nextPatch: Partial<MansionSyncPayload> = {};
+    try {
+      const platRes = await fetch('/api/stats/platform', { cache: 'no-store' });
+      if (platRes.ok) {
+        const d = unwrapData(await platRes.json().catch(() => null));
+        if (d) {
+          if (typeof d.users === 'number') nextPatch.platformUsers = d.users;
+          if (typeof d.challenges === 'number' && d.challenges > 0) {
+            nextPatch.challengesCount = d.challenges;
           }
         }
       }
+    } catch {}
 
-      if (!cancelled) {
-        setSyncData((prev) => ({ ...prev, ...nextPatch }));
+    const isLoggedIn = status === 'authenticated' || Boolean(session?.user || user);
+    nextPatch.loggedIn = isLoggedIn;
+
+    if (!isLoggedIn) {
+      const guestActivity = readWorldActivity(null);
+      nextPatch.nickname = '';
+      nextPatch.vipLevel = 0;
+      nextPatch.isAdmin = false;
+      nextPatch.studyHours = 0;
+      nextPatch.todayStudyMinutes = 0;
+      nextPatch.notesCount = 0;
+      nextPatch.badgesCount = 0;
+      nextPatch.streakDays = 0;
+      nextPatch.challengePassed = 0;
+      nextPatch.challengeStage = 1;
+      nextPatch.heatmap = undefined;
+      nextPatch.latestNoteTitle = undefined;
+      nextPatch.latestNoteId = undefined;
+      nextPatch.lastBook = undefined;
+      nextPatch.lastCourse = guestActivity.lastCourse
+        ? { title: guestActivity.lastCourse.title, route: guestActivity.lastCourse.route }
+        : undefined;
+      nextPatch.lastCode = guestActivity.lastCode
+        ? { fileName: guestActivity.lastCode.fileName, language: guestActivity.lastCode.language }
+        : undefined;
+      nextPatch.lastVideo = guestActivity.lastVideo
+        ? {
+            courseTitle: guestActivity.lastVideo.courseTitle,
+            lessonTitle: guestActivity.lastVideo.lessonTitle,
+            route: guestActivity.lastVideo.route,
+          }
+        : undefined;
+      setSyncData((prev) => ({ ...prev, ...nextPatch }));
+      return;
+    }
+
+    const userId = user?.id ?? (session?.user as any)?.id ?? null;
+    const nickname =
+      user?.name ||
+      session?.user?.name ||
+      user?.email?.split('@')[0] ||
+      session?.user?.email?.split('@')[0] ||
+      '';
+    if (nickname) nextPatch.nickname = nickname;
+
+    const activity = readWorldActivity(userId);
+    nextPatch.lastCourse = activity.lastCourse
+      ? { title: activity.lastCourse.title, route: activity.lastCourse.route }
+      : undefined;
+    nextPatch.lastCode = activity.lastCode
+      ? { fileName: activity.lastCode.fileName, language: activity.lastCode.language }
+      : undefined;
+    nextPatch.lastVideo = activity.lastVideo
+      ? {
+          courseTitle: activity.lastVideo.courseTitle,
+          lessonTitle: activity.lastVideo.lessonTitle,
+          route: activity.lastVideo.route,
+        }
+      : undefined;
+
+    const results = await Promise.allSettled([
+      fetch('/api/user/profile', { cache: 'no-store' }),
+      fetch('/api/user/stats', { cache: 'no-store' }),
+      fetch('/api/user/learning-stats', { cache: 'no-store' }),
+      fetch('/api/notes?page=1&limit=1', { cache: 'no-store' }),
+      fetch('/api/study/stats', { cache: 'no-store' }),
+      fetch('/api/pdf-books', { cache: 'no-store' }),
+    ]);
+
+    if (results[0].status === 'fulfilled' && results[0].value.ok) {
+      const p = unwrapData(await results[0].value.json().catch(() => null));
+      if (p) {
+        if (p.nickname || p.name) nextPatch.nickname = String(p.nickname || p.name);
+        nextPatch.vipLevel = getEffectiveVipLevel(p as any);
+        const role = String(p.role || p.userRole || '').toUpperCase();
+        nextPatch.isAdmin = Boolean(
+          p.isAdmin ||
+            p.isCeo ||
+            role === 'ADMIN' ||
+            role === 'OWNER' ||
+            role === 'SUPER_ADMIN' ||
+            role === 'CEO'
+        );
       }
-    };
+    }
 
-    void loadData();
-    return () => {
-      cancelled = true;
-    };
+    if (results[1].status === 'fulfilled' && results[1].value.ok) {
+      const st = unwrapData(await results[1].value.json().catch(() => null));
+      if (st) {
+        if (typeof st.totalNotes === 'number') nextPatch.notesCount = st.totalNotes;
+        if (typeof st.notes === 'number') nextPatch.notesCount = st.notes;
+        if (typeof st.studyHours === 'number') nextPatch.studyHours = st.studyHours;
+        if (typeof st.totalStudyTime === 'number') {
+          nextPatch.studyHours = Math.round((st.totalStudyTime / 3600) * 10) / 10;
+        }
+        if (typeof st.achievements === 'number') nextPatch.badgesCount = st.achievements;
+        if (typeof st.unlockedAchievements === 'number') {
+          nextPatch.badgesCount = st.unlockedAchievements;
+        }
+        if (typeof st.streakDays === 'number') nextPatch.streakDays = st.streakDays;
+        if (typeof st.challengePassed === 'number') {
+          nextPatch.challengePassed = st.challengePassed;
+          nextPatch.challengeStage = Math.min(11, Math.floor(st.challengePassed / 18) + 1);
+        }
+      }
+    }
+
+    if (results[2].status === 'fulfilled' && results[2].value.ok) {
+      const ls = unwrapData(await results[2].value.json().catch(() => null));
+      if (ls) {
+        if (typeof ls.streak === 'number') nextPatch.streakDays = ls.streak;
+        if (typeof ls.streakDays === 'number') nextPatch.streakDays = ls.streakDays;
+        if (typeof ls.totalStudyTime === 'number') {
+          nextPatch.studyHours = Math.round((ls.totalStudyTime / 3600) * 10) / 10;
+        }
+        if (Array.isArray(ls.heatmap)) {
+          nextPatch.heatmap = ls.heatmap.map((item: any) =>
+            typeof item === 'number' ? item : Number(item?.count ?? item?.value ?? 0)
+          );
+        }
+      }
+    }
+
+    if (results[3].status === 'fulfilled' && results[3].value.ok) {
+      const rawNotes = await results[3].value.json().catch(() => null);
+      const list = Array.isArray(rawNotes?.data?.items)
+        ? rawNotes.data.items
+        : Array.isArray(rawNotes?.data?.records)
+          ? rawNotes.data.records
+          : Array.isArray(rawNotes?.data)
+            ? rawNotes.data
+            : [];
+      if (list[0]?.title) {
+        nextPatch.latestNoteTitle = String(list[0].title);
+        if (typeof list[0].id === 'number') nextPatch.latestNoteId = list[0].id;
+      }
+    }
+
+    if (results[4].status === 'fulfilled' && results[4].value.ok) {
+      const ss = unwrapData(await results[4].value.json().catch(() => null));
+      if (ss) {
+        if (typeof ss.todayStudyTime === 'number') {
+          nextPatch.todayStudyMinutes = Math.max(0, Math.round(ss.todayStudyTime / 60));
+        }
+        if (typeof ss.streak === 'number' && ss.streak > 0) {
+          nextPatch.streakDays = ss.streak;
+        }
+      }
+    }
+
+    if (results[5].status === 'fulfilled' && results[5].value.ok) {
+      const rawBooks = await results[5].value.json().catch(() => null);
+      const books = Array.isArray(rawBooks?.data)
+        ? rawBooks.data
+        : Array.isArray(rawBooks?.data?.books)
+          ? rawBooks.data.books
+          : [];
+      const readBooks = books
+        .filter((b: any) => b && b.title && (b.lastReadAt || b.readingSeconds > 0))
+        .sort((a: any, b: any) => {
+          const ta = a.lastReadAt ? Date.parse(a.lastReadAt) : 0;
+          const tb = b.lastReadAt ? Date.parse(b.lastReadAt) : 0;
+          return tb - ta;
+        });
+      if (readBooks[0]?.title && readBooks[0]?.id) {
+        nextPatch.lastBook = { title: String(readBooks[0].title), id: Number(readBooks[0].id) };
+      }
+    }
+
+    setSyncData((prev) => ({ ...prev, ...nextPatch }));
   }, [session, status, user]);
+
+  useEffect(() => {
+    void refreshLearningData();
+  }, [refreshLearningData]);
 
   // 数据更新或 iframe 就绪后主动同步至浮光屿
   useEffect(() => {
@@ -243,6 +340,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     }
 
     if (!wasActive && active && readyRef.current) {
+      void refreshLearningData();
       const urlFocus = new URLSearchParams(window.location.search).get('focus');
       if (urlFocus && urlFocus !== currentFocusRef.current) {
         currentFocusRef.current = urlFocus;
@@ -252,7 +350,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
         postToMansion({ type: 'MANSION_COMMAND', cmd: 'reset_instant' });
       }
     }
-  }, [active, postToMansion]);
+  }, [active, postToMansion, refreshLearningData]);
 
   // 当离开 /world 或 AI 奶牛猫 / 微观 3D 书房模态层覆盖时，暂停浮光屿后台渲染降低 GPU 消耗
   useEffect(() => {
@@ -272,11 +370,31 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [active, showSanctuary]);
 
-  // 安全兜底：防止极少数情况下消息未到达导致 3D 场景一直透明
+  // 异常看门狗：仅在超时未收到真实首帧 MANSION_READY 时显示恢复界面（绝不强行揭幕未就绪画面）
   useEffect(() => {
-    const capTimer = window.setTimeout(() => setIframeReady(true), 2800);
-    return () => window.clearTimeout(capTimer);
+    if (iframeReady || loadFailed) return;
+    const watchdog = window.setTimeout(() => {
+      if (!readyRef.current) {
+        setLoadFailed(true);
+        setErrorMessage('加载耗时较长，请检查网络连接或重新加载。');
+      }
+    }, LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(watchdog);
+  }, [iframeReady, loadFailed, iframeKey]);
+
+  const handleRetry = useCallback(() => {
+    readyRef.current = false;
+    setLoadFailed(false);
+    setErrorMessage(undefined);
+    setIframeReady(false);
+    setLoadStage('正在准备海岛');
+    setLoadProgress(14);
+    setIframeKey((k) => k + 1);
   }, []);
+
+  const handleReturnHome = useCallback(() => {
+    router.push('/?classic=1');
+  }, [router]);
 
   // 监听来自 /mansion/index.html 的同源 postMessage 指令
   useEffect(() => {
@@ -286,11 +404,34 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       if (!msg || typeof msg !== 'object') return;
 
       switch (msg.type) {
+        case 'MANSION_LOAD_STAGE':
+          if (typeof msg.stageText === 'string' && msg.stageText.trim()) {
+            setLoadStage(msg.stageText.trim());
+          }
+          if (typeof msg.progress === 'number' && Number.isFinite(msg.progress)) {
+            setLoadProgress((prev) => Math.max(prev, Math.min(100, msg.progress)));
+          }
+          break;
         case 'MANSION_READY':
           readyRef.current = true;
+          setLoadFailed(false);
+          setLoadStage('即将进入浮光屿');
+          setLoadProgress(100);
           setIframeReady(true);
           postToMansion({ type: 'MANSION_SYNC_DATA', payload: syncDataRef.current });
-          postToMansion({ type: 'MANSION_VISIBILITY', visible: activeRef.current });
+          postToMansion({
+            type: 'MANSION_VISIBILITY',
+            visible: activeRef.current && !showRobot && !showSanctuary,
+          });
+          break;
+        case 'MANSION_ERROR':
+          readyRef.current = false;
+          setLoadFailed(true);
+          setErrorMessage(
+            typeof msg.message === 'string' && msg.message.trim()
+              ? msg.message.trim()
+              : '请检查浏览器的图形加速设置或尝试重新加载。'
+          );
           break;
         case 'MANSION_FOCUS_CHANGE': {
           const nextId = typeof msg.focusId === 'string' && msg.focusId ? msg.focusId : null;
@@ -356,26 +497,39 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [router, postToMansion]);
+  }, [router, postToMansion, showRobot, showSanctuary]);
 
   return (
     <div
       aria-hidden={!active}
-      className={`fixed inset-0 bg-transparent overflow-hidden select-none ${
+      className={`fixed inset-0 bg-[#0B1728] overflow-hidden select-none ${
         active
           ? 'z-20 opacity-100 visible pointer-events-auto'
           : 'z-[-1] opacity-0 invisible pointer-events-none'
       }`}
     >
       <iframe
+        key={iframeKey}
         ref={iframeRef}
         src={iframeSrc}
         title="禾硙书房·Unolgy 浮光屿 3D 海景别墅空间"
-        className={`w-full h-full border-0 block transition-opacity duration-300 ease-out ${
-          iframeReady ? 'opacity-100' : 'opacity-0'
+        className={`w-full h-full border-0 block transition-opacity duration-500 ease-out motion-reduce:duration-150 ${
+          iframeReady && !loadFailed ? 'opacity-100' : 'opacity-0'
         }`}
         allow="autoplay"
       />
+
+      {active && (
+        <WorldHorizonLoader
+          visible={!iframeReady || loadFailed}
+          stageText={loadStage}
+          progress={loadProgress}
+          failed={loadFailed}
+          errorMessage={errorMessage}
+          onRetry={handleRetry}
+          onReturnHome={handleReturnHome}
+        />
+      )}
 
       {/* 反向潜入原版微观 3D 数字书房 (Sanctuary) */}
       {active && showSanctuary && (

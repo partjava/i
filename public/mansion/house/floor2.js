@@ -46,10 +46,7 @@
       }
       const schFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.45, 2.55), MATS.brushedTitanium);
       schFrame.position.set(-9.84, F2_Y + 2.02, -3.65);
-      const schScrMat = new THREE.MeshStandardMaterial({
-        map: makeArchitectureBoardTexture(), emissive: '#38bdf8', emissiveMap: makeArchitectureBoardTexture(), emissiveIntensity: 0.45, roughness: 0.1
-      });
-      emissiveAccents.push({ mat: schScrMat, day: 0.35, night: 1.25 });
+      const schScrMat = createScreenMaterial(makeArchitectureBoardTexture(), { day: 0.9, night: 0.95 });
       const schScr = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.32), schScrMat);
       schScr.rotation.y = Math.PI / 2; schScr.position.set(-9.8, F2_Y + 2.02, -3.65);
       g.add(schFrame, schScr);
@@ -63,10 +60,7 @@
       const masterTvGroup = new THREE.Group();
       const mTv = new THREE.Mesh(new RoundedBoxGeometry(0.06, 1.42, 2.45, 2, 0.02), MATS.darkAlum);
       mTv.position.set(2.35, F2_Y + 1.92, -3.85);
-      const mTvScrMat = new THREE.MeshStandardMaterial({
-        map: makeVideoTheaterScreenTexture(), emissive: '#fb7185', emissiveMap: makeVideoTheaterScreenTexture(), emissiveIntensity: 0.42
-      });
-      emissiveAccents.push({ mat: mTvScrMat, day: 0.35, night: 0.95 });
+      const mTvScrMat = createScreenMaterial(makeVideoTheaterScreenTexture(), { day: 0.92, night: 0.96 });
       const mTvScr = new THREE.Mesh(new THREE.PlaneGeometry(2.34, 1.32), mTvScrMat);
       mTvScr.rotation.y = Math.PI / 2; mTvScr.position.set(2.39, F2_Y + 1.92, -3.85);
       const mShelf = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.12, 2.75, 2, 0.02), MATS.oakFloor);
@@ -74,6 +68,17 @@
       masterTvGroup.add(mTv, mTvScr, mShelf);
       g.add(masterTvGroup);
       registerRealNavObject('videos', g, masterTvGroup, new THREE.Vector3(0.7, 1.85, 2.75));
+      // Master bedroom framed ink bamboo artwork on divider wall facing lounge
+      const bedArt = new THREE.Group();
+      const bArtFrame = new THREE.Mesh(new RoundedBoxGeometry(0.055, 1.48, 1.08, 2, 0.015), MATS.walnutWood);
+      const bArtCanvas = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.96, 1.36),
+        new THREE.MeshStandardMaterial({ map: makeInkLandscapeArtTexture(1), roughness: 0.72, metalness: 0.02 })
+      );
+      bArtCanvas.rotation.y = Math.PI / 2; bArtCanvas.position.x = 0.032;
+      bedArt.add(bArtFrame, bArtCanvas);
+      bedArt.position.set(2.34, F2_Y + 1.96, -1.55);
+      g.add(bedArt);
 
       // Front-left 2F corner support column
       const col2L = new THREE.Mesh(new RoundedBoxGeometry(0.28, 3.55, 0.28, 2, 0.04), MATS.aeroPearlSlab);
@@ -131,6 +136,13 @@
         pil.rotation.x = 0.25; pil.castShadow = true;
         bed.add(pil);
       });
+      // Soft warm-gold accent throw pillows
+      [5.35, 6.65].forEach((px, i) => {
+        const accPil = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.24, 0.14, 3, 0.05), MATS.warmAccent);
+        accPil.position.set(px, F2_Y + 0.72, -4.68);
+        accPil.rotation.set(0.28, i === 0 ? 0.12 : -0.12, 0);
+        bed.add(accPil);
+      });
       bed.add(bedFrame, headboard, mattress, throwBlanket);
       g.add(bed);
 
@@ -186,58 +198,113 @@
       chBack.position.set(0.62, 0.54, 0); chBack.rotation.z = -0.32;
       const chSideT = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.48, 18), MATS.marble);
       chSideT.position.set(-0.98, 0.25, 0.1);
-      chaiseG.add(chSeat, chBack, chSideT);
+      // Minimalist glass water carafe & tumbler on reading side table
+      const carafe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.062, 0.22, 14), MATS.smokedGlass);
+      carafe.position.set(-0.94, 0.6, 0.06);
+      const tumbler = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.09, 12), MATS.smokedGlass);
+      tumbler.position.set(-1.05, 0.535, 0.14);
+      chaiseG.add(chSeat, chBack, chSideT, carafe, tumbler);
       chaiseG.position.set(7.4, F2_Y + 0.04, 1.85); chaiseG.rotation.y = -0.45;
       g.add(vanity, vanTop, vanMirrorRim, vanMirrorGlow, vanPouf, chaiseG);
 
+      // Watchmaking-grade Obsidian & Brushed-Brass VIP Collector Showcase
       const vipValet = new THREE.Group();
-      const octBase = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.14, 8), MATS.darkAlum);
-      octBase.position.y = 0.07; octBase.castShadow = true;
-      const goldRim = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.02, 8, 24), MATS.brushedBrass);
-      goldRim.rotation.x = Math.PI / 2; goldRim.position.y = 0.145;
+      const walBase = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.42, 0.075, 28), MATS.walnutWood);
+      walBase.position.y = 0.038; walBase.castShadow = true;
+      const octBase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.37, 0.09, 20), MATS.darkAlum);
+      octBase.position.y = 0.11; octBase.castShadow = true;
+      const goldRim = new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.013, 10, 36), MATS.brushedBrass);
+      goldRim.rotation.x = Math.PI / 2; goldRim.position.y = 0.158;
+      const baseGlowMat = new THREE.MeshStandardMaterial({ color: '#f5d59c', emissive: '#d4ad72', emissiveIntensity: 0.62, roughness: 0.3 });
+      emissiveAccents.push({ mat: baseGlowMat, day: 0.45, night: 0.72 });
+      const baseGlow = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.008, 8, 32), baseGlowMat);
+      baseGlow.rotation.x = Math.PI / 2; baseGlow.position.y = 0.162;
       const bellJar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.36, 0.36, 0.52, 24, 1, false),
-        new THREE.MeshPhysicalMaterial({ color: '#fef9c3', transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.1, clearcoat: 1.0, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.CylinderGeometry(0.32, 0.32, 0.50, 28, 1, true),
+        new THREE.MeshPhysicalMaterial({ color: '#fffdf7', transparent: true, opacity: 0.10, roughness: 0.04, metalness: 0.06, clearcoat: 0.85, side: THREE.DoubleSide, depthWrite: false })
       );
       bellJar.position.y = 0.41;
-      const jarCap = new THREE.Mesh(new THREE.CylinderGeometry(0.365, 0.365, 0.025, 24), MATS.brushedBrass);
-      jarCap.position.y = 0.675;
+      const jarCap = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.012, 8, 36), MATS.brushedBrass);
+      jarCap.rotation.x = Math.PI / 2; jarCap.position.y = 0.66;
+      const vipTex = makeVipCardTexture();
       const cardMat = new THREE.MeshStandardMaterial({
-        color: '#0f172a', emissive: '#eab308', emissiveIntensity: 0.9, metalness: 0.92, roughness: 0.16
+        color: '#121824', map: vipTex, emissive: '#ffffff', emissiveMap: vipTex,
+        emissiveIntensity: 0.78, metalness: 0.14, roughness: 0.55
       });
-      const vipCard = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.024, 0.19, 2, 0.008), cardMat);
-      vipCard.position.set(0, 0.34, 0); vipCard.rotation.x = 0.32;
-      const watchRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 8, 28), MATS.brushedBrass);
-      watchRing.position.set(0, 0.34, 0); watchRing.rotation.x = 0.8;
-      vipValet.add(octBase, goldRim, bellJar, jarCap, vipCard, watchRing);
+      cardMat.userData = { noClone: true, litIntensity: 0.78 };
+      const vipCard = new THREE.Group();
+      const cardBody = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.225, 0.014, 2, 0.006), MATS.darkAlum);
+      const cardFaceF = new THREE.Mesh(new THREE.PlaneGeometry(0.348, 0.214), cardMat);
+      cardFaceF.position.z = 0.0085;
+      const cardFaceB = new THREE.Mesh(new THREE.PlaneGeometry(0.348, 0.214), cardMat);
+      cardFaceB.rotation.y = Math.PI; cardFaceB.position.z = -0.0085;
+      vipCard.add(cardBody, cardFaceF, cardFaceB);
+      vipCard.position.set(0, 0.40, 0);
+      vipCard.rotation.set(-0.12, -0.38, 0);
+      const watchRing = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.007, 8, 40), MATS.brushedBrass);
+      watchRing.position.set(0, 0.40, 0); watchRing.rotation.x = 0.85;
+      const watchRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.005, 8, 36), MATS.brushedTitanium);
+      watchRing2.position.set(0, 0.40, 0); watchRing2.rotation.y = 0.75; watchRing2.rotation.x = -0.78;
+      vipValet.add(walBase, octBase, goldRim, baseGlow, bellJar, jarCap, vipCard, watchRing, watchRing2);
       vipValet.position.set(3.85, F2_Y + 0.92, 2.75);
       g.add(vipValet);
       window.__mansionVipRefs = { cardMat, goldRim };
       registerRealNavObject('vip', g, vipValet, new THREE.Vector3(1.2, 1.1, 1.0), new THREE.Vector3(), (t, h) => {
-        vipCard.position.y = 0.34 + Math.sin(t * 2.4) * 0.022 + h * 0.06;
-        vipCard.rotation.y = t * (0.45 + h * 1.4);
-        watchRing.rotation.y = -t * (0.6 + h * 1.6);
+        vipCard.position.y = 0.40 + Math.sin(t * 2.0) * 0.018 + h * 0.04;
+        vipCard.rotation.y = -0.38 + Math.sin(t * 0.65) * 0.28;
+        watchRing.rotation.y = -t * (0.48 + h * 1.2);
+        watchRing2.rotation.z = t * (0.62 + h * 1.4);
       });
 
       // -----------------------------------------------------------------------
       // (B) 2F HOME OFFICE & TECH STUDY — REAL NAV OBJECTS: 笔记本(笔记) + 双屏工作站(代码)
       // -----------------------------------------------------------------------
-      // Floor-to-Ceiling Architectural Bookshelf along back wall with Warm LEDs (Nav: 书院 /study + PDF 书架)
+      // Floor-to-Ceiling Curated Bookshelf (vertical book clusters + horizontal stacks + brass bookends + ceramic sculptures)
       const shelfGroup = new THREE.Group();
       const shelfUnit = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.3, 0.56), MATS.walnutWood);
       shelfUnit.position.set(-6.1, F2_Y + 1.68, -5.74); shelfUnit.castShadow = true;
       shelfGroup.add(shelfUnit);
-      const bookTone = ['#e2e8f0', '#cbd5e1', '#64748b', '#1e293b', '#c46a4a', '#94a3b8', '#d4af6a'];
+      const bookTone = ['#e8e2d8', '#cbd5e1', '#475569', '#1e293b', '#c46a4a', '#94a3b8', '#d4ad72'];
       for (let row = 0; row < 4; row++) {
-        addCoveStrip(shelfGroup, -6.1, F2_Y + 0.62 + row * 0.74, -5.45, 6.4, 0.022, 0.02, '#ffe0b3', 0.8, 2.2);
+        const baseY = F2_Y + 0.14 + row * 0.74;
+        addCoveStrip(shelfGroup, -6.1, F2_Y + 0.62 + row * 0.74, -5.45, 6.4, 0.022, 0.02, '#ffe0b3', 0.72, 2.0);
         for (let b = 0; b < 14; b++) {
-          if ((row + b) % 5 === 0) continue; // Architectural breathing negative space!
-          const bk = new THREE.Mesh(
-            new THREE.BoxGeometry(0.14 + (b % 2) * 0.05, 0.42 + (b % 3) * 0.06, 0.36),
-            new THREE.MeshStandardMaterial({ color: bookTone[(row * 5 + b) % bookTone.length], roughness: 0.7 })
-          );
-          bk.position.set(-9.1 + b * 0.45, F2_Y + 0.34 + row * 0.74, -5.65);
-          shelfGroup.add(bk);
+          const slotX = -9.1 + b * 0.45;
+          if ((row * 3 + b) % 6 === 2) {
+            // Horizontal stacked books
+            for (let s = 0; s < 3; s++) {
+              const stk = new THREE.Mesh(
+                new THREE.BoxGeometry(0.32 - s * 0.03, 0.068, 0.28),
+                new THREE.MeshStandardMaterial({ color: bookTone[(row + b + s) % bookTone.length], roughness: 0.72 })
+              );
+              stk.position.set(slotX, baseY + 0.04 + s * 0.07, -5.62);
+              shelfGroup.add(stk);
+            }
+          } else if ((row * 5 + b) % 7 === 0) {
+            // Curated ceramic vase or minimal brass polyhedron accent
+            if (b % 2 === 0) {
+              const sv = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.1, 0.34, 14), MATS.travertine);
+              sv.position.set(slotX, baseY + 0.18, -5.6);
+              shelfGroup.add(sv);
+            } else {
+              const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), MATS.brushedBrass);
+              orb.position.set(slotX, baseY + 0.16, -5.6);
+              shelfGroup.add(orb);
+            }
+          } else {
+            const bkH = 0.4 + (b % 3) * 0.06;
+            const bk = new THREE.Mesh(
+              new THREE.BoxGeometry(0.12 + (b % 2) * 0.04, bkH, 0.34),
+              new THREE.MeshStandardMaterial({ color: bookTone[(row * 5 + b) % bookTone.length], roughness: 0.7 })
+            );
+            bk.position.set(slotX, baseY + bkH * 0.5, -5.65);
+            shelfGroup.add(bk);
+            if ((b + row) % 5 === 4) {
+              const endBook = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.22), MATS.brushedBrass);
+              endBook.position.set(slotX + 0.11, baseY + 0.12, -5.64);
+              shelfGroup.add(endBook);
+            }
+          }
         }
       }
       g.add(shelfGroup);
@@ -301,12 +368,16 @@
       oChair.position.set(-5.8, F2_Y + 0.04, -1.25); oChair.rotation.y = 0.25;
       g.add(oChair);
 
-      // Minimalist Brass Desk Lamp
+      // Minimalist Brass Desk Lamp with glowing warm inner bulb
       const dLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.65, 8), MATS.brushedBrass);
       dLampPole.position.set(-4.3, F2_Y + 1.28, -2.9);
       const dLampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.14, 16), MATS.brushedBrass);
       dLampHead.position.set(-4.3, F2_Y + 1.62, -2.9);
-      g.add(dLampPole, dLampHead);
+      const dLampBulbMat = new THREE.MeshStandardMaterial({ color: '#fff8e1', emissive: '#ffcf86', emissiveIntensity: 1.35, roughness: 0.2 });
+      emissiveAccents.push({ mat: dLampBulbMat, day: 0.45, night: 1.65 });
+      const dLampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), dLampBulbMat);
+      dLampBulb.position.set(-4.3, F2_Y + 1.54, -2.9);
+      g.add(dLampPole, dLampHead, dLampBulb);
 
       // REAL NAV OBJECT 1 in Study: Quantum E-Ink Holo Pad & Levitating Stylus (笔记 /notes)
       const noteObj = new THREE.Group();
@@ -338,23 +409,11 @@
         noteHoloRing.position.y = 0.24 + Math.sin(t * 2.1) * 0.03 + h * 0.1;
       });
 
-      // REAL NAV OBJECT 2 in Study: Triple Curved Supercomputer Workstation + Liquid-Cooled Cube (代码 /code)
+      // REAL NAV OBJECT 2 in Study: Triple Curved Supercomputer Workstation + Lightbar + Desk Props (代码 /code)
       const codeObj = new THREE.Group();
-      const ideTex0 = makeIDECodingTexture(0);
-      const ideTex1 = makeIDECodingTexture(1);
-      const ideTex2 = makeIDECodingTexture(2);
-      const ideMat0 = new THREE.MeshStandardMaterial({
-        map: ideTex0, emissive: '#38bdf8', emissiveMap: ideTex0, emissiveIntensity: 0.72, roughness: 0.08
-      });
-      const ideMat1 = new THREE.MeshStandardMaterial({
-        map: ideTex1, emissive: '#22d3ee', emissiveMap: ideTex1, emissiveIntensity: 0.78, roughness: 0.08
-      });
-      const ideMat2 = new THREE.MeshStandardMaterial({
-        map: ideTex2, emissive: '#10b981', emissiveMap: ideTex2, emissiveIntensity: 0.74, roughness: 0.08
-      });
-      emissiveAccents.push({ mat: ideMat0, day: 0.6, night: 1.45 });
-      emissiveAccents.push({ mat: ideMat1, day: 0.68, night: 1.65 });
-      emissiveAccents.push({ mat: ideMat2, day: 0.62, night: 1.5 });
+      const ideMat0 = createScreenMaterial(makeIDECodingTexture(0), { day: 0.94, night: 0.98 });
+      const ideMat1 = createScreenMaterial(makeIDECodingTexture(1), { day: 0.96, night: 1.0 });
+      const ideMat2 = createScreenMaterial(makeIDECodingTexture(2), { day: 0.94, night: 0.98 });
 
       [[-1.18, 0.28, ideMat0, 1.125, 0.84], [0.0, 0.0, ideMat1, 1.255, 0.9], [1.18, -0.28, ideMat2, 1.125, 0.84]].forEach(([mx, ry, smat, mw, mh]) => {
         const mWrap = new THREE.Group();
@@ -363,6 +422,16 @@
         const scr = new THREE.Mesh(new THREE.PlaneGeometry(mw - 0.07, mh - 0.07), smat);
         scr.position.z = 0.026;
         frame.add(scr);
+        if (mx === 0) {
+          // Monitor Lightbar casting warm-white glow atop center coding display
+          const lbar = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.036, 0.06, 2, 0.015), MATS.darkAlum);
+          lbar.position.set(0, mh * 0.5 + 0.035, 0.045);
+          const lbarLedMat = new THREE.MeshStandardMaterial({ color: '#fff7e0', emissive: '#fde68a', emissiveIntensity: 1.0, roughness: 0.2 });
+          emissiveAccents.push({ mat: lbarLedMat, day: 0.55, night: 1.45 });
+          const lbarGlow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.014, 0.025), lbarLedMat);
+          lbarGlow.position.set(0, mh * 0.5 + 0.016, 0.062);
+          frame.add(lbar, lbarGlow);
+        }
         const stand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.07), MATS.brushedTitanium);
         stand.position.set(0, 0.24, -0.06);
         mWrap.add(frame, stand);
@@ -370,6 +439,29 @@
         mWrap.rotation.y = ry;
         codeObj.add(mWrap);
       });
+      // Ceramic coffee mug & saucer (left), mini succulent pot (right), titanium headphone stand
+      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.016, 16), MATS.boucleCream);
+      saucer.position.set(-1.12, 0.01, 0.36);
+      const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.1, 14), MATS.boucleCream);
+      mug.position.set(-1.12, 0.064, 0.36);
+      const deskPot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.068, 0.12, 14), MATS.travertine);
+      deskPot.position.set(1.22, 0.062, 0.38);
+      const succLeaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.078, 0), MATS.foliageOlive);
+      succLeaf.scale.set(1.15, 0.72, 1.15); succLeaf.position.set(1.22, 0.155, 0.38);
+      const hpStand = new THREE.Group();
+      const hpBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.018, 16), MATS.brushedTitanium);
+      const hpPole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 8), MATS.brushedTitanium);
+      hpPole.position.y = 0.17;
+      const hpArc = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.018, 8, 18, Math.PI), MATS.charcoalCab);
+      hpArc.position.y = 0.31;
+      [-0.095, 0.095].forEach((hx) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 14), MATS.brushedTitanium);
+        cup.rotation.z = Math.PI / 2; cup.position.set(hx, 0.25, 0);
+        hpStand.add(cup);
+      });
+      hpStand.add(hpBase, hpPole, hpArc);
+      hpStand.position.set(-1.55, 0.01, 0.18);
+      codeObj.add(saucer, mug, deskPot, succLeaf, hpStand);
       // Desk mat + Wireless Mouse + Liquid-Cooled Tempered-Glass Supercomputer Chassis
       const deskPad = new THREE.Mesh(new RoundedBoxGeometry(1.55, 0.012, 0.56, 2, 0.005), MATS.carbonWall);
       deskPad.position.set(0.02, 0.008, 0.34);
@@ -408,10 +500,24 @@
 // -----------------------------------------------------------------------
       // (C) 2F LANDSCAPED TERRACE & SMART FITNESS NOOK (挑战 /challenge)
       // -----------------------------------------------------------------------
-      // Outdoor Lounge Chairs & Low Table on Front-Left Terrace
+      // Outdoor Lounge Chairs, Low Table with Brass Lantern & Iced Tumblers on Front-Left Terrace
       const terTable = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.38, 20), MATS.travertine);
       terTable.position.set(-7.6, F2_Y + 0.22, 3.6); terTable.castShadow = true;
       g.add(terTable);
+      const tLantern = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.09, 0.22, 14),
+        new THREE.MeshStandardMaterial({ color: '#ffedd5', emissive: '#f59e0b', emissiveIntensity: 1.0, transparent: true, opacity: 0.88 })
+      );
+      tLantern.position.set(-7.58, F2_Y + 0.52, 3.58);
+      emissiveAccents.push({ mat: tLantern.material, day: 0.4, night: 1.5 });
+      const tLanternHandle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 16, Math.PI), MATS.brushedBrass);
+      tLanternHandle.position.set(-7.58, F2_Y + 0.62, 3.58);
+      g.add(tLantern, tLanternHandle);
+      [[-7.78, 3.68], [-7.42, 3.76]].forEach(([gx, gz]) => {
+        const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.12, 12), MATS.smokedGlass);
+        gl.position.set(gx, F2_Y + 0.47, gz);
+        g.add(gl);
+      });
       [[-8.7, 3.3, 0.55], [-7.2, 4.9, 2.7]].forEach(([lx, lz, ry]) => {
         const ch = new THREE.Group();
         const f = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, 0.8), MATS.teakDeck);
@@ -429,11 +535,7 @@
       const fitObj = new THREE.Group();
       const mirFrame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.15, 0.09), MATS.darkAlum);
       mirFrame.position.set(0, 1.12, -0.95); mirFrame.castShadow = true;
-      const mirScrMat = new THREE.MeshStandardMaterial({
-        map: makeFitnessMirrorTexture(), emissive: '#38bdf8', emissiveMap: makeFitnessMirrorTexture(),
-        emissiveIntensity: 0.68, metalness: 0.55, roughness: 0.08
-      });
-      emissiveAccents.push({ mat: mirScrMat, day: 0.6, night: 1.6 });
+      const mirScrMat = createScreenMaterial(makeFitnessMirrorTexture(), { day: 0.94, night: 0.98, roughness: 0.1, metalness: 0.22 });
       const mirScr = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 2.04), mirScrMat);
       mirScr.position.z = 0.05;
       mirFrame.add(mirScr);
@@ -467,9 +569,9 @@
       bike.position.set(0.75, 0.02, 0.35); bike.rotation.y = -0.65;
 
       // Glowing Hex Bio-Sensor Mat + Compact Dumbbell Rack with 3 Pairs of Hex Dumbbells
-      const yogaMat = new THREE.Mesh(new RoundedBoxGeometry(0.88, 0.025, 1.78, 2, 0.01), MATS.darkAlum);
-      yogaMat.position.set(-0.55, 0.02, 0.45);
-      addCoveStrip(fitObj, -0.55, 0.035, 0.45, 0.9, 0.012, 1.8, '#f43f5e', 0.45, 1.25);
+      const yogaMat = new THREE.Mesh(new RoundedBoxGeometry(0.88, 0.026, 1.78, 2, 0.01), MATS.charcoalCab);
+      yogaMat.position.set(-0.55, 0.024, 0.45);
+      addCoveStrip(fitObj, -0.55, 0.008, 0.45, 0.94, 0.012, 1.84, '#f4a261', 0.42, 0.85);
       const dbRack = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.42, 0.26, 2, 0.02), MATS.darkAlum);
       dbRack.position.set(-0.85, 0.22, -0.82);
       [-1.02, -0.85, -0.68].forEach((dx) => {

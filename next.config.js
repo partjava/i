@@ -108,7 +108,7 @@ const nextConfig = {
           key: 'Cache-Control',
           value: isDev
             ? 'no-cache, no-store, must-revalidate'
-            : 'public, max-age=300, stale-while-revalidate=600'
+            : 'public, max-age=0, must-revalidate'
         }]
       },
       {
@@ -117,7 +117,7 @@ const nextConfig = {
           key: 'Cache-Control',
           value: isDev
             ? 'no-cache, no-store, must-revalidate'
-            : 'public, max-age=300, stale-while-revalidate=600'
+            : 'public, max-age=0, must-revalidate'
         }]
       },
       // 页面缓存策略（排除已单独配置长期缓存的静态资源目录）

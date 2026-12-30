@@ -1,71 +1,39 @@
 'use strict';
 /**
- * =========================================================================
  * 浮光屿 ↔ 禾硙书房·Unolgy（Next.js 宿主）双向通信桥接层
- * -------------------------------------------------------------------------
- * - Host -> Mansion:
- *     MANSION_SYNC_DATA  : 同步平台统计、用户画像、热力图、笔记、VIP、管理员权限、主题与初始聚焦
- *     MANSION_VISIBILITY : 叠加模态层（3D 书房 / AI 奶牛猫）打开时暂停后台 GPU 渲染
- *     MANSION_COMMAND    : 远程控制镜头聚焦、季节/时段切换、AI 脉冲联动或复位
- * - Mansion -> Host:
- *     MANSION_READY / MANSION_NAVIGATE / MANSION_OPEN_SANCTUARY /
- *     MANSION_OPEN_ROBOT / MANSION_OPEN_PALETTE / MANSION_SET_DEFAULT_HOME
- * =========================================================================
  */
 (function () {
   let didInitialFocus = false;
 
-  function applySkyHour(hourIndex) {
-    if (typeof calendar === 'undefined' || typeof STATE === 'undefined') return;
-    calendar.hour = hourIndex;
-    STATE.lightMode = [0, 0, 1, 2][calendar.hour];
-    STATE.isTwilight = STATE.lightMode !== 0;
-    if (typeof coast !== 'undefined' && coast && coast.effect) {
-      coast.effect.value = calendar.hour === 0 ? 1 : calendar.season === 3 && calendar.hour === 3 ? 2 : 0;
+  window.syncMansionToRealClock = function syncMansionToRealClock(opts) {
+    if (typeof syncClockAndSeason === 'function') {
+      syncClockAndSeason(opts || { instant: false });
     }
-    if (typeof applyLightingState === 'function') applyLightingState();
-    const panel = document.getElementById('skies');
-    if (panel) {
-      panel.querySelectorAll('[data-hour]').forEach((b, i) => {
-        b.setAttribute('aria-pressed', String(calendar.hour === i));
-      });
-    }
-  }
-
-  window.syncMansionToRealClock = function syncMansionToRealClock() {
-    const h = new Date().getHours();
-    let idx = 2;
-    if (h >= 5 && h < 9) idx = 0;       // 晨曦
-    else if (h >= 9 && h < 17) idx = 1; // 日光
-    else if (h >= 17 && h < 20) idx = 2;// 黄昏
-    else idx = 3;                       // 夜色
-    applySkyHour(idx);
   };
 
   function applyVipGlow(vipLevel) {
     const refs = window.__mansionVipRefs;
     if (!refs || !refs.cardMat) return;
+    if (!refs.cardMat.userData) refs.cardMat.userData = {};
     if (vipLevel >= 2) {
-      refs.cardMat.emissive.set('#f59e0b');
-      refs.cardMat.emissiveIntensity = 1.65;
+      refs.cardMat.emissive.set('#ffe4a3');
+      refs.cardMat.emissiveIntensity = 1.05;
     } else if (vipLevel === 1) {
-      refs.cardMat.emissive.set('#D4AD72');
-      refs.cardMat.emissiveIntensity = 1.15;
+      refs.cardMat.emissive.set('#f5d59c');
+      refs.cardMat.emissiveIntensity = 0.88;
     } else {
-      refs.cardMat.emissive.set('#38bdf8');
+      refs.cardMat.emissive.set('#cde8fa');
       refs.cardMat.emissiveIntensity = 0.72;
     }
+    refs.cardMat.userData.litIntensity = refs.cardMat.emissiveIntensity;
   }
 
   function handleSyncData(payload) {
     if (!payload || typeof payload !== 'object') return;
+    STATE.userData = payload;
 
-    // 管理员权限控制（控制 3F 刀片服务器机柜热点）
-    const nextAdmin = Boolean(payload.isAdmin);
-    if (STATE.isAdmin !== nextAdmin) {
-      STATE.isAdmin = nextAdmin;
-      if (typeof buildBottomModuleDock === 'function') buildBottomModuleDock();
-    }
+    // 管理员权限控制（控制三层管理中心热点与切换列表）
+    STATE.isAdmin = Boolean(payload.isAdmin);
 
     // 同步“设为默认首页”开关 UI
     if (typeof payload.defaultWorldHome === 'boolean') {
@@ -74,15 +42,20 @@
       if (btnDef) btnDef.setAttribute('aria-pressed', String(STATE.defaultWorldHome));
     }
 
-    // 更新 2F VIP 礼盒晶体光效
+    // 更新二层会员礼盒光效
     applyVipGlow(Number(payload.vipLevel || 0));
 
-    // 重绘全部真实动态屏幕纹理（in-place 更新 CanvasTexture，保留材质克隆引用）
+    // 重绘全部真实动态屏幕纹理
     if (typeof refreshAllLiveScreens === 'function') {
       refreshAllLiveScreens(payload);
     }
 
-    // 默认保持浮光屿「秋 · 黄昏」全景视效，仅在显式携带 ?focus=<id> 时自动聚焦
+    // 若当前正在聚焦某点位，实时刷新其真实学习数据区
+    if (STATE.mode === 'focus' && STATE.focusedItem && typeof renderInspectLiveContext === 'function') {
+      renderInspectLiveContext(STATE.focusedItem);
+    }
+
+    // 仅在显式携带 ?focus=<id> 时自动聚焦
     if (!didInitialFocus && payload.initialFocus) {
       if (window.__mansionAppliedInitialFocus === payload.initialFocus) {
         didInitialFocus = true;
@@ -114,6 +87,7 @@
     } else if (cmd === 'reset_instant') {
       const pb = document.getElementById('pet-action-bar');
       if (pb) pb.hidden = true;
+      if (typeof closeAllHudPanels === 'function') closeAllHudPanels();
       setCameraMode('god');
       toggleAutoOrbit(false);
       if (STATE.mode === 'focus') exitFocusMode(false);
@@ -130,18 +104,19 @@
     } else if (cmd === 'season') {
       if (typeof msg.season === 'number' && msg.season >= 0 && msg.season <= 3) {
         calendar.season = msg.season;
+        STATE.syncRealSeason = false;
       }
       if (typeof msg.hour === 'number' && msg.hour >= 0 && msg.hour <= 3) {
-        applySkyHour(msg.hour);
-      } else if (typeof applyLightingState === 'function') {
-        applyLightingState();
+        calendar.hour = msg.hour;
+        STATE.syncRealTime = false;
+        STATE.isManualTimePreview = true;
+        STATE.lightMode = [0, 0, 1, 2][calendar.hour];
+        STATE.isTwilight = STATE.lightMode !== 0;
       }
-      const panel = document.getElementById('skies');
-      if (panel) {
-        panel.querySelectorAll('[data-season]').forEach((b, i) => {
-          b.setAttribute('aria-pressed', String(calendar.season === i));
-        });
+      if (typeof applyLightingState === 'function') {
+        applyLightingState({ instant: false });
       }
+      if (typeof updateSkiesPanelUI === 'function') updateSkiesPanelUI();
     } else if (cmd === 'ai_pulse') {
       if (window.__mansionAiCore) {
         window.__mansionAiCore.boostUntil = performance.now() + 4500;
@@ -168,13 +143,17 @@
         if (typeof clock !== 'undefined' && clock) {
           clock.getDelta();
         }
+        // 返回浮光屿时重新校准当地时间与季节
+        if (typeof syncClockAndSeason === 'function' && (STATE.syncRealTime || STATE.syncRealSeason)) {
+          syncClockAndSeason({ instant: false });
+        }
         const w = window.innerWidth;
         const h = window.innerHeight;
         if (w > 0 && h > 0 && typeof renderer !== 'undefined' && renderer && typeof camera !== 'undefined' && camera) {
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           if (STATE.mode === 'focus') {
-            const shift = Math.min(.2, (w < 720 ? 52 : 127) / h);
+            const shift = Math.min(.22, (w < 768 ? 96 : 122) / h);
             camera.projectionMatrix.elements[9] = -shift;
             camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
           }
@@ -182,7 +161,7 @@
           renderer.setSize(w, h);
           if (typeof composer !== 'undefined' && composer) composer.setSize(w, h);
         }
-        if (STATE.mode === 'explore' && typeof showPinsBriefly === 'function') {
+        if (STATE.mode === 'explore' && !STATE.immersiveMode && typeof showPinsBriefly === 'function') {
           showPinsBriefly(3000);
         }
       }
@@ -191,14 +170,27 @@
     }
   });
 
-  // Notify host once the first WebGL panoramic frame finishes painting
-  window.addEventListener('load', () => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (typeof dispatchHostMessage === 'function') {
-          dispatchHostMessage({ type: 'MANSION_READY' });
-        }
-      });
-    });
+  // 停留时每 60 秒自动检查一次当地时间变化并平滑过渡
+  STATE.clockSyncTimer = window.setInterval(() => {
+    if (STATE.pageHidden) return;
+    if (typeof syncClockAndSeason === 'function' && (STATE.syncRealTime || STATE.syncRealSeason)) {
+      syncClockAndSeason({ instant: false });
+    }
+  }, 60000);
+
+  // 页面卸载时释放定时器与渲染帧
+  window.addEventListener('pagehide', () => {
+    if (STATE.rafId) {
+      cancelAnimationFrame(STATE.rafId);
+      STATE.rafId = null;
+    }
+    if (STATE.clockSyncTimer) {
+      clearInterval(STATE.clockSyncTimer);
+      STATE.clockSyncTimer = null;
+    }
+    if (STATE.pinHideTimer) {
+      clearTimeout(STATE.pinHideTimer);
+      STATE.pinHideTimer = null;
+    }
   });
 })();

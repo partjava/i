@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { getAuthHeaders } from '@shared/lib/auth-client';
+import { recordLastCourse } from '@shared/lib/world-activity';
 
 const VID_KEY = 'hewei_vid';
 const DEDUP_WINDOW_MS = 5000;
@@ -70,6 +71,22 @@ export default function VisitorBeacon() {
     } catch {
       // 静默容错，不影响正常浏览
     }
+
+    // 同步记录最近研读的真实课程章节（仅限 /study/ 下真实章节页）
+    const isCourseChapter =
+      pathname.startsWith('/study/') &&
+      !pathname.startsWith('/study/videos') &&
+      !pathname.startsWith('/study/library') &&
+      !pathname.startsWith('/study/manage') &&
+      !pathname.startsWith('/study/atlas') &&
+      pathname.split('/').filter(Boolean).length >= 3;
+    if (!isCourseChapter) return;
+    const timer = window.setTimeout(() => {
+      if (document.title) {
+        recordLastCourse(document.title, pathname);
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [pathname]);
 
   return null;

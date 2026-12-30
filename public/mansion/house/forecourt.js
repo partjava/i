@@ -60,6 +60,12 @@
       const flameBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.06, 0.08), flameMat);
       flameBar.position.set(6.1, 0.555, 8.2);
       addCoveStrip(siteGroup, 6.1, 0.43, 8.2, 1.38, 0.025, 0.86, '#38bdf8', 0.55, 2.0);
+      // Warm ceramic cups on the patio fire-pit table
+      [[5.62, 8.48], [6.56, 7.92]].forEach(([cx, cz]) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.088, 12), MATS.boucleCream);
+        cup.position.set(cx, 0.554, cz);
+        siteGroup.add(cup);
+      });
       siteGroup.add(pTable, pTableFrame, fireWell, flameBar);
 
       [[4.5, 8.2, Math.PI / 2], [7.7, 8.2, -Math.PI / 2], [6.1, 9.55, Math.PI]].forEach(([cx, cz, ry]) => {

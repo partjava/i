@@ -1,8 +1,6 @@
 'use strict';
     /**
-     * =========================================================================
-     * 12. 3D 空间微光锚点投影 & 主渲染循环
-     * =========================================================================
+     * 3D 空间标记投影与主渲染循环
      */
     const _projVec = new THREE.Vector3();
 
@@ -34,12 +32,13 @@
     }
 
     function updateOverlayPins() {
-      const visible = Boolean(STATE.showPins && STATE.mode === 'explore');
+      const visible = Boolean(STATE.showPins && !STATE.immersiveMode && STATE.mode === 'explore');
       pinOverlay.classList.toggle('is-visible', visible);
       if (!visible) return;
       const w = window.innerWidth;
       const h = window.innerHeight;
 
+      const activePins = [];
       interactiveObjs.forEach((obj) => {
         const wrongFloor = STATE.floorCutaway !== 'all' && String(obj.item.floor) !== STATE.floorCutaway;
         const hidden = wrongFloor || (obj.item.adminOnly && !STATE.isAdmin) || (obj.item.floor === 2 && STATE.f2Lift > 0.35) || (obj.item.floor === 3 && STATE.f3Lift > 0.35);
@@ -58,37 +57,91 @@
 
         const x = (_projVec.x * 0.5 + 0.5) * w;
         const y = (-_projVec.y * 0.5 + 0.5) * h;
-        obj.pinEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        activePins.push({ obj, x, y, ox: 0, oy: 0 });
+      });
+
+      // Lightweight 3-pass 2D label repulsion so pin pills never stack while dots remain locked to 3D anchors
+      const minW = w < 768 ? 58 : 74;
+      const minH = w < 768 ? 26 : 30;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < activePins.length; i++) {
+          for (let j = i + 1; j < activePins.length; j++) {
+            const a = activePins[i];
+            const b = activePins[j];
+            const dx = (b.x + b.ox) - (a.x + a.ox);
+            const dy = (b.y + b.oy) - (a.y + a.oy);
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+            if (absDx < minW && absDy < minH) {
+              const overlapX = minW - absDx;
+              const overlapY = minH - absDy;
+              if (overlapY < overlapX * 0.72) {
+                const push = (overlapY * 0.5 + 1) * (dy >= 0 ? 1 : -1);
+                a.oy -= push;
+                b.oy += push;
+              } else {
+                const push = (overlapX * 0.5 + 1) * (dx >= 0 ? 1 : -1);
+                a.ox -= push;
+                b.ox += push;
+              }
+            }
+          }
+        }
+      }
+
+      activePins.forEach(({ obj, x, y, ox, oy }) => {
+        const cox = Math.max(-46, Math.min(46, ox));
+        const coy = Math.max(-26, Math.min(26, oy));
+        obj.pinEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        obj.pinEl.style.setProperty('--pin-ox', `${cox.toFixed(1)}px`);
+        obj.pinEl.style.setProperty('--pin-oy', `${coy.toFixed(1)}px`);
         obj.pinEl.style.opacity = STATE.mode === 'focus' && STATE.focusedItem?.id !== obj.item.id ? '0.35' : '1';
         obj.pinEl.style.pointerEvents = 'auto';
         obj.pinEl.classList.toggle('is-hovered', STATE.hoveredId === obj.item.id || STATE.focusedItem?.id === obj.item.id);
       });
     }
 
-    let worldTime=0;
+    let worldTime = 0;
+    let ecoSkipAccum = 0;
     function animate() {
-      requestAnimationFrame(animate);
-      if (STATE.pageHidden||STATE.mode==='preview'&&modulePreview.classList.contains('opacity-0')===false)return;
-      // Advance all ambient loops together; suspended tabs must not skip a whole route.
-      const step=Math.min(.12,clock.getDelta());
-      const dt=Math.min(.05,step);
-      const elapsed=worldTime+=step;
+      STATE.rafId = requestAnimationFrame(animate);
+      if (STATE.pageHidden || (STATE.mode === 'preview' && modulePreview.classList.contains('opacity-0') === false)) return;
+
+      const step = Math.min(.12, clock.getDelta());
+      if (STATE.qualityTier === 'eco') {
+        ecoSkipAccum += step;
+        if (STATE.firstFrameEmitted && ecoSkipAccum < 0.031) return;
+        ecoSkipAccum = 0;
+      }
+
+      // Gentle adaptive DPR scaling in auto quality mode when frames run consistently slow
+      if (STATE.qualityTier === 'auto' && STATE.firstFrameEmitted && step > 0.004 && step < 0.1) {
+        STATE.fpsAvgMs = STATE.fpsAvgMs * 0.92 + step * 1000 * 0.08;
+        STATE.fpsSampleCount++;
+        if (STATE.fpsSampleCount >= 90 && STATE.fpsAvgMs > 38 && STATE.autoDprScale > 0.85) {
+          STATE.autoDprScale = Math.max(0.85, STATE.autoDprScale - 0.1);
+          STATE.fpsSampleCount = 0;
+          renderer.setPixelRatio(pixelRatio());
+        }
+      }
+
+      const dt = Math.min(.05, step);
+      const elapsed = worldTime += step;
       const animScale = STATE.reducedMotion ? 0.15 : 1.0;
       const now = performance.now();
 
-      if(coast.fleet?.visible && !STATE.reducedMotion){
-        for(const g of coast.fleet.children){
-          const [x,y]=g.userData.origin;
-          g.position.x=x+4*Math.sin(.075*elapsed+y);
-          g.position.y=y+.83*Math.sin(.25*elapsed+x);
-          g.rotation.z=.043*Math.sin(.33*elapsed+y);
+      if (typeof tickLightTransition === 'function') tickLightTransition(now);
+
+      if (coast.fleet?.visible && !STATE.reducedMotion) {
+        for (const g of coast.fleet.children) {
+          const [x, y] = g.userData.origin;
+          g.position.x = x + 4 * Math.sin(.075 * elapsed + y);
+          g.position.y = y + .83 * Math.sin(.25 * elapsed + x);
+          g.rotation.z = .043 * Math.sin(.33 * elapsed + y);
         }
       }
-      // Keep the sky and water on the same clock.
       if (skyMat && skyMat.uniforms) skyMat.uniforms.uTime.value = elapsed * animScale;
 
-
-      // Holo-shield shimmer & vertical laser scan wave
       if (shieldGroup && shieldGroup.visible && shieldShellMat) {
         shieldShellMat.opacity = 0.12 + Math.sin(elapsed * 2.2) * 0.045;
       }
@@ -109,11 +162,10 @@
         }
       }
 
-      // Quantum Mag-Lev Elevator traveling smoothly across active visible floors
-      if(['cat','dog'].includes(STATE.camMode)){
-        const y=(STATE.camMode==='cat'?catPet:dogPet).rig.root.position.y;
-        const floor=y<.5?'1':y<F2_Y+.5?'2':'3';
-        if(STATE.floorCutaway!==floor)setFloorCutaway(floor,false);
+      if (['cat', 'dog'].includes(STATE.camMode)) {
+        const y = (STATE.camMode === 'cat' ? catPet : dogPet).rig.root.position.y;
+        const floor = y < .5 ? '1' : y < F2_Y + .5 ? '2' : '3';
+        if (STATE.floorCutaway !== floor) setFloorCutaway(floor, false);
       }
       const liftMaxH = STATE.floorCutaway === '1' ? 1.8 : STATE.floorCutaway === '2' ? F2_Y + 0.5 : F3_Y - 0.12;
       if (maglevCar) {
@@ -121,13 +173,8 @@
         maglevCar.position.y = 0.18 + wave * liftMaxH;
       }
 
-      // Hide drone neatly when viewing 1F/2F cutaway so nothing floats awkwardly above cut
       if (droneGroup) {
         droneGroup.visible = STATE.f3Lift < 0.35;
-      }
-
-      // Autonomous VTOL Recon Drone gentle figure-8 patrol + high-speed spinning blades
-      if (droneGroup) {
         const dt8 = elapsed * 0.42 * animScale;
         const dx = -9.7 + Math.sin(dt8) * 3.2;
         const dz = 3.6 + Math.sin(dt8 * 2.0) * 2.0;
@@ -138,21 +185,17 @@
       }
       droneRotors.forEach((r, idx) => { r.rotation.y = elapsed * (idx % 2 === 0 ? 36 : -36); });
 
-
-      // Rotating Sat-Com Dish & Aviation Beacon Strobe
       if (satDish) satDish.rotation.y = Math.sin(elapsed * 0.35) * 0.9;
       if (beaconLightMat) {
         const strobe = Math.pow(Math.max(0, Math.sin(elapsed * 3.6)), 6.0);
         beaconLightMat.emissiveIntensity = 0.6 + strobe * 2.8;
       }
 
-      // Wireless EV Charge Pad breathing pulse
       chargePads.forEach((m, idx) => {
         const base = STATE.isTwilight ? 1.55 : 0.7;
         m.emissiveIntensity = base + Math.sin(elapsed * 2.4 + idx * 1.4) * 0.45;
       });
 
-      // Flowing Data Pulses inside 3F Hologram Graph
       holoPulses.forEach((hp) => {
         const u = (elapsed * hp.speed + hp.phase) % 1.0;
         hp.mesh.position.lerpVectors(hp.a, hp.b, u);
@@ -160,14 +203,13 @@
 
       advanceTraffic(step * animScale);
 
-      // 楼层丝滑抬升隐藏（基于真实墙钟时间，确保快速切换零滞后穿帮）
       if (STATE.liftTween) {
         const lt = STATE.liftTween;
         const p = Math.min(1, (now - lt.startTime) / lt.duration);
         const e = 1 - Math.pow(1 - p, 3);
         STATE.f2Lift = lt.f2From + (lt.f2To - lt.f2From) * e;
         STATE.f3Lift = lt.f3From + (lt.f3To - lt.f3From) * e;
-        if (p >= 1){STATE.liftTween = null;renderer.shadowMap.needsUpdate=true;}
+        if (p >= 1) { STATE.liftTween = null; renderer.shadowMap.needsUpdate = true; }
       } else {
         STATE.f2Lift = STATE.f2LiftTarget;
         STATE.f3Lift = STATE.f3LiftTarget;
@@ -181,21 +223,21 @@
         const baseY = pet.rig.root.position.y;
         const onF2 = baseY >= F2_Y - 0.5 && baseY < F3_Y - 0.5;
         const onF3 = baseY >= F3_Y - 0.5;
-        const offset = onF2 ? floor2Group.position.y : onF3 ? floor3Group.position.y : 0;
-        pet.rig.root.userData.cutawayOffset = offset;
+        pet.rig.root.userData.cutawayOffset = onF2 ? floor2Group.position.y : onF3 ? floor3Group.position.y : 0;
       });
 
-      // 更新 9 大交互物品微动画与悬停高亮
       interactiveObjs.forEach((obj) => {
         const targetH = (STATE.hoveredId === obj.item.id || STATE.focusedItem?.id === obj.item.id) ? 1 : 0;
         obj.hoverAmt += (targetH - obj.hoverAmt) * Math.min(1, dt * 8);
         if (obj.animFn) obj.animFn(elapsed, obj.hoverAmt);
         obj.highlightMats.forEach((hm) => {
-          hm.mat.emissiveIntensity = hm.baseIntensity + obj.hoverAmt * 0.55;
+          const base = hm.mat.userData && typeof hm.mat.userData.litIntensity === 'number'
+            ? hm.mat.userData.litIntensity
+            : hm.baseIntensity;
+          hm.mat.emissiveIntensity = base + obj.hoverAmt * (hm.isScreen ? 0.14 : 0.42);
         });
       });
 
-      // 新能源轿跑大灯与轮毂能量环脉冲彩蛋衰减
       evCars.forEach((ev) => {
         if (ev.flashTimer > 0) {
           ev.flashTimer = Math.max(0, ev.flashTimer - dt);
@@ -205,45 +247,52 @@
         }
       });
 
-      // 两只萌宠定时相约一起玩球
-      if(STATE.camMode!=='pair')STATE.playTogetherTimer -= dt;
+      if (STATE.camMode !== 'pair') STATE.playTogetherTimer -= dt;
       if (STATE.playTogetherTimer <= 0) {
         STATE.playTogetherTimer = 26 + Math.random() * 12;
-        const playSpots = ['living_rug', 'patio_1f', 'terrace_2f', 'ai_center_3f'];
+        const isNight = typeof calendar !== 'undefined' && calendar.hour === 3;
+        const playSpots = isNight
+          ? ['living_rug', 'ai_center_3f']
+          : ['living_rug', 'patio_1f', 'terrace_2f', 'ai_center_3f'];
         const spot = playSpots[Math.floor(Math.random() * playSpots.length)];
         catPet.goTo(spot, 'play', 7.5);
         dogPet.goTo(spot, 'play', 7.5);
       }
 
-      // 更新小奶牛、小哈与玩具球
       catPet.update(dt, elapsed);
       dogPet.update(dt, elapsed);
       if (petBall) {
-        petBall.visible=petBall.position.y<(STATE.floorCutaway==='1'?F2_Y:STATE.floorCutaway==='2'?F3_Y:20);
+        petBall.visible = petBall.position.y < (STATE.floorCutaway === '1' ? F2_Y : STATE.floorCutaway === '2' ? F3_Y : 20);
         petBall.position.addScaledVector(petBall.userData.vel, dt);
         petBall.userData.vel.multiplyScalar(Math.pow(0.15, dt));
         petBall.rotation.x += petBall.userData.vel.z * dt * 4;
         petBall.rotation.z -= petBall.userData.vel.x * dt * 4;
       }
 
-      // 更新右上角萌宠实时位置播报
-      if (petStatusText) {
-        if(!document.getElementById("settings").hidden) petStatusText.textContent = `禾硙猫在${catPet.getRoomLabel()} · 小哈在${dogPet.getRoomLabel()}`;
+      // Refresh live pet status only while roam panel or pet card is open
+      const roamPanel = document.getElementById('roam-panel');
+      if (petStatusText && roamPanel && !roamPanel.hidden) {
+        petStatusText.textContent = `禾硙在${catPet.getRoomLabel()} · 小哈在${dogPet.getRoomLabel()}`;
+      }
+      const petBar = document.getElementById('pet-action-bar');
+      if (petBar && !petBar.hidden) {
+        const descEl = document.getElementById('pet-action-desc');
+        const activePet = petBar.dataset.pet === 'dog' ? dogPet : catPet;
+        if (descEl && activePet) descEl.textContent = activePet.getLiveStatusText();
       }
 
-      // 相机镜头补间或跟随萌宠视角
-      bayLine.tick(step*(STATE.reducedMotion&&STATE.camMode!=='rail'?0:1));
-      if(STATE.camMode==='rail' && STATE.cameraTween){
+      bayLine.tick(step * (STATE.reducedMotion && STATE.camMode !== 'rail' ? 0 : 1));
+      if (STATE.camMode === 'rail' && STATE.cameraTween) {
         STATE.cameraTween.endPos.copy(bayLine.eye);
         STATE.cameraTween.endTarget.copy(bayLine.focus);
       }
       if (STATE.cameraTween) {
         updateCameraTween(now);
-      } else if(STATE.camMode==='rail'){
+      } else if (STATE.camMode === 'rail') {
         const railAlpha = 1 - Math.exp(-step * 4.5);
         camera.position.lerp(bayLine.eye, railAlpha);
         controls.target.lerp(bayLine.focus, railAlpha);
-      } else if(STATE.camMode==='drone'){
+      } else if (STATE.camMode === 'drone') {
         STATE.droneTourTime += step * (STATE.reducedMotion ? 0.25 : 1.0);
         const pose = getDroneTourPose(STATE.droneTourTime);
         const droneAlpha = 1 - Math.exp(-step * 3.8);
@@ -251,30 +300,64 @@
         controls.target.lerp(pose.target, droneAlpha);
       } else if (STATE.camMode === 'cat' || STATE.camMode === 'dog') {
         const targetPet = STATE.camMode === 'cat' ? catPet : dogPet;
-        const pPos=targetPet.rig.root.position.clone().add(new THREE.Vector3(0,.52,0));
+        const pPos = targetPet.rig.root.position.clone().add(new THREE.Vector3(0, .52, 0));
         controls.target.lerp(pPos, Math.min(1, dt * 5));
-        const desiredCam = pPos.clone().add(new THREE.Vector3(STATE.camMode==='cat'?-.73:.48, targetPet.state==="walk"&&performance.now()>targetPet.greet?1.84:.41,2.68).multiplyScalar(Math.max(1,.68/camera.aspect)));
+        const desiredCam = pPos.clone().add(
+          new THREE.Vector3(
+            STATE.camMode === 'cat' ? -.73 : .48,
+            targetPet.state === 'walk' && performance.now() > targetPet.greet ? 1.84 : .41,
+            2.68
+          ).multiplyScalar(Math.max(1, .68 / camera.aspect))
+        );
         camera.position.lerp(desiredCam, Math.min(1, dt * 3.5));
       }
 
       controls.update(dt);
-      // Preserve the foreground contrast when framing the villa on portrait screens.
-      const fogShift=Math.max(0,camera.position.distanceTo(controls.target)-42);
-      scene.fog.near=43+fogShift;scene.fog.far=calendar.fogRange+fogShift;
-      if(STATE.mode==='focus'||STATE.mode==='explore'){
-        const shift=STATE.mode==='focus'?Math.min(.2,(innerWidth<720?52:127)/innerHeight):0;
-        camera.projectionMatrix.elements[9]=THREE.MathUtils.lerp(camera.projectionMatrix.elements[9],-shift,Math.min(1,dt*9));
+      const fogShift = Math.max(0, camera.position.distanceTo(controls.target) - 42);
+      if (scene.fog && scene.fog.isFog) {
+        scene.fog.near = 43 + fogShift;
+        scene.fog.far = calendar.fogRange + fogShift;
+      }
+      if (STATE.mode === 'focus' || STATE.mode === 'explore') {
+        const shift = STATE.mode === 'focus' ? Math.min(.22, (innerWidth < 768 ? 96 : 122) / innerHeight) : 0;
+        camera.projectionMatrix.elements[9] = THREE.MathUtils.lerp(camera.projectionMatrix.elements[9], -shift, Math.min(1, dt * 9));
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       }
-      updateSections();updateOverlayPins();
-      for(const {light} of interiorLights){
-        const g=light.userData.floor;
-        if(light.userData.base===undefined)light.userData.base=light.intensity;
-        light.intensity=light.userData.base*(g===floor3Group?1-STATE.f3Lift:g===floor2Group?1-STATE.f2Lift:1);
+      updateSections();
+      updateOverlayPins();
+      for (const { light } of interiorLights) {
+        const g = light.userData.floor;
+        if (light.userData.base === undefined) light.userData.base = light.intensity;
+        light.intensity = light.userData.base * (g === floor3Group ? 1 - STATE.f3Lift : g === floor2Group ? 1 - STATE.f2Lift : 1);
       }
-      calendar.effects.tick(STATE.reducedMotion?1.8:elapsed);
-      animateLagoon(STATE.reducedMotion?0:elapsed);
-      harborMotion?.(elapsed*animScale);coast.reflect(elapsed);
-      if (composer) composer.render();
+      calendar.effects.tick(STATE.reducedMotion ? 1.8 : elapsed);
+      animateLagoon(STATE.reducedMotion ? 0 : elapsed);
+      harborMotion?.(elapsed * animScale);
+      coast.reflect(elapsed);
+
+      if (composer && STATE.qualityTier !== 'eco') composer.render();
       else renderer.render(scene, camera);
+
+      // Signal host immediately after the first real WebGL panoramic frame finishes painting
+      if (!STATE.firstFrameEmitted) {
+        STATE.firstFrameEmitted = true;
+        document.body.classList.add('mansion-ready');
+        if (typeof emitLoadStage === 'function') {
+          emitLoadStage('即将进入浮光屿', 100);
+        }
+        if (STATE.mode === 'explore' && typeof showPinsBriefly === 'function') {
+          showPinsBriefly(3000);
+        }
+        if (!STATE.reducedMotion && !STATE.hasInitialUrlFocus && STATE.mode === 'explore' && STATE.camMode === 'god') {
+          STATE.introCamDone = true;
+          const startPos = GOD_CAM_POS.clone().sub(GOD_CAM_TARGET).multiplyScalar(1.07).add(GOD_CAM_TARGET);
+          camera.position.copy(startPos);
+          startCameraTween(GOD_CAM_POS, GOD_CAM_TARGET, 900);
+        }
+        requestAnimationFrame(() => {
+          if (typeof dispatchHostMessage === 'function') {
+            dispatchHostMessage({ type: 'MANSION_READY' });
+          }
+        });
+      }
     }

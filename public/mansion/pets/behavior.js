@@ -9,7 +9,7 @@
         this.state = 'idle'; // 'walk' | 'idle' | 'nap' | 'play'
         this.path = [];
         this.pathIdx = 0;
-        this.timer = 9 + Math.random()*4;
+        this.timer = 9 + Math.random() * 4;
         this.jumpT = 0;
         this.walkCycle = 0;
         this.playCenter = new THREE.Vector3();
@@ -19,7 +19,23 @@
       }
 
       getRoomLabel() {
-        return WAYPOINTS[this.curWp]?.label || '豪宅内';
+        return WAYPOINTS[this.curWp]?.label || '别墅里';
+      }
+
+      getLiveStatusText() {
+        const room = this.getRoomLabel();
+        if (this.state === 'nap') return `正在${room}小憩。`;
+        if (this.state === 'play') return `正在${room}玩耍。`;
+        if (this.state === 'walk' && this.path.length > 0) {
+          const destKey = this.path[this.path.length - 1];
+          const destLabel = WAYPOINTS[destKey]?.label || room;
+          return destLabel === room ? `正在${room}散步。` : `正在去${destLabel}的路上。`;
+        }
+        const h = typeof calendar !== 'undefined' ? calendar.hour : 2;
+        if (h === 0) return `正在${room}晒晨光。`;
+        if (h === 1) return this.id === 'cat' ? `正在${room}晒太阳。` : `好像又想在${room}跑跑了。`;
+        if (h === 2) return `正在${room}看日落。`;
+        return `正在${room}安静休息。`;
       }
 
       goTo(wp, nextState = 'idle', nextDur = 3.8) {
@@ -33,12 +49,11 @@
 
       hopHappy() {
         this.jumpT = 1.0;
-        this.waveUntil=performance.now()+1780;
-        spawnMiniHearts(this.rig.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 4);
+        this.waveUntil = performance.now() + 1780;
+        spawnMiniHearts(this.rig.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 3);
       }
 
       update(dt, elapsed) {
-        // Respect floor cutaway visibility cleanly (instant hide on cutaway lift so pets never float)
         const py = this.rig.root.position.y;
         const hiddenOn2 = py > 2.2 && py < 6.0 && (STATE.f2Lift > 0.04 || STATE.f2LiftTarget > 0.5);
         const hiddenOn3 = py >= 6.0 && (STATE.f3Lift > 0.04 || STATE.f3LiftTarget > 0.5);
@@ -47,12 +62,12 @@
         let moving = false;
         let targetYaw = this.rig.root.rotation.y;
 
-        if(STATE.camMode==='pair'){
-          this.rig.headG.rotation.y=Math.sin(elapsed*1.4+(this.id==='cat'?0:1.9))*.115;
-          this.rig.headG.rotation.x=-.087;
-        }else if(STATE.camMode===this.id && performance.now()<this.greet){
-          this.rig.headG.rotation.y=Math.sin(elapsed*1.6)*.14;
-        }else if (this.state === 'walk' && this.path.length > 0) {
+        if (STATE.camMode === 'pair') {
+          this.rig.headG.rotation.y = Math.sin(elapsed * 1.4 + (this.id === 'cat' ? 0 : 1.9)) * .115;
+          this.rig.headG.rotation.x = -.087;
+        } else if (STATE.camMode === this.id && performance.now() < this.greet) {
+          this.rig.headG.rotation.y = Math.sin(elapsed * 1.6) * .14;
+        } else if (this.state === 'walk' && this.path.length > 0) {
           const wpKey = this.path[this.pathIdx];
           const dest = WAYPOINTS[wpKey].pos;
           const pos = this.rig.root.position;
@@ -97,9 +112,13 @@
           this.timer -= dt;
           this.rig.headG.rotation.y = Math.sin(elapsed * 1.4 + (this.id === 'cat' ? 0 : 1.8)) * 0.34;
           if (this.timer <= 0) {
-            const nxt = PET_STOPS[Math.floor(Math.random() * PET_STOPS.length)];
-            const shouldNap = nxt === 'living_rug' && Math.random() < 0.45;
-            this.goTo(nxt, shouldNap ? 'nap' : 'idle', shouldNap ? 6.0 : 3.5 + Math.random() * 3.5);
+            const isNight = typeof calendar !== 'undefined' && calendar.hour === 3;
+            const pool = isNight && typeof PET_INDOOR_STOPS !== 'undefined' ? PET_INDOOR_STOPS : PET_STOPS;
+            const nxt = pool[Math.floor(Math.random() * pool.length)];
+            const napChance = isNight ? 0.65 : 0.35;
+            const shouldNap = (nxt === 'living_rug' || (isNight && nxt === 'bedroom_2f')) && Math.random() < napChance;
+            const idleDur = isNight ? 7.5 + Math.random() * 5 : 3.5 + Math.random() * 3.5;
+            this.goTo(nxt, shouldNap ? 'nap' : 'idle', shouldNap ? (isNight ? 10 : 6.0) : idleDur);
           }
         }
 
@@ -122,24 +141,31 @@
           this.rig.legs.forEach((l) => (l.rotation.x *= 0.82));
         }
 
-        if(!moving&&this.state!=='nap'){ this.rig.bodyPivot.position.y=Math.sin(elapsed*2.6)*.007;this.rig.legs.forEach(l=>l.rotation.x*=.72);} if (this.jumpT > 0.001) {
+        if (!moving && this.state !== 'nap') {
+          this.rig.bodyPivot.position.y = Math.sin(elapsed * 2.6) * .007;
+          this.rig.legs.forEach(l => l.rotation.x *= .72);
+        }
+        if (this.jumpT > 0.001) {
           this.jumpT = Math.max(0, this.jumpT - dt * 2.0);
           this.rig.bodyPivot.position.y += Math.sin(this.jumpT * Math.PI) * 0.34;
         }
 
-        this.rig.pose(elapsed,moving,this.state==="nap"&&STATE.camMode!==this.id&&STATE.camMode!=="pair",dt);const wave=(this.waveUntil-performance.now())/1000;
-        if(wave>0&&!moving){
-          const lift=Math.min(1,wave*5,Math.max(0,(1.46-wave)*6));
-          this.rig.legs[0].rotation.x=-lift*1.84;
-          this.rig.legs[0].rotation.z=lift*(-.42+.28*Math.sin(wave*14));
-        }else this.rig.legs[0].rotation.z=0;
+        this.rig.pose(elapsed, moving, this.state === 'nap' && STATE.camMode !== this.id && STATE.camMode !== 'pair', dt);
+        const wave = (this.waveUntil - performance.now()) / 1000;
+        if (wave > 0 && !moving) {
+          const lift = Math.min(1, wave * 5, Math.max(0, (1.46 - wave) * 6));
+          this.rig.legs[0].rotation.x = -lift * 1.84;
+          this.rig.legs[0].rotation.z = lift * (-.42 + .28 * Math.sin(wave * 14));
+        } else {
+          this.rig.legs[0].rotation.z = 0;
+        }
         const tFreq = this.id === 'dog' ? (moving ? 13 : 8) : 3.2;
         this.rig.tailG.rotation.z = Math.sin(elapsed * tFreq) * (this.id === 'dog' ? 0.3 : 0.16);
       }
     }
 
     function buildPetsAndBall() {
-      catPet = new MansionPet('cat', '小奶牛', companion(false), 'living_rug', 2.05);
+      catPet = new MansionPet('cat', '禾硙', companion(false), 'living_rug', 2.05);
       dogPet = new MansionPet('dog', '小哈', companion(true), 'terrace_2f', 2.25);
 
       petBall = new THREE.Mesh(

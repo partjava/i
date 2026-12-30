@@ -84,7 +84,7 @@ architectural.garden=(paint,white,graphite,brass)=>{
   bed(floor3Group,5.9,F3_Y+.05,4.56,5.53,.61,.26);
   bed(floor3Group,-5.29,F3_Y+.05,4.56,4.98,.61,.26);
   bed(floor2Group,-7.8,F2_Y+.05,1.35,3.2,.64,.48);
-  for(const [g,x,y,z,sc] of [[s,-12.45,.26,4.25,1.46],[s,11.7,.26,8.82,1.27],[floor2Group,-9.1,4.04,1.4,.98],[floor2Group,9.34,4.1,3.65,.78]]){
+  for(const [g,x,y,z,sc] of [[s,-12.45,.26,4.25,1.46],[s,11.7,.26,8.82,1.27],[floor2Group,-9.48,4.04,2.35,.82],[floor2Group,9.34,4.1,3.65,.78]]){
     const t=createRealisticOliveTree(sc);
     t.position.set(x,y,z);g.add(t);
     if(g!==s)block(g,stone,x,y-.01,z,.62,.37,.61,.07);

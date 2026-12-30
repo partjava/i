@@ -12,12 +12,26 @@
         if (child.isMesh) {
           child.userData.navId = id;
           if (child.material && child.material.emissive) {
-            // Clone material once so hover glow affects only this object
-            child.material = child.material.clone();
+            const origMat = child.material;
+            const ud = origMat.userData || {};
+            const isScreen = Boolean(ud.isScreen);
+            const skipClone = isScreen || Boolean(ud.noClone);
+            if (!skipClone) {
+              // Clone material once so hover glow affects only this object
+              const cloned = origMat.clone();
+              cloned.userData = Object.assign({}, origMat.userData);
+              child.material = cloned;
+              if (typeof emissiveAccents !== 'undefined' && Array.isArray(emissiveAccents)) {
+                emissiveAccents.forEach((acc) => {
+                  if (acc.mat === origMat) acc.mat = cloned;
+                });
+              }
+            }
             highlightMats.push({
               mat: child.material,
               baseEmissive: child.material.emissive.clone(),
-              baseIntensity: child.material.emissiveIntensity
+              baseIntensity: child.material.emissiveIntensity,
+              isScreen
             });
           }
         }

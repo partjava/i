@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@shared/hooks/useAuth';
 import { useUser } from '@shared/providers/UserProvider';
 import { getEffectiveVipLevel, isAdminRole } from '@shared/lib/vip-tiers';
+import { recordLastVideo } from '@shared/lib/world-activity';
 import {
   buildBilibiliEmbedUrl,
   buildBilibiliWatchUrl,
@@ -96,6 +97,11 @@ export default function VideoCourseDetailPage() {
     [lessons, activeLessonId]
   );
   const activeLesson = lessons[activeIdx] || lessons[0] || null;
+
+  useEffect(() => {
+    if (!course?.title || !activeLesson?.title || !slug) return;
+    recordLastVideo(course.title, activeLesson.title, `/study/videos/${slug}`);
+  }, [course?.title, activeLesson?.title, slug]);
 
   const toggleWatched = (lessonId: number) => {
     setWatchedIds((prev) => {
