@@ -69,7 +69,7 @@ const DEFAULT_SYNC_PAYLOAD: MansionSyncPayload = {
   challengeStage: 1,
 };
 
-const LOAD_TIMEOUT_MS = 12000;
+const LOAD_TIMEOUT_MS = 35000;
 
 export default function MansionWorldHost({ active }: { active: boolean }) {
   const router = useRouter();
@@ -90,13 +90,12 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   const currentFocusRef = useRef<string | null>(initialFocusRef.current);
   const [iframeSrc] = useState(() =>
     initialFocusRef.current
-      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261229e`
-      : '/mansion/index.html?v=20261229e'
+      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261230b`
+      : '/mansion/index.html?v=20261230b'
   );
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeReady, setIframeReady] = useState(false);
   const [loadStage, setLoadStage] = useState('正在准备海岛');
-  const [loadProgress, setLoadProgress] = useState(14);
   const [loadFailed, setLoadFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
 
@@ -340,6 +339,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     }
 
     if (!wasActive && active && readyRef.current) {
+      postToMansion({ type: 'MANSION_COMMAND', cmd: 'resume_local_time' });
       void refreshLearningData();
       const urlFocus = new URLSearchParams(window.location.search).get('focus');
       if (urlFocus && urlFocus !== currentFocusRef.current) {
@@ -372,15 +372,21 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
 
   // 异常看门狗：仅在超时未收到真实首帧 MANSION_READY 时显示恢复界面（绝不强行揭幕未就绪画面）
   useEffect(() => {
-    if (iframeReady || loadFailed) return;
+    if (!active || iframeReady || loadFailed) return;
+    const slow = window.setTimeout(() => setLoadStage('正在载入场景，首次打开可能需要一点时间'), 6000);
+    const slower = window.setTimeout(() => setLoadStage('仍在加载，请稍候'), 15000);
     const watchdog = window.setTimeout(() => {
       if (!readyRef.current) {
         setLoadFailed(true);
         setErrorMessage('加载耗时较长，请检查网络连接或重新加载。');
       }
     }, LOAD_TIMEOUT_MS);
-    return () => window.clearTimeout(watchdog);
-  }, [iframeReady, loadFailed, iframeKey]);
+    return () => {
+      window.clearTimeout(slow);
+      window.clearTimeout(slower);
+      window.clearTimeout(watchdog);
+    };
+  }, [active, iframeReady, loadFailed, iframeKey]);
 
   const handleRetry = useCallback(() => {
     readyRef.current = false;
@@ -388,7 +394,6 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     setErrorMessage(undefined);
     setIframeReady(false);
     setLoadStage('正在准备海岛');
-    setLoadProgress(14);
     setIframeKey((k) => k + 1);
   }, []);
 
@@ -399,7 +404,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   // 监听来自 /mansion/index.html 的同源 postMessage 指令
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
+      if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
 
@@ -408,15 +413,11 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
           if (typeof msg.stageText === 'string' && msg.stageText.trim()) {
             setLoadStage(msg.stageText.trim());
           }
-          if (typeof msg.progress === 'number' && Number.isFinite(msg.progress)) {
-            setLoadProgress((prev) => Math.max(prev, Math.min(100, msg.progress)));
-          }
           break;
         case 'MANSION_READY':
           readyRef.current = true;
           setLoadFailed(false);
           setLoadStage('即将进入浮光屿');
-          setLoadProgress(100);
           setIframeReady(true);
           postToMansion({ type: 'MANSION_SYNC_DATA', payload: syncDataRef.current });
           postToMansion({
@@ -513,7 +514,8 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
         ref={iframeRef}
         src={iframeSrc}
         title="禾硙书房·Unolgy 浮光屿 3D 海景别墅空间"
-        className={`w-full h-full border-0 block transition-opacity duration-500 ease-out motion-reduce:duration-150 ${
+        tabIndex={iframeReady && !loadFailed ? 0 : -1}
+        className={`w-full h-full border-0 block ${
           iframeReady && !loadFailed ? 'opacity-100' : 'opacity-0'
         }`}
         allow="autoplay"
@@ -523,7 +525,6 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
         <WorldHorizonLoader
           visible={!iframeReady || loadFailed}
           stageText={loadStage}
-          progress={loadProgress}
           failed={loadFailed}
           errorMessage={errorMessage}
           onRetry={handleRetry}

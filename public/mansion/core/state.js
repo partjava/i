@@ -34,7 +34,8 @@
       autoOrbit: false,
       scanProgress: 0.0,        // 0..1 vertical laser scan wave
       scanActive: false,
-      pageHidden: false,
+      hostHidden: false,
+      pageHidden: document.hidden,
       isAdmin: false,
       defaultWorldHome: false,
       syncRealTime: true,

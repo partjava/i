@@ -161,7 +161,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
           <VisitorBeacon />
           <DevTools />
           <SidebarProvider>
-            <MobileGestureHandler>
+            <MobileGestureHandler disabled={isWorldFullscreen}>
               <div data-theme-shell className={`${chromeTheme.shell} ${mobileStyles.layout} relative flex flex-col h-screen bg-surface-page overflow-hidden`}>
                 {/* 禾硙晴空青岚 + 粉橙极光流光背景层（8层：2极光缎带 + 6独立光球，阅读页自动降噪） */}
                 <div

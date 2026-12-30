@@ -11,6 +11,7 @@ interface TouchPoint {
 
 interface MobileGestureHandlerProps {
   children: React.ReactNode;
+  disabled?: boolean;
 }
 
 function isInteractiveOrScrollableTarget(target: EventTarget | null): boolean {
@@ -22,7 +23,7 @@ function isInteractiveOrScrollableTarget(target: EventTarget | null): boolean {
   );
 }
 
-export default function MobileGestureHandler({ children }: MobileGestureHandlerProps) {
+export default function MobileGestureHandler({ children, disabled = false }: MobileGestureHandlerProps) {
   const { isOpen, setIsOpen } = useSidebar();
   const touchStartRef = useRef<TouchPoint | null>(null);
   const touchEndRef = useRef<TouchPoint | null>(null);
@@ -38,7 +39,7 @@ export default function MobileGestureHandler({ children }: MobileGestureHandlerP
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    if (disabled || !container || typeof window === 'undefined' || window.innerWidth >= 1024) return;
 
     const minSwipeDistance = 65;
     const maxVerticalOffset = 45;
@@ -107,17 +108,19 @@ export default function MobileGestureHandler({ children }: MobileGestureHandlerP
     container.addEventListener('touchend', handleTouchEnd, { passive: true });
 
     return () => {
+      touchStartRef.current = null;
+      touchEndRef.current = null;
       container.removeEventListener('touchstart', handleTouchStart);
       container.removeEventListener('touchmove', handleTouchMove);
       container.removeEventListener('touchend', handleTouchEnd);
     };
-  }, [setIsOpen]);
+  }, [disabled, setIsOpen]);
 
   return (
     <div ref={containerRef} className="h-full w-full">
       {children}
 
-      {showHint && (
+      {!disabled && showHint && (
         <div className="fixed bottom-24 left-0 right-0 mx-4 p-4 bg-surface-raised border border-line-strong text-content-primary rounded-xl shadow-xl z-40 lg:hidden">
           <div className="text-sm font-semibold mb-1.5">💡 手势提示</div>
           <div className="text-xs text-content-secondary space-y-1">

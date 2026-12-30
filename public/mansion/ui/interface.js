@@ -470,12 +470,10 @@ function bindEvents() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    STATE.pageHidden = document.hidden;
-    if (!document.hidden) {
+    STATE.pageHidden = STATE.hostHidden || document.hidden;
+    if (!STATE.pageHidden) {
       clock.getDelta();
-      if (typeof syncClockAndSeason === 'function' && (STATE.syncRealTime || STATE.syncRealSeason)) {
-        syncClockAndSeason({ instant: false });
-      }
+      syncClockAndSeason();
     }
   });
 

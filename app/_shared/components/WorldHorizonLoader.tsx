@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 
 export interface WorldHorizonLoaderProps {
   visible: boolean;
   stageText: string;
-  progress: number;
   failed: boolean;
   errorMessage?: string;
   onRetry: () => void;
@@ -21,172 +20,127 @@ function resolvePeriod(hour: number): HorizonPeriod {
   return 'night';
 }
 
-const SPLASH_SRC: Record<HorizonPeriod, string> = {
-  dawn: '/mansion/splash-dawn.webp',
-  day: '/mansion/splash-day.webp',
-  dusk: '/mansion/splash-dusk.webp',
-  night: '/mansion/splash-night.webp',
+// Sky, horizon, sea, deep water, reflected light.
+const palettes = {
+  dawn: ['#526f91', '#ffd3ae', '#91abb6', '#142f49', '#fff0cb'],
+  day: ['#246790', '#d4f3ef', '#60b5bf', '#073650', '#fffbe1'],
+  dusk: ['#393b69', '#ffae82', '#ad7e89', '#192a48', '#ffe2a4'],
+  night: ['#07152e', '#44688b', '#23486b', '#061324', '#d3efff'],
 };
 
-export default function WorldHorizonLoader({
-  visible,
-  stageText,
-  progress,
-  failed,
-  errorMessage,
-  onRetry,
-  onReturnHome,
-}: WorldHorizonLoaderProps) {
-  const [period, setPeriod] = useState<HorizonPeriod>(() =>
-    typeof window !== 'undefined' ? resolvePeriod(new Date().getHours()) : 'dusk'
+// Deterministic contours keep the coastline still across loading milestones.
+function ridge(depth: number) {
+  let path = 'M0 400';
+  for (let x = 0; x <= 1600; x += 4) {
+    const shore = Math.max(0, Math.abs(x - 814) - 52 - depth * 68);
+    const scale = Math.min(1, shore / 190);
+    const folds = 17 * Math.sin(x / 49 + depth) + 9 * Math.cos(x / 22 + depth)
+      + 4 * Math.sin(x / 9) + 2 * Math.cos(x * 1.7);
+    const elevation = Math.max(0, (95 - depth * 30 + folds) * scale + shore * .06);
+    path += 'L' + x + ' ' + (400 - elevation).toFixed(1);
+  }
+  return path + 'V400Z';
+}
+const coastlines = [0, 1, 2].map(ridge);
+
+const Horizon = memo(function Horizon({ period }: { period: HorizonPeriod }) {
+  const [sky, edge, water, deep, light] = palettes[period];
+  const night = period === 'night';
+  const y = night || period === 'day' ? 275 : 346;
+  return (
+    <svg aria-hidden="true" className="absolute inset-0 h-full w-full" viewBox="0 0 1600 800" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="isle-sky" x2="0" y2="1">
+          <stop stopColor={sky}/>
+          <stop offset=".52" stopColor={night ? "#203d61" : period === "day" ? "#67afc9" : "#b78998"}/>
+          <stop offset=".93" stopColor={edge}/>
+          <stop offset="1" stopColor={light}/>
+        </linearGradient>
+        <linearGradient id="isle-water" x2="0" y2="1">
+          <stop stopColor={water}/><stop offset=".54" stopColor={deep}/><stop offset="1" stopColor="#061527"/>
+        </linearGradient>
+        <radialGradient id="isle-halo">
+          <stop stopColor={light} stopOpacity=".82"/><stop offset="1" stopColor={light} stopOpacity="0"/>
+        </radialGradient>
+      </defs>
+      <path fill="url(#isle-sky)" d="M0 0H1600V400H0Z"/>
+      {night && Array.from({ length: 96 }, (_, i) =>
+        <circle key={i} cx={i * 283 % 1600} cy={i * i * 19 % 320} r={i % 5 ? .8 : 1.4} fill={light} opacity=".6"/>
+      )}
+      <circle cx="800" cy={y} r={night ? 128 : 245} fill="url(#isle-halo)"/>
+      <circle cx="800" cy={y} r={night ? 23 : 35} fill={light}/>
+      <g fill={light} opacity={night ? .06 : .22}>
+        <path d="M304 240Q405 233 486 234T637 238L728 244Q538 240 304 240Z"/>
+        <path d="M866 306L995 295Q1070 275 1164 286L1310 290Z"/>
+        <path d="M558 311L668 303L773 308L697 307Z"/>
+      </g>
+      {coastlines.map((d, i) => <path key={i} d={d} fill={deep} opacity={[.19,.35,.62][i]}/>)}
+      <g fill={deep}>
+        <path d="M0 380L604 392L654 382L680 369L694 367L708 374L718 389L748 400H0Z"/>
+        <path d="M680 370L684 344H692L696 370Z" fill={night ? '#7994ad' : '#fff1d6'}/>
+        <path d="M688 344H692L696 370H688Z" opacity=".44"/>
+        <path d="M681 345H695V342H693V335H695L688 330L681 335H683V342H681Z"/>
+        <path d="M684 336H692V342H684Z" fill="#ffe6a6"/>
+        <circle cx="688" cy="339" r={night ? 32 : 13} fill="url(#isle-halo)"/>
+        <path d="M858 260q6 -3 11 3q3 -8 11 -8q-7 2 -10 11Z M888 246q5 -1 8 2q2 -5 8 -5q-5 2 -7 8Z" opacity=".65"/>
+      </g>
+      <path fill="url(#isle-water)" d="M0 400H1600V800H0Z"/>
+      <ellipse cx="800" cy="402" rx="174" ry="12" fill="url(#isle-halo)"/>
+      {[0, 1, 2].map(layer => (
+        <g key={layer} className="tide" style={{ animationDelay: layer * -2 + 's' }} fill={light}>
+          {Array.from({ length: 44 }, (_, i) => {
+            const t = (i * 3 + layer) / 132;
+            const width = 4 + (i * 13 % 42) * (1 + t);
+            const x = 800 + Math.sin(i * 75 + layer * 13) * (26 + t * t * 153);
+            return <ellipse key={i} cx={x} cy={401 + t * t * 155} rx={width / 2} ry={.6 + t} opacity={(1 - t) * .7}/>;
+          })}
+          {Array.from({ length: 64 }, (_, i) =>
+            <ellipse key={'wave' + i} cx={(i * 333 + layer * 63) % 1600} cy={405 + i * 53 % 300} rx={4 + i % 32} ry=".65" opacity=".17"/>
+          )}
+        </g>
+      ))}
+      <style>{'@media (prefers-reduced-motion:no-preference){.tide{animation:isle-wave 6s ease-in-out infinite alternate}}@keyframes isle-wave{from{transform:translateX(-7px);opacity:.45}to{transform:translateX(7px);opacity:1}}'}</style>
+    </svg>
   );
+});
+
+export default function WorldHorizonLoader({
+  visible, stageText, failed, errorMessage, onRetry, onReturnHome,
+}: WorldHorizonLoaderProps) {
+  const [period, setPeriod] = useState<HorizonPeriod>('night');
   const [mounted, setMounted] = useState(visible);
-
-  useEffect(() => {
-    setPeriod(resolvePeriod(new Date().getHours()));
-  }, []);
-
   useEffect(() => {
     if (visible) {
       setPeriod(resolvePeriod(new Date().getHours()));
       setMounted(true);
       return;
     }
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setMounted(false), reduced ? 180 : 700);
+    if (!mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 700);
     return () => window.clearTimeout(timer);
-  }, [visible]);
+  }, [visible, mounted]);
 
-  if (!mounted) return null;
-  const clamped = Math.max(8, Math.min(100, Math.round(progress)));
-  const splashUrl = SPLASH_SRC[period];
-  const isLightScene = period === 'day';
-
+  if (!mounted && !visible) return null;
   return (
-    <div
-      aria-live="polite"
-      aria-busy={!failed && visible}
-      className={`fixed inset-0 z-30 overflow-hidden bg-[#0B1728] transition-opacity duration-[650ms] ease-out motion-reduce:duration-150 ${
-        visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-      }`}
-    >
-      {/* Real 3D World Time-Matched Panoramic Capture (always rendered immediately, zero dark flash) */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={splashUrl}
-        alt="禾硙 · 浮光屿 3D 海景别墅"
-        decoding="sync"
-        draggable={false}
-        suppressHydrationWarning
-        className="fixed inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
-        {...({ fetchPriority: 'high' } as any)}
-      />
-
-      {/* Minimal atmospheric scrim (keeps the real 3D villa vivid & sharp) */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          background: isLightScene
-            ? 'radial-gradient(ellipse at 50% 48%, rgba(16, 32, 56, 0.08) 0%, rgba(16, 32, 56, 0.28) 100%), linear-gradient(180deg, rgba(16, 32, 56, 0.14) 0%, transparent 28%, transparent 72%, rgba(10, 20, 34, 0.42) 100%)'
-            : 'radial-gradient(ellipse at 50% 48%, rgba(8, 16, 30, 0.08) 0%, rgba(8, 16, 30, 0.34) 100%), linear-gradient(180deg, rgba(8, 16, 30, 0.2) 0%, transparent 28%, transparent 72%, rgba(6, 12, 24, 0.56) 100%)',
-        }}
-      />
-
-      {/* Top-Left / Center Brand Glass Pill with Real 禾硙 Logo */}
-      <div className="fixed inset-0 z-10 flex flex-col items-center justify-end pb-11 sm:pb-14 px-5 pointer-events-none">
-        {failed ? (
-          <div
-            role="alert"
-            className="pointer-events-auto w-[min(92vw,376px)] rounded-[24px] border border-white/25 bg-[#0c1626]/78 px-6 py-6 text-center text-[#F2EDE4] backdrop-blur-2xl shadow-[0_24px_56px_rgba(4,10,22,0.52),inset_0_1px_0_rgba(255,255,255,0.22)]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/heauio/heauio-light.png"
-              alt="禾硙"
-              className="h-9 w-auto mx-auto mb-3 object-contain"
-              draggable={false}
-            />
-            <p className="text-base font-medium">暂时无法进入浮光屿</p>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#A8B6C8]">
-              {errorMessage || '请检查网络连接，或尝试重新加载。'}
-            </p>
-            <div className="mt-5 flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={onRetry}
-                className="h-10 px-5 rounded-full bg-[#D4AD72] text-[#0F1B2E] text-[13px] font-semibold transition-transform active:scale-[0.97] hover:brightness-105"
-              >
-                重新加载
-              </button>
-              <button
-                type="button"
-                onClick={onReturnHome}
-                className="h-10 px-4 rounded-full border border-white/20 bg-white/10 text-[#F2EDE4] text-[13px] font-medium transition-transform active:scale-[0.97] hover:bg-white/15"
-              >
-                返回书房首页
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            className="flex items-center gap-3.5 rounded-full border px-5 py-2.5 backdrop-blur-2xl backdrop-saturate-150"
-            style={{
-              background: isLightScene
-                ? 'linear-gradient(165deg, rgba(255, 255, 255, 0.42) 0%, rgba(238, 244, 252, 0.28) 100%)'
-                : 'linear-gradient(165deg, rgba(16, 26, 42, 0.52) 0%, rgba(10, 18, 30, 0.62) 100%)',
-              borderColor: isLightScene
-                ? 'rgba(255, 255, 255, 0.78)'
-                : 'rgba(255, 255, 255, 0.24)',
-              boxShadow: isLightScene
-                ? '0 12px 32px rgba(15, 23, 42, 0.14), inset 0 1.5px 0 rgba(255, 255, 255, 0.9)'
-                : '0 14px 36px rgba(0, 0, 0, 0.36), inset 0 1.5px 0 rgba(255, 255, 255, 0.22)',
-            }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isLightScene ? '/images/heauio/heauio-dark.png' : '/images/heauio/heauio-light.png'}
-              alt="禾硙"
-              className="h-7 w-auto object-contain select-none"
-              draggable={false}
-            />
-            <span
-              className="w-px h-5 opacity-30"
-              style={{ backgroundColor: isLightScene ? '#102038' : '#F2EDE4' }}
-              aria-hidden="true"
-            />
-            <div className="flex flex-col gap-1.5 min-w-[136px]">
-              <div className="flex items-center justify-between gap-3">
-                <span
-                  className="text-xs font-semibold tracking-[0.14em]"
-                  style={{ color: isLightScene ? '#102038' : '#F2EDE4' }}
-                >
-                  浮光屿
-                </span>
-                <span
-                  className="text-[11px] font-medium whitespace-nowrap"
-                  style={{ color: isLightScene ? 'rgba(16,32,56,0.72)' : 'rgba(232,201,147,0.9)' }}
-                >
-                  {stageText}
-                </span>
-              </div>
-              <div
-                className="w-full h-[2px] rounded-full overflow-hidden"
-                style={{ backgroundColor: isLightScene ? 'rgba(16,32,56,0.14)' : 'rgba(255,255,255,0.2)' }}
-              >
-                <div
-                  className="h-full rounded-full transition-[width] duration-300 ease-out"
-                  style={{
-                    width: `${clamped}%`,
-                    backgroundColor: isLightScene ? '#1B3B6F' : '#E8C993',
-                  }}
-                />
+    <div aria-hidden={!visible} className={visible ? 'absolute inset-0 z-10' : 'absolute inset-0 z-10 pointer-events-none opacity-0 transition-opacity duration-700 motion-reduce:duration-0'}>
+      <div className="absolute inset-0 overflow-hidden bg-[#091c32] text-center text-white">
+        <Horizon period={period}/>
+        <div className={failed
+          ? 'absolute inset-0 flex flex-col items-center overflow-auto bg-slate-950/45 px-4 py-5'
+          : 'absolute inset-x-0 bottom-0 flex h-1/2 flex-col items-center justify-center px-5'}>
+          <h2 className="mt-auto drop-shadow-md font-serif text-3xl tracking-[.35em] pl-[.35em] text-white">浮光屿</h2>
+          {failed ? (
+            <div className="mt-3 mb-auto rounded-2xl bg-slate-950/75 px-5 py-3 text-sm">
+              <p role="alert" className="max-w-sm break-words">{errorMessage || '场景加载失败，请重试。'}</p>
+              <div className="mt-3 flex justify-center gap-3">
+                <button type="button" onClick={onRetry} className="rounded-full bg-white px-5 py-3 text-slate-900">重新加载</button>
+                <button type="button" onClick={onReturnHome} className="rounded-full border border-white/40 px-5 py-3">返回首页</button>
               </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <p role="status" className="mt-4 mb-auto text-sm tracking-wider text-white/90">{stageText}</p>
+          )}
+        </div>
       </div>
     </div>
   );

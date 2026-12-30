@@ -153,7 +153,7 @@ function focusOnNavObject(item, instant = false) {
         ev.stopPropagation();
         if (sa.action === 'toggle-holo-mode' && typeof window.toggleFloor3HoloMode === 'function') {
           window.toggleFloor3HoloMode();
-          showToast('已切换桌面投影');
+          showToast('已切换沙盘内容');
         } else if (sa.action === 'open-sanctuary') {
           if (!dispatchHostMessage({ type: 'MANSION_OPEN_SANCTUARY' })) {
             window.location.href = '/sanctuary/index.html';
@@ -271,7 +271,10 @@ function spawnMiniHearts(worldPos, count = 3) {
 
   inspectCard.addEventListener('pointerdown', (e) => {
     if (window.innerWidth > 768) return;
-    if (e.target.closest('button')) return;
+    if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
+    const sheet = e.target.closest('.inspect-card-inner');
+    if (!sheet || (sheet.scrollHeight > sheet.clientHeight && !e.target.closest('.inspect-sheet-handle'))) return;
+    inspectCard.setPointerCapture(e.pointerId);
     dragging = true;
     startY = e.clientY;
     deltaY = 0;
@@ -281,11 +284,11 @@ function spawnMiniHearts(worldPos, count = 3) {
     deltaY = Math.max(0, e.clientY - startY);
     inspectCard.style.setProperty('--drag-y', `${deltaY}px`);
   });
-  const endDrag = () => {
+  const endDrag = (event) => {
     if (!dragging) return;
     dragging = false;
     inspectCard.style.removeProperty('--drag-y');
-    if (deltaY > 68) {
+    if (event.type === 'pointerup' && deltaY > 68) {
       exitFocusMode(true);
     }
     deltaY = 0;

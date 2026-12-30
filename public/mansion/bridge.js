@@ -74,6 +74,7 @@
 
   function handleCommand(msg) {
     const cmd = msg.cmd;
+    if (cmd === 'resume_local_time') return resumeLocalTime(true);
     if (cmd === 'focus' && msg.id) {
       const target = NAV_OBJECTS.find((o) => o.id === msg.id);
       if (target && (!target.adminOnly || STATE.isAdmin)) {
@@ -102,21 +103,16 @@
       }
       if (typeof showPinsBriefly === 'function') showPinsBriefly(3000);
     } else if (cmd === 'season') {
-      if (typeof msg.season === 'number' && msg.season >= 0 && msg.season <= 3) {
+      if (Number.isInteger(msg.season) && msg.season >= 0 && msg.season <= 3) {
         calendar.season = msg.season;
         STATE.syncRealSeason = false;
       }
-      if (typeof msg.hour === 'number' && msg.hour >= 0 && msg.hour <= 3) {
+      if (Number.isInteger(msg.hour) && msg.hour >= 0 && msg.hour <= 3) {
         calendar.hour = msg.hour;
         STATE.syncRealTime = false;
         STATE.isManualTimePreview = true;
-        STATE.lightMode = [0, 0, 1, 2][calendar.hour];
-        STATE.isTwilight = STATE.lightMode !== 0;
       }
-      if (typeof applyLightingState === 'function') {
-        applyLightingState({ instant: false });
-      }
-      if (typeof updateSkiesPanelUI === 'function') updateSkiesPanelUI();
+      syncClockAndSeason({ refresh: true });
     } else if (cmd === 'ai_pulse') {
       if (window.__mansionAiCore) {
         window.__mansionAiCore.boostUntil = performance.now() + 4500;
@@ -131,22 +127,21 @@
   }
 
   window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin) return;
+    if (event.origin !== window.location.origin || event.source !== window.parent) return;
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'MANSION_SYNC_DATA') {
       handleSyncData(msg.payload);
     } else if (msg.type === 'MANSION_VISIBILITY') {
-      STATE.pageHidden = !msg.visible;
+      STATE.hostHidden = !msg.visible;
+      STATE.pageHidden = STATE.hostHidden || document.hidden;
       if (msg.visible) {
         if (typeof clock !== 'undefined' && clock) {
           clock.getDelta();
         }
         // 返回浮光屿时重新校准当地时间与季节
-        if (typeof syncClockAndSeason === 'function' && (STATE.syncRealTime || STATE.syncRealSeason)) {
-          syncClockAndSeason({ instant: false });
-        }
+        refreshLocalClock();
         const w = window.innerWidth;
         const h = window.innerHeight;
         if (w > 0 && h > 0 && typeof renderer !== 'undefined' && renderer && typeof camera !== 'undefined' && camera) {
@@ -170,22 +165,31 @@
     }
   });
 
+  function refreshLocalClock() {
+    if (document.hidden || STATE.pageHidden) return;
+    if (STATE.syncRealTime || STATE.syncRealSeason) syncClockAndSeason();
+    else updateSkiesPanelUI();
+  }
+  window.addEventListener('pageshow', refreshLocalClock);
+
   // 停留时每 60 秒自动检查一次当地时间变化并平滑过渡
-  STATE.clockSyncTimer = window.setInterval(() => {
-    if (STATE.pageHidden) return;
-    if (typeof syncClockAndSeason === 'function' && (STATE.syncRealTime || STATE.syncRealSeason)) {
-      syncClockAndSeason({ instant: false });
-    }
-  }, 60000);
+  function scheduleClockSync() {
+    STATE.clockSyncTimer = window.setTimeout(() => {
+      refreshLocalClock();
+      scheduleClockSync();
+    }, 60000 - Date.now() % 60000);
+  }
+  scheduleClockSync();
 
   // 页面卸载时释放定时器与渲染帧
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) return;
     if (STATE.rafId) {
       cancelAnimationFrame(STATE.rafId);
       STATE.rafId = null;
     }
     if (STATE.clockSyncTimer) {
-      clearInterval(STATE.clockSyncTimer);
+      clearTimeout(STATE.clockSyncTimer);
       STATE.clockSyncTimer = null;
     }
     if (STATE.pinHideTimer) {

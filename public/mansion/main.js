@@ -17,14 +17,9 @@ try {
     if (qHour !== null && /^[0-3]$/.test(qHour)) {
       calendar.hour = Number(qHour);
       STATE.syncRealTime = false;
-      STATE.lightMode = [0, 0, 1, 2][calendar.hour];
-      STATE.isTwilight = STATE.lightMode !== 0;
-      if (typeof coast !== 'undefined' && coast && coast.effect) {
-        coast.effect.value = calendar.hour === 0 ? 1 : (calendar.season === 3 && calendar.hour === 3 ? 2 : 0);
-      }
+      STATE.isManualTimePreview = true;
     }
-    if (typeof applyLightingState === 'function') applyLightingState({ instant: true });
-    if (typeof updateSkiesPanelUI === 'function') updateSkiesPanelUI();
+    syncClockAndSeason({ instant: true });
   }
   if (params.get('clean') === '1') {
     document.body.classList.add('mansion-clean');

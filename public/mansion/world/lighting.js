@@ -31,17 +31,34 @@ function balloonFleet(){
 function updateLightingHudLabel(){
   const mode=STATE.lightMode;
   const label=STATE.isManualTimePreview
-    ? '预览 · '+calendar.times[calendar.hour]
-    : calendar.names[calendar.season]+' · '+calendar.times[calendar.hour];
+    ? '预览 · '+skyPeriodName()
+    : calendar.names[calendar.season]+' · '+skyPeriodName();
   const txtEl=document.getElementById('lighting-text');
   const btnEl=document.getElementById('btn-lighting');
   const iconEl=document.getElementById('lighting-icon');
   if(txtEl)txtEl.textContent=label;
   if(btnEl){
+    btnEl.title='光影与季节 · '+label;
     btnEl.setAttribute('aria-label','光影与季节，当前为'+label);
     btnEl.classList.toggle('is-preview',Boolean(STATE.isManualTimePreview));
   }
   if(iconEl && typeof symbol==='function')iconEl.innerHTML=symbol(['day','dusk','night'][mode]);
+}
+
+// Only move the daylight key between presets. Leave weather and particles intact.
+function daylightHeight() {
+  const now = new Date();
+  const time = now.getHours() + now.getMinutes() / 60;
+  const phase = Math.max(0, Math.min(1, (time - 9) / 8));
+  return 30 + 16 * Math.sin(Math.PI * phase);
+}
+
+function refreshDaylight() {
+  if (calendar.hour !== 1) return;
+  const height = daylightHeight();
+  if (Math.abs(keyLight.position.y - height) < .01) return;
+  keyLight.position.y = height;
+  renderer.shadowMap.needsUpdate = true;
 }
 
 function applyLightingState(opts={}){
@@ -65,6 +82,8 @@ function applyLightingState(opts={}){
   const targetRimColor=new THREE.Color(day?'#fafaff':'#ffac79');
   let targetRimIntensity=[.8,0.52,.3][mode];
   const targetExposure=[.95,1.08,1.16][mode];
+
+  if (calendar.hour === 1 && STATE.syncRealTime) targetKeyPos.y = daylightHeight();
 
   fillLight.color.set('#8bcbff');
   fillLight.position.set(36,25,12);

@@ -41,6 +41,16 @@ function getLocalClockSpec(date = new Date()) {
   };
 }
 
+function skyPeriodName(hour = calendar.hour) {
+  return hour === 3 ? ['春雨夜', '烟花夜', '月夜', '极光夜'][calendar.season] : calendar.times[hour];
+}
+
+function resumeLocalTime(instant = false) {
+  STATE.syncRealTime = true;
+  STATE.isManualTimePreview = false;
+  syncClockAndSeason({ instant });
+}
+
 function updateSkiesPanelUI() {
   const panel = document.getElementById('skies');
   if (!panel) return;
@@ -51,15 +61,15 @@ function updateSkiesPanelUI() {
   const syncSeasonBtn = document.getElementById('btn-sync-season');
   const restoreBtn = document.getElementById('btn-restore-clock');
 
-  if (clockTime) clockTime.textContent = spec.timeText;
+  if (clockTime) clockTime.textContent = '当地时间 ' + spec.timeText;
   if (clockPeriod) {
     clockPeriod.textContent = STATE.isManualTimePreview
-      ? `预览 · ${calendar.times[calendar.hour]}`
-      : spec.periodLabel;
+      ? `预览 · ${skyPeriodName()}`
+      : calendar.hour === 3 ? skyPeriodName() : spec.periodLabel;
   }
   if (syncTimeBtn) syncTimeBtn.setAttribute('aria-pressed', String(Boolean(STATE.syncRealTime)));
   if (syncSeasonBtn) syncSeasonBtn.setAttribute('aria-pressed', String(Boolean(STATE.syncRealSeason)));
-  if (restoreBtn) restoreBtn.hidden = Boolean(STATE.syncRealTime && STATE.syncRealSeason);
+  if (restoreBtn) restoreBtn.hidden = Boolean(STATE.syncRealTime);
 
   for (const k of ['season', 'hour']) {
     panel.querySelectorAll('[data-' + k + ']').forEach((b, i) => {
@@ -68,11 +78,11 @@ function updateSkiesPanelUI() {
   }
   const nightBtn = panel.querySelector('[data-hour="3"]');
   if (nightBtn) {
-    nightBtn.querySelector('.sky-opt-label').textContent = ['春雨夜', '烟花夜', '月夜', '极光夜'][calendar.season];
+    nightBtn.querySelector('.sky-opt-label').textContent = skyPeriodName(3);
   }
   const dawnBtn = panel.querySelector('[data-hour="0"]');
   if (dawnBtn) {
-    dawnBtn.querySelector('.sky-opt-label').textContent = calendar.season === 1 ? '热气球' : '清晨';
+    dawnBtn.querySelector('.sky-opt-label').textContent = skyPeriodName(0);
   }
 }
 
@@ -97,11 +107,12 @@ function syncClockAndSeason(opts = {}) {
     coast.effect.value = calendar.hour === 0 ? 1 : (calendar.season === 3 && calendar.hour === 3 ? 2 : 0);
   }
 
-  const changed = instant || prevHour !== calendar.hour || prevSeason !== calendar.season;
+  const changed = instant || opts.refresh || prevHour !== calendar.hour || prevSeason !== calendar.season;
   if (changed && typeof applyLightingState === 'function') {
     applyLightingState({ instant });
   } else {
     updateLightingHudLabel();
+    if (STATE.syncRealTime && !STATE.lightTransition) refreshDaylight();
   }
   updateSkiesPanelUI();
 }
@@ -133,10 +144,10 @@ function setupSkies() {
   syncTimeBtn.onclick = () => {
     STATE.syncRealTime = !STATE.syncRealTime;
     if (STATE.syncRealTime) {
-      STATE.isManualTimePreview = false;
-      syncClockAndSeason({ instant: false });
+      resumeLocalTime();
       showToast('已跟随当地时间');
     } else {
+      STATE.isManualTimePreview = true;
       updateSkiesPanelUI();
       updateLightingHudLabel();
     }
@@ -151,7 +162,7 @@ function setupSkies() {
   // Time preview grid
   const timeLabel = document.createElement('p');
   timeLabel.className = 'pane-section-label';
-  timeLabel.textContent = '体验其他时段';
+  timeLabel.textContent = '预览时段';
   panel.append(timeLabel);
 
   const hourGroup = document.createElement('div');
@@ -167,13 +178,9 @@ function setupSkies() {
       calendar.hour = i;
       STATE.syncRealTime = false;
       STATE.isManualTimePreview = true;
-      STATE.lightMode = [0, 0, 1, 2][calendar.hour];
-      STATE.isTwilight = STATE.lightMode !== 0;
-      coast.effect.value = calendar.hour === 0 ? 1 : (calendar.season === 3 && calendar.hour === 3 ? 2 : 0);
-      applyLightingState({ instant: false });
-      updateSkiesPanelUI();
+      syncClockAndSeason({ refresh: true });
       if (STATE.place === 'reef') frameDestination(740);
-      showToast(`正在预览${calendar.times[i]}光影`);
+      showToast(`正在预览 · ${skyPeriodName()}`);
     };
     hourGroup.append(item);
   });
@@ -212,9 +219,7 @@ function setupSkies() {
     item.onclick = () => {
       calendar.season = i;
       STATE.syncRealSeason = false;
-      coast.effect.value = calendar.hour === 0 ? 1 : (calendar.season === 3 && calendar.hour === 3 ? 2 : 0);
-      applyLightingState({ instant: false });
-      updateSkiesPanelUI();
+      syncClockAndSeason({ refresh: true });
     };
     seasonGroup.append(item);
   });
@@ -224,12 +229,9 @@ function setupSkies() {
   restoreBtn.type = 'button';
   restoreBtn.id = 'btn-restore-clock';
   restoreBtn.className = 'sky-restore-btn';
-  restoreBtn.textContent = '恢复当前时间';
+  restoreBtn.textContent = '恢复当地时间';
   restoreBtn.onclick = () => {
-    STATE.syncRealTime = true;
-    STATE.syncRealSeason = true;
-    STATE.isManualTimePreview = false;
-    syncClockAndSeason({ instant: false, forceBoth: true });
+    resumeLocalTime();
     showToast('已恢复当地时间');
   };
   panel.append(restoreBtn);

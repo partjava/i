@@ -138,7 +138,7 @@ const NAV_OBJECTS = [
   },
   {
     id: 'data',
-    navTitle: '记录',
+    navTitle: '学习记录',
     route: '/profile',
     floor: 1,
     floorLabel: '一层',
@@ -221,7 +221,7 @@ const NAV_OBJECTS = [
     pinPos: new THREE.Vector3(-8.5, F2_Y + 1.55, -0.9),
     camOffset: new THREE.Vector3(1.56, 1.67, 1.49),
     secondaryActions: [
-      { label: '进入书房', action: 'open-sanctuary' }
+      { label: '进入阅读空间', action: 'open-sanctuary' }
     ],
     cards: [
       { tag: '记录', title: '图文与公式笔记', desc: '支持分类整理、Markdown 排版与随时回看。' },
@@ -305,7 +305,7 @@ const NAV_OBJECTS = [
     camOffset: new THREE.Vector3(2.65, 2.05, 5.35),
     secondaryActions: [
       { label: '查看成长路线', route: '/study/atlas' },
-      { label: '切换桌面投影', action: 'toggle-holo-mode' }
+      { label: '切换沙盘内容', action: 'toggle-holo-mode' }
     ],
     cards: [
       { tag: '脉络', title: '立体知识关系', desc: '直观查看各学科概念之间的先后联系，点击直达对应课程。' },
@@ -321,14 +321,14 @@ const NAV_OBJECTS = [
     floorLabel: '三层',
     roomName: '星海阁',
     objectName: '禾硙 AI 助手',
-    ctaLabel: '和禾硙聊聊',
+    ctaLabel: '打开 AI 工作台',
     accent: '#64C2CC',
     desc: '遇到不懂的知识点，或是写不出来的代码，都可以来问问禾硙。',
     targetPos: new THREE.Vector3(0.0, F3_Y + 1.55, -0.6),
     pinPos: new THREE.Vector3(0.3, F3_Y + 2.85, -0.4),
     camOffset: new THREE.Vector3(-2.9, 1.52, 5.79),
     secondaryActions: [
-      { label: '唤起禾硙小猫', action: 'open-robot' }
+      { label: '和小猫聊聊', action: 'open-robot' }
     ],
     cards: [
       { tag: '答疑', title: '随时陪你思考', desc: '结合站内课程和你的问题，一步步梳理思路。' },
@@ -338,7 +338,7 @@ const NAV_OBJECTS = [
   },
   {
     id: 'admin',
-    navTitle: '管理',
+    navTitle: '管理中心',
     route: '/admin',
     floor: 3,
     floorLabel: '三层',

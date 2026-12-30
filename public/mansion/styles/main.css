@@ -409,7 +409,7 @@ body.twilight-ui .brand-divider {
   border-radius: 9999px;
   color: #102038;
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.34) 0%, rgba(238, 244, 252, 0.18) 50%, rgba(255, 255, 255, 0.28) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.58);
   backdrop-filter: blur(28px) saturate(165%);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.10), inset 0 1.5px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(255, 255, 255, 0.40);
@@ -418,7 +418,7 @@ body.twilight-ui .brand-divider {
 
 body.twilight-ui .hud-glass {
   color: #f2ede4;
-  background: linear-gradient(165deg, rgba(22, 30, 44, 0.44) 0%, rgba(12, 18, 28, 0.52) 100%);
+  background: linear-gradient(165deg, rgba(19, 31, 51, 0.84) 0%, rgba(10, 19, 34, 0.88) 100%);
   border: 1px solid rgba(255, 255, 255, 0.22);
   backdrop-filter: blur(28px) saturate(150%);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
@@ -433,6 +433,7 @@ body.twilight-ui .hud-glass {
 
 /* Specular top reflection band (matches Navbar.tsx data-glass-highlight) */
 .glass-top-highlight {
+  opacity: .8;
   position: absolute;
   inset-inline: 16px;
   top: 0;
@@ -510,8 +511,15 @@ body.twilight-ui .glass-streak {
   border: 1px solid transparent;
 }
 
+body.twilight-ui #hud .hud-glass {
+  color: #f8faff;
+  transition: none;
+}
+body.twilight-ui #hud button {
+  transition-property: transform;
+}
 body.twilight-ui #levels button {
-  color: rgba(242, 237, 228, 0.86);
+  color: #f8faff;
 }
 
 #levels button span {
@@ -567,7 +575,7 @@ body.twilight-ui #levels button.active {
 }
 
 body.twilight-ui #tools > button {
-  color: rgba(242, 237, 228, 0.90);
+  color: #f8faff;
 }
 
 #tools > button[aria-expanded="true"] {
@@ -836,18 +844,22 @@ body.immersive-mode .hud-popover {
 
 /* 2. Lighting panel */
 #skies {
-  width: 268px;
+  overscroll-behavior: contain;
+  width: 288px;
+  max-width: calc(100vw - 24px);
 }
 
 .sky-clock-row {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   align-items: baseline;
   justify-content: space-between;
   padding: 6px 10px 4px;
 }
 
 .sky-clock-time {
-  font-size: 20px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
@@ -899,7 +911,7 @@ body.immersive-mode .hud-popover {
 }
 
 .sky-season-btn {
-  height: 36px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   background: rgba(255, 255, 255, 0.05) !important;
@@ -915,7 +927,7 @@ body.immersive-mode .hud-popover {
 
 .sky-restore-btn {
   width: 100%;
-  height: 36px;
+  height: 44px;
   margin-top: 12px;
   border-radius: var(--radius-sm);
   border: 1px solid rgba(212, 173, 114, 0.45) !important;
@@ -1198,6 +1210,10 @@ body.immersive-mode .hud-popover {
 
 .inspect-room {
   color: rgba(242, 237, 228, 0.78);
+}
+
+#btn-close-inspect {
+  margin-left: 8px;
 }
 
 .inspect-nav-group {
@@ -1651,6 +1667,7 @@ body.twilight-ui .subtle-muted {
     border-bottom: none;
   }
   .inspect-sheet-handle {
+    touch-action: none;
     display: block;
     width: 38px;
     height: 4px;
@@ -1667,15 +1684,15 @@ body.twilight-ui .subtle-muted {
     line-height: 1.55;
   }
   .inspect-nav-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   .inspect-footer {
     flex-direction: column-reverse;
     align-items: stretch;
-    gap: 10px;
-    margin-top: 14px;
-    padding-top: 12px;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
   }
   .inspect-cta {
     width: 100%;
@@ -1686,7 +1703,7 @@ body.twilight-ui .subtle-muted {
     gap: 8px 18px;
   }
   .inspect-sec-btn {
-    min-height: 36px;
+    min-height: 44px;
   }
   #studio-toast {
     top: max(116px, calc(env(safe-area-inset-top) + 104px));
@@ -1739,6 +1756,51 @@ body.twilight-ui .subtle-muted {
     width: auto;
     height: 40px;
   }
+}
+
+@media (max-width: 768px), (max-height: 550px) {
+  .inspect-card-inner {
+    max-height: calc(100dvh - 80px - env(safe-area-inset-top));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #skies .toggle-row { min-height: 44px; }
+  #skies .sky-hour-btn { min-width: 0; padding-inline: 6px; }
+}
+
+@media (max-width: 768px) and (max-height: 680px) {
+  #skies { max-height: calc(100dvh - 128px - env(safe-area-inset-bottom)); padding: 12px; }
+  #skies .pane-divider { margin: 6px 0; }
+  #skies .pane-head-row { margin-bottom: 2px; }
+}
+
+@media (min-width: 520px) and (max-height: 550px) {
+  #skies:not([hidden]) ~ #studio-toast {
+    top: auto;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #skies:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    width: min(480px, calc(100vw - 32px));
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    top: max(62px, calc(54px + env(safe-area-inset-top)));
+    bottom: auto;
+    max-height: calc(100dvh - 76px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    padding: 10px 14px;
+    align-items: center;
+  }
+  #skies .pane-head-row { grid-area: 1 / 1; margin: 0; }
+  #skies .sky-clock-row { grid-area: 1 / 2; padding: 0; }
+  #btn-sync-time { grid-area: 2 / 1; }
+  #btn-sync-season { grid-area: 2 / 2; }
+  #skies .pane-section-label, #skies .pane-divider { display: none; }
+  #skies .sky-hour-grid { grid-area: 3 / 1 / 5 / 2; gap: 6px; }
+  #skies .sky-season-row { grid-area: 3 / 2; margin: 0; }
+  #skies .sky-restore-btn { grid-area: 4 / 2; margin: 0; }
+  #skies button { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
