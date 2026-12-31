@@ -91,6 +91,7 @@ export default function PdfPageCanvas({
   useEffect(() => {
     let cancelled = false;
     let renderTask: any = null;
+    const controller = new AbortController();
 
     if (!pdfDoc || !pageNumber || pageNumber < 1 || pageNumber > pdfDoc.numPages) {
       return;
@@ -113,7 +114,7 @@ export default function PdfPageCanvas({
       setRendering(true);
       try {
         if (pageCache) {
-          const bitmap = await pageCache.renderPage(pageNumber, cssTargetWidth, dpr);
+          const bitmap = await pageCache.renderPage(pageNumber, cssTargetWidth, dpr, controller.signal);
           if (!cancelled) {
             blitBitmap(bitmap);
           }
@@ -154,6 +155,7 @@ export default function PdfPageCanvas({
     renderPage();
     return () => {
       cancelled = true;
+      controller.abort();
       try {
         renderTask?.cancel();
       } catch {}

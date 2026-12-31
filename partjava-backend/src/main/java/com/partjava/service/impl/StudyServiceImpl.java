@@ -3,7 +3,8 @@ package com.partjava.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.partjava.entity.LearningStat;
 import com.partjava.entity.StudyProgress;
-import com.partjava.entity.StudySession;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import com.partjava.event.UserActionEvent;
 import com.partjava.repository.LearningStatMapper;
 import com.partjava.repository.StudyProgressMapper;
@@ -47,53 +48,51 @@ public class StudyServiceImpl implements StudyService {
 
     @Override
     @Transactional
-    public void syncStudyTime(Integer userId, Integer studyTime, String category, String technology, String activity) {
+    public void syncStudyTime(Integer userId, Integer studyTime, String category, String technology,
+                              String activity, String requestId, LocalDate day) {
         if (studyTime == null || studyTime <= 0) return;
-
-        LocalDateTime startOfDay = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0);
-        LocalDateTime endOfDay = LocalDateTime.now().withHour(23).withMinute(59).withSecond(59).withNano(999999999);
-
-        StudySession todaySession = studySessionMapper.selectOne(
-                new LambdaQueryWrapper<StudySession>()
-                        .eq(StudySession::getUserId, userId)
-                        .between(StudySession::getCreatedAt, startOfDay, endOfDay));
-
-        if (todaySession != null) {
-            todaySession.setStudyTime(todaySession.getStudyTime() + studyTime);
-            todaySession.setCategory(category);
-            todaySession.setTechnology(technology);
-            todaySession.setActivity(activity);
-            studySessionMapper.updateById(todaySession);
-        } else {
-            todaySession = StudySession.builder()
-                    .userId(userId).studyTime(studyTime)
-                    .category(category).technology(technology).activity(activity)
-                    .createdAt(LocalDateTime.now()).build();
-            studySessionMapper.insert(todaySession);
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
+        LocalDate today = now.toLocalDate();
+        LocalDate date = day == null ? today : day;
+        if (date.isAfter(today) || date.isBefore(today.minusDays(7)) || studyTime > 86400)
+            throw new IllegalArgumentException("学习时段超出允许范围");
+        // 按账号串行处理首次写入，兼容尚未建立每日唯一索引的旧库。
+        jdbcTemplate.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, userId);
+        if (requestId != null) {
+            if (!requestId.matches("[a-f0-9]{32}")) throw new IllegalArgumentException("学习记录标识无效");
+            if (jdbcTemplate.update("INSERT IGNORE INTO study_sync_receipts(user_id, request_id) VALUES (?, ?)",
+                    userId, requestId) == 0) return;
         }
-
-        // 用原生 SQL 更新汇总表
-        int pointsToAdd = studyTime / 60;
-        List<Integer> ids = jdbcTemplate.queryForList(
-                "SELECT id FROM learning_stats WHERE user_id = ? LIMIT 1", Integer.class, userId);
-        if (!ids.isEmpty()) {
-            jdbcTemplate.update(
-                    "UPDATE learning_stats SET study_time = study_time + ?, points = points + ?, category = ?, updated_at = NOW() WHERE user_id = ?",
-                    studyTime, pointsToAdd, category, userId);
-        } else {
-            jdbcTemplate.update(
-                    "INSERT INTO learning_stats (user_id, study_time, points, category, technology, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
-                    userId, studyTime, pointsToAdd, category, technology);
+        int changed = jdbcTemplate.update("""
+                UPDATE study_sessions SET study_time = COALESCE(study_time,0) + ?,
+                    category = ?, technology = ?, activity = ?
+                WHERE user_id = ? AND created_at >= ? AND created_at < ? ORDER BY id LIMIT 1
+                """, studyTime, category, technology, activity, userId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+        if (changed == 0) {
+            jdbcTemplate.update("""
+                    INSERT INTO study_sessions(user_id,study_time,category,technology,activity,created_at)
+                    VALUES (?,?,?,?,?,?)
+                    """, userId, studyTime, category, technology, activity, date.equals(today) ? now : date.atStartOfDay());
         }
-
-        log.info("同步学员 {} 学习 {}秒, +{}分", userId, studyTime, pointsToAdd);
+        // 按累计秒数跨过的整分钟计分，避免短片段丢分。MySQL SET 从左到右求值。
+        int updated = jdbcTemplate.update("""
+                UPDATE learning_stats SET points = COALESCE(points,0) + (MOD(COALESCE(study_time,0),60) + ?) DIV 60,
+                  study_time = COALESCE(study_time,0) + ?, category = ?, technology = ?, updated_at = NOW()
+                WHERE user_id = ? ORDER BY id LIMIT 1
+                """, studyTime, studyTime, category, technology, userId);
+        if (updated == 0) {
+            jdbcTemplate.update("""
+                    INSERT INTO learning_stats (user_id, study_time, points, category, technology, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, NOW(), NOW())
+                    """, userId, studyTime, studyTime / 60, category, technology);
+        }
         eventPublisher.publishEvent(new UserActionEvent(this, userId, "STUDY_TIME", studyTime));
     }
 
     @Override
     public Map<String, Object> getUserStudyStats(Integer userId) {
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT COALESCE(study_time,0) / 60 AS totalStudyTime, COALESCE(points,0) AS totalPoints FROM learning_stats WHERE user_id = ?",
+                "SELECT COALESCE(SUM(study_time),0) / 60 AS totalStudyTime, COALESCE(SUM(points),0) AS totalPoints FROM learning_stats WHERE user_id = ?",
                 userId);
         return row;
     }

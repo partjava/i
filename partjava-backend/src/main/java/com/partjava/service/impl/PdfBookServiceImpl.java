@@ -1,6 +1,7 @@
 package com.partjava.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.partjava.common.util.VipAccessUtils;
 import com.partjava.entity.PdfAnnotation;
 import com.partjava.entity.PdfBook;
@@ -67,6 +68,14 @@ public class PdfBookServiceImpl implements PdfBookService {
         return Paths.get(storageDir).toAbsolutePath().normalize();
     }
 
+    private static Map<Long, Integer> counts(List<Map<String, Object>> rows) {
+        Map<Long, Integer> result = new HashMap<>();
+        for (var row : rows) {
+            result.put(((Number) row.get("book_id")).longValue(), ((Number) row.get("cnt")).intValue());
+        }
+        return result;
+    }
+
     @Override
     public List<PdfBook> listBooks(Integer userId, String category, String query) {
         LambdaQueryWrapper<PdfBook> wrapper = new LambdaQueryWrapper<>();
@@ -88,24 +97,17 @@ public class PdfBookServiceImpl implements PdfBookService {
         wrapper.last("ORDER BY is_demo ASC, COALESCE(last_read_at, updated_at) DESC, id ASC");
 
         List<PdfBook> books = pdfBookMapper.selectList(wrapper);
+        if (books.isEmpty()) return books;
+        List<Long> ids = books.stream().map(PdfBook::getId).toList();
+        Map<Long, Integer> annotations = userId == null ? Map.of() : counts(pdfAnnotationMapper.selectMaps(
+                new QueryWrapper<PdfAnnotation>().select("book_id", "COUNT(*) AS cnt")
+                        .eq("user_id", userId).in("book_id", ids).groupBy("book_id")));
+        Map<Long, Integer> bookmarks = userId == null ? Map.of() : counts(pdfBookmarkMapper.selectMaps(
+                new QueryWrapper<PdfBookmark>().select("book_id", "COUNT(*) AS cnt")
+                        .eq("user_id", userId).in("book_id", ids).groupBy("book_id")));
         for (PdfBook book : books) {
-            if (userId != null) {
-                Long annCount = pdfAnnotationMapper.selectCount(
-                        new LambdaQueryWrapper<PdfAnnotation>()
-                                .eq(PdfAnnotation::getBookId, book.getId())
-                                .eq(PdfAnnotation::getUserId, userId)
-                );
-                Long bmCount = pdfBookmarkMapper.selectCount(
-                        new LambdaQueryWrapper<PdfBookmark>()
-                                .eq(PdfBookmark::getBookId, book.getId())
-                                .eq(PdfBookmark::getUserId, userId)
-                );
-                book.setAnnotationCount(annCount != null ? annCount.intValue() : 0);
-                book.setBookmarkCount(bmCount != null ? bmCount.intValue() : 0);
-            } else {
-                book.setAnnotationCount(0);
-                book.setBookmarkCount(0);
-            }
+            book.setAnnotationCount(annotations.getOrDefault(book.getId(), 0));
+            book.setBookmarkCount(bookmarks.getOrDefault(book.getId(), 0));
         }
         return books;
     }

@@ -22,7 +22,7 @@ public class StudyController {
 
     private Integer getUserIdOrFallback(Integer userId) {
         if (userId == null) {
-            return 1; // 默认测试账号 ID = 1
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);
         }
         return userId;
     }
@@ -43,7 +43,7 @@ public class StudyController {
                 req.getTime(),
                 req.getCategory(),
                 req.getTechnology(),
-                req.getActivity()
+                req.getActivity(), req.getRequestId(), req.getDay()
         );
         return ApiResponse.success(null);
     }
@@ -134,6 +134,8 @@ public class StudyController {
 
     @Data
     public static class SyncTimeReq {
+        private String requestId;
+        private java.time.LocalDate day;
         private Integer time; // 计时打卡时长 (秒)
         private String category;
         private String technology;

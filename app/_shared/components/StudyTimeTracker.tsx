@@ -35,7 +35,7 @@ export default function StudyTimeTracker({
     formattedTime,
     start,
     pause,
-    recordStudyTime
+    running
   } = useStudyTimer({
     autoStart,
     category,
@@ -53,11 +53,7 @@ export default function StudyTimeTracker({
       (window as any).studyTimeMinutes = minutes + hours * 60;
     }
     
-    // 每分钟记录一次学习时间（当秒数为0时）
-    if (seconds === 0 && isActive && (minutes > 0 || hours > 0)) {
-      recordStudyTime();
-    }
-  }, [minutes, seconds, hours, totalSeconds, isActive, recordStudyTime]);
+  }, [minutes, hours, totalSeconds]);
 
   if (variant === 'hud' || variant === 'compact') {
     return (
@@ -72,14 +68,14 @@ export default function StudyTimeTracker({
         {showControls && (
           <button
             type="button"
-            onClick={isActive ? pause : start}
+            onClick={running ? pause : start}
             className={`px-2 py-0.5 rounded-lg text-[11px] font-medium transition-all flex items-center gap-1 border ${
               isActive
                 ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
                 : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
             }`}
           >
-            {isActive ? (
+            {running ? (
               <>
                 <PauseCircleOutlined />
                 <span>暂停</span>
@@ -139,7 +135,7 @@ export default function StudyTimeTracker({
         
         {showControls && (
           <div className="flex justify-center space-x-2">
-            {isActive ? (
+            {running ? (
               <Button 
                 type="primary" 
                 danger

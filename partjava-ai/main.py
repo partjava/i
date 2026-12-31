@@ -16,12 +16,14 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from config import settings
+from agents.http_pool import lifespan
 from agents.router import supervisor
 from agents.navigator import navigator
 from agents.notewriter import note_writer
 from agents.websearch import web_search
 
 app = FastAPI(
+    lifespan=lifespan,
     title="Hewei (Unolgy) 3D Tuxedo Cat AI Agent Service (DeepSeek)",
     version="1.0.0",
     description="Function Calling Agent：站内领航 / 笔记提炼 / 3D 伴侣 / 联网深搜四大工具，由 LLM 自主调度",
@@ -98,9 +100,15 @@ async def agent_stream(req: AgentStreamRequest, request: Request) -> StreamingRe
     can_search = request.state.can_search
     if not can_search and (req.enableWebSearch or req.explicitAgent == "search"):
         raise HTTPException(status_code=403, detail="VIP_REQUIRED")
-    if sum(len(h.content) for h in req.history[-12:]) > 96000:
+    recent = []
+    for item in reversed(req.history):
+        if item.content.strip():
+            recent.append(item)
+            if len(recent) == 12:
+                break
+    if sum(len(h.content) for h in recent) > 96000:
         raise HTTPException(status_code=413, detail="HISTORY_TOO_LONG")
-    history_dicts = [{"role": h.role, "content": h.content} for h in req.history]
+    history_dicts = [{"role": h.role, "content": h.content} for h in reversed(recent)]
     generator = supervisor.stream_dispatch(
         can_search=can_search,
         request_id=request.headers.get("x-request-id", ""),

@@ -1,6 +1,7 @@
 'use client';
 
 import { HeatmapData } from '@shared/types/achievement';
+import { calendarKey, studyDay } from '../lib/study-day';
 import { useMemo, useState } from 'react';
 
 interface LearningHeatmapProps {
@@ -12,7 +13,7 @@ interface LearningHeatmapProps {
 
 export default function LearningHeatmap({ data, year, hideTitle = false, seamless = false }: LearningHeatmapProps) {
   // 自动检测数据中的年份，如果没有数据则使用当前年份
-  const detectedYear = year || (data.length > 0 ? new Date(data[0].date).getFullYear() : new Date().getFullYear());
+  const detectedYear = year || (data.length > 0 ? Math.max(...data.map(item => Number(item?.date?.slice(0, 4)) || 0)) || Number(studyDay().slice(0, 4)) : Number(studyDay().slice(0, 4)));
   const months = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
   const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -79,7 +80,7 @@ export default function LearningHeatmap({ data, year, hideTitle = false, seamles
     // 生成全年日期
     const current = new Date(startDate);
     while (current <= endDate) {
-      const dateStr = current.toISOString().split('T')[0];
+      const dateStr = calendarKey(current);
       const dayData = dataMap.get(dateStr);
       
       days.push({

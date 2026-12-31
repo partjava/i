@@ -11,7 +11,7 @@ import json
 import re
 from datetime import datetime
 from typing import Dict, Any, Optional, List
-import httpx
+from agents.http_pool import http_client
 from config import settings
 
 
@@ -62,7 +62,7 @@ class NoteWriter:
         api_key = settings.DEEPSEEK_API_KEY
         if api_key and not api_key.startswith("your_"):
             try:
-                async with httpx.AsyncClient(timeout=45.0) as client:
+                async with http_client("note") as client:
                     resp = await client.post(
                         f"{settings.DEEPSEEK_BASE_URL}/chat/completions",
                         headers={

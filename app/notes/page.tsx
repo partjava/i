@@ -1,5 +1,6 @@
 'use client';
 import mobileStyles from './mobile-notes.module.css';
+import { noteStorage, pageSize, readBodies, requestNotes } from './note-pages';
 import NoteCard from './components/NoteCard';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
@@ -29,54 +30,8 @@ import {
 } from 'lucide-react';
 import { NOTE_TEMPLATES, calcReadingStats, downloadMarkdownFile } from './utils';
 
-export interface ChildChapterSummary {
-  id: number;
-  title: string;
-  sortOrder?: number;
-  category?: string;
-  isPublic?: boolean;
-  updatedAt?: string;
-}
-
-export interface Note {
-  id?: string | number;
-  _id?: string;
-  title: string;
-  content: string;
-  category: string;
-  technology: string;
-  subcategory: string;
-  tags: string[];
-  isPublic: boolean;
-  createdAt: string;
-  updatedAt: string;
-  author_name?: string;
-  author_id?: number;
-  authorId?: number;
-  likeCount?: number;
-  bookmarkCount?: number;
-  commentCount?: number;
-  like_count?: number;
-  bookmark_count?: number;
-  comment_count?: number;
-  liked?: boolean;
-  bookmarked?: boolean;
-  parentId?: number | null;
-  parentTitle?: string;
-  sortOrder?: number;
-  isPinned?: boolean;
-  childCount?: number;
-  children?: ChildChapterSummary[];
-}
-
-interface Pagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-  hasNext: boolean;
-  hasPrev: boolean;
-}
+import type { Note } from './types';
+export type { Note, ChildChapterSummary } from './types';
 
 type ViewScope = 'my' | 'collections' | 'public';
 type SortKey = 'updated' | 'likes' | 'bookmarks' | 'words' | 'title';
@@ -86,30 +41,16 @@ export default function NotesPage() {
   const { data: session, status } = useAuth();
   const router = useRouter();
 
-  const [notes, setNotes] = useState<Note[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const c = sessionStorage.getItem('notes_cache_my') || sessionStorage.getItem('notes_cache_public');
-      if (c) return JSON.parse(c).notes || [];
-    } catch {}
-    return [];
-  });
-  const [pagination, setPagination] = useState<Pagination>(() => {
-    if (typeof window === 'undefined') return { page: 1, limit: 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false };
-    try {
-      const c = sessionStorage.getItem('notes_cache_my') || sessionStorage.getItem('notes_cache_public');
-      if (c) return JSON.parse(c).pagination || { page: 1, limit: 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false };
-    } catch {}
-    return { page: 1, limit: 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false };
-  });
-  const [loading, setLoading] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      const c = sessionStorage.getItem('notes_cache_my') || sessionStorage.getItem('notes_cache_public');
-      return !c;
-    } catch {}
-    return true;
-  });
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [pagination, setPagination] = useState({ page: 1 });
+  const [loading, setLoading] = useState(true);
+  const catalogRequest = useRef<AbortController | null>(null);
+  const searchRequest = useRef<AbortController | null>(null);
+  const [bodies, setBodies] = useState<Map<string, Note>>(new Map());
+  const [bodyError, setBodyError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const owner = session?.user.id ?? 'guest';
+  const restore = useRef<{ id: string | null; y: number } | null>(null);
 
   const [viewMode, setViewMode] = useState<'my' | 'public'>('public');
   const [viewScope, setViewScope] = useState<ViewScope>('public');
@@ -227,128 +168,73 @@ export default function NotesPage() {
     });
   };
 
-  const fetchNotesWithMode = useCallback(async (mode: 'my' | 'public', page: number = 1) => {
+  const fetchNotesWithMode = useCallback(async (mode: 'my' | 'public', page = 1) => {
+    catalogRequest.current?.abort();
+    const controller = new AbortController();
+    catalogRequest.current = controller;
+    const key = 'notes_cache_' + mode;
+    setLoading(true);
+    setNotes([]);
+    setBodies(new Map());
+    setBodyError(false);
+    setPagination({ page: Math.max(1, page || 1) });
     try {
-      setLoading(true);
-      const limit = 20;
-      const url =
-        mode === 'public' || status !== 'authenticated'
-          ? `/api/notes?isPublic=true&page=${page}&limit=${limit}&_t=${Date.now()}`
-          : `/api/notes?page=${page}&limit=${limit}&_t=${Date.now()}`;
-      const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
-      if (response.ok) {
-        const data = await response.json();
-        let notesData: Note[] = [];
-        let paginationData = { page, limit, total: 0, totalPages: 0, hasNext: false, hasPrev: false };
-        if (data?.success && Array.isArray(data?.data)) {
-          notesData = data.data;
-        } else if (data?.data?.notes) {
-          notesData = data.data.notes;
-          paginationData = data.data.pagination || paginationData;
-        } else if (data?.notes) {
-          notesData = data.notes;
-          paginationData = data.pagination || paginationData;
-        } else if (Array.isArray(data)) {
-          notesData = data;
-        }
-        setNotes(notesData);
-        setPagination(paginationData);
-        if (page === 1) {
-          sessionStorage.setItem(`notes_cache_${mode}`, JSON.stringify({ notes: notesData, pagination: paginationData }));
-        }
-      } else {
-        setNotes([]);
-      }
+      const cached = JSON.parse(noteStorage.getItem(key) || 'null');
+      if (cached?.owner === owner && Array.isArray(cached.catalog)) setNotes(cached.catalog);
+    } catch { noteStorage.removeItem(key); }
+    try {
+      const catalog = await requestNotes(mode, null, controller.signal);
+      if (controller.signal.aborted) return;
+      setNotes(catalog);
+      try { noteStorage.setItem(key, JSON.stringify({ owner, catalog })); } catch { /* 可选缓存 */ }
     } catch {
-      setNotes([]);
+      if (!controller.signal.aborted) message.error('笔记目录读取失败，请稍后重试');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [status]);
+  }, [owner]);
 
   useEffect(() => {
     if (status === 'loading') return;
-
-    let targetMode: 'my' | 'public' = 'public';
-    if (status === 'unauthenticated') {
-      targetMode = 'public';
-    } else if (status === 'authenticated' && session?.user) {
-      const savedMode = sessionStorage.getItem('notes_view_mode') as 'my' | 'public' | null;
-      if (savedMode) sessionStorage.removeItem('notes_view_mode');
-      targetMode = savedMode || 'my';
-    }
-
-    setViewMode(targetMode);
-    setViewScope(targetMode);
-
-    const savedNoteId = sessionStorage.getItem(`notes_last_note_id_${targetMode}`);
-    const savedY = sessionStorage.getItem(`notes_scroll_y_${targetMode}`);
-    const savedPage = sessionStorage.getItem(`notes_page_${targetMode}`);
-    if (savedNoteId || savedY) {
-      isRestoringScroll.current = true;
-      const y = savedY ? parseInt(savedY) : 0;
-      const page = savedPage ? parseInt(savedPage) : 1;
-      if (savedNoteId) sessionStorage.removeItem(`notes_last_note_id_${targetMode}`);
-      if (savedY) sessionStorage.removeItem(`notes_scroll_y_${targetMode}`);
-      if (savedPage) sessionStorage.removeItem(`notes_page_${targetMode}`);
-
-      const cacheKeyForMode = `notes_cache_${targetMode}`;
-      const cached = page === 1 ? sessionStorage.getItem(cacheKeyForMode) : null;
-      if (cached) {
-        try {
-          const { notes: cachedNotes, pagination: cachedPagination } = JSON.parse(cached);
-          setNotes(cachedNotes);
-          setPagination(cachedPagination);
-          setLoading(false);
-          doScrollRestore(savedNoteId, y);
-        } catch {
-          fetchNotesWithMode(targetMode, page).then(() => doScrollRestore(savedNoteId, y));
-        }
-      } else {
-        fetchNotesWithMode(targetMode, page).then(() => doScrollRestore(savedNoteId, y));
-      }
-    } else {
-      isRestoringScroll.current = false;
-      fetchNotesWithMode(targetMode, 1);
-    }
-  }, [status, session, fetchNotesWithMode]);
-
-  const cacheKey = `notes_cache_${viewMode}`;
+    const saved = noteStorage.getItem('notes_view_mode');
+    const mode = status === 'authenticated' && saved !== 'public' ? 'my' : 'public';
+    noteStorage.removeItem('notes_view_mode');
+    setViewMode(mode);
+    setViewScope(mode);
+    const take = (name: string) => {
+      const key = 'notes_' + name + '_' + mode;
+      const value = noteStorage.getItem(key);
+      noteStorage.removeItem(key);
+      return value;
+    };
+    const id = take('last_note_id');
+    const y = take('scroll_y');
+    restore.current = id || y ? { id, y: Number(y) || 0 } : null;
+    isRestoringScroll.current = !!restore.current;
+    void fetchNotesWithMode(mode, Number(take('page')) || 1);
+    return () => catalogRequest.current?.abort();
+  }, [status, fetchNotesWithMode]);
 
   const rememberListPosition = useCallback(
     (noteId?: string | number) => {
       try {
         const container = document.querySelector('main') as HTMLElement | null;
         const y = container ? container.scrollTop : window.scrollY;
-        sessionStorage.setItem(`notes_scroll_y_${viewMode}`, String(y));
-        sessionStorage.setItem('notes_view_mode', viewMode);
-        sessionStorage.setItem(`notes_page_${viewMode}`, String(pagination?.page || 1));
+        noteStorage.setItem(`notes_scroll_y_${viewMode}`, String(y));
+        noteStorage.setItem('notes_view_mode', viewMode);
+        noteStorage.setItem(`notes_page_${viewMode}`, String(pagination?.page || 1));
         if (noteId !== undefined && noteId !== null && String(noteId).length > 0) {
-          sessionStorage.setItem(`notes_last_note_id_${viewMode}`, String(noteId));
+          noteStorage.setItem(`notes_last_note_id_${viewMode}`, String(noteId));
         }
       } catch {}
     },
     [viewMode, pagination?.page]
   );
 
-  const fetchNotes = useCallback(
-    async (page: number = pagination?.page || 1, ignoreCache: boolean = false) => {
-      if (page === 1 && !ignoreCache) {
-        const cached = sessionStorage.getItem(cacheKey);
-        if (cached) {
-          try {
-            const { notes: cachedNotes, pagination: cachedPagination } = JSON.parse(cached);
-            setNotes(cachedNotes);
-            setPagination(cachedPagination);
-            setLoading(false);
-            return;
-          } catch {}
-        }
-      }
-      await fetchNotesWithMode(viewMode, page);
-    },
-    [cacheKey, fetchNotesWithMode, pagination?.page, viewMode]
-  );
+  const fetchNotes = (page = pagination.page) => {
+    noteStorage.removeItem('notes_cache_' + viewMode);
+    return fetchNotesWithMode(viewMode, page);
+  };
 
   const handleSearch = useCallback(
     async (query: string) => {
@@ -359,6 +245,8 @@ export default function NotesPage() {
       }
       if (query.length < 2) return;
 
+      const controller = new AbortController();
+      searchRequest.current = controller;
       const searchPublic = true;
       const searchPersonal = status === 'authenticated' && viewMode === 'my';
       setIsSearching(true);
@@ -368,6 +256,7 @@ export default function NotesPage() {
         searchParams += `&_t=${Date.now()}`;
 
         const response = await fetch(`/api/notes/search?${searchParams}`, {
+          signal: controller.signal,
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
         });
@@ -377,19 +266,20 @@ export default function NotesPage() {
           if (data?.success && Array.isArray(data?.data)) searchData = data.data;
           else if (data?.notes && Array.isArray(data.notes)) searchData = data.notes;
           else if (Array.isArray(data)) searchData = data;
-          setSearchResults(searchData);
+          if (!controller.signal.aborted) setSearchResults(searchData);
         }
       } catch (error) {
-        console.error('搜索出错:', error);
+        if (!controller.signal.aborted) console.error('搜索出错:', error);
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
     },
     [status, viewMode]
   );
 
   useEffect(() => {
-    if (searchQuery.trim().length === 0) {
+    setSearchResults([]);
+    if (searchQuery.trim().length < 2) {
       setSearchResults([]);
       setIsSearching(false);
       return;
@@ -398,7 +288,7 @@ export default function NotesPage() {
     if (viewMode === 'my' && status !== 'authenticated') return;
 
     const timer = setTimeout(() => handleSearch(searchQuery), 550);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); searchRequest.current?.abort(); };
   }, [searchQuery, viewMode, status, handleSearch]);
 
   const handleCreateNote = async (e: React.FormEvent) => {
@@ -450,7 +340,7 @@ export default function NotesPage() {
           isPublic: false,
           parentId: '',
         });
-        await fetchNotes(1, true);
+        await fetchNotes(1);
         message.success('笔记创建成功');
       } else {
         const errorData = await response.json().catch(() => ({}));
@@ -469,7 +359,7 @@ export default function NotesPage() {
         credentials: 'include',
       });
       if (response.ok) {
-        await fetchNotes(pagination.page, true);
+        await fetchNotes(pagination.page);
         message.success('笔记已删除');
       } else {
         const errorData = await response.json().catch(() => ({}));
@@ -500,7 +390,7 @@ export default function NotesPage() {
         const result = await response.json();
         setSelectedNotes({});
         setIsMultiSelectMode(false);
-        await fetchNotes(pagination.page, true);
+        await fetchNotes(pagination.page);
         message.success(`成功删除 ${result.data?.deleted || noteIdsToDelete.length} 篇笔记`);
       } else {
         const errorData = await response.json().catch(() => ({}));
@@ -513,13 +403,21 @@ export default function NotesPage() {
     }
   };
 
-  const handleBatchExportMd = () => {
+  const handleBatchExportMd = async () => {
     const picked = notes.filter((n) => selectedNotes[String(n.id || n._id || '')]);
     if (picked.length === 0) {
       message.warning('请先勾选要导出的笔记');
       return;
     }
-    const merged = picked
+    let rows: Note[];
+    try {
+      rows = await readBodies(viewMode, picked);
+      if (rows.length !== picked.length) throw new Error();
+    } catch {
+      message.error('部分笔记读取失败，请刷新后重试');
+      return;
+    }
+    const merged = rows
       .map((n) => `# ${n.title}\n\n${n.content || ''}\n`)
       .join('\n---\n\n');
     downloadMarkdownFile(`禾硙笔记批量导出_${picked.length}篇.md`, merged);
@@ -540,7 +438,7 @@ export default function NotesPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.success !== false) {
-        await fetchNotes(1, true);
+        await fetchNotes(1);
         if (payload.parentId) {
           message.success('已收纳为多章节合集的子章节');
         } else if (payload.clearParent) {
@@ -564,7 +462,7 @@ export default function NotesPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.success !== false) {
-        await fetchNotes(1, true);
+        await fetchNotes(1);
         message.success(json.data?.isPinned ? '已置顶该笔记' : '已取消置顶');
       } else {
         message.error(json.message || '置顶操作失败');
@@ -650,7 +548,7 @@ export default function NotesPage() {
         }
         message.success(`已批量导入为多章节合集《${bookTitle}》`);
       }
-      await fetchNotes(1, true);
+      await fetchNotes(1);
     } catch {
       message.error('导入 Markdown 失败，请确认已登录并检查文件编码');
     } finally {
@@ -738,6 +636,22 @@ export default function NotesPage() {
     [notes]
   );
 
+  const [wordCounts, setWordCounts] = useState(new Map<string, number>());
+  useEffect(() => {
+    if (sortBy !== 'words' || searchQuery.trim() || loading) return;
+    const controller = new AbortController();
+    async function count() {
+      const counts = new Map<string, number>();
+      for (let i = 0; i < topLevelNotes.length; i += pageSize) {
+        const batch = await readBodies(viewMode, topLevelNotes.slice(i, i + pageSize), controller.signal);
+        batch.forEach(n => counts.set(String(n.id ?? n._id), calcReadingStats(n.content).words));
+      }
+      if (!controller.signal.aborted) setWordCounts(counts);
+    }
+    void count().catch(() => { if (!controller.signal.aborted) message.error('字数统计读取失败'); });
+    return () => controller.abort();
+  }, [sortBy, topLevelNotes, searchQuery, loading, viewMode]);
+
   // 应用视图过滤 + 分类 + 标签 + 排序
   const displayNotes = useMemo(() => {
     let list = [...topLevelNotes];
@@ -770,7 +684,8 @@ export default function NotesPage() {
         return (b.bookmarkCount ?? b.bookmark_count ?? 0) - (a.bookmarkCount ?? a.bookmark_count ?? 0);
       }
       if (sortBy === 'words') {
-        return calcReadingStats(b.content).words - calcReadingStats(a.content).words;
+        const words = (n: Note) => n.content ? calcReadingStats(n.content).words : wordCounts.get(String(n.id ?? n._id)) ?? 0;
+        return words(b) - words(a);
       }
       if (sortBy === 'title') {
         return (a.title || '').localeCompare(b.title || '', 'zh-CN');
@@ -782,7 +697,33 @@ export default function NotesPage() {
     });
 
     return list;
-  }, [topLevelNotes, viewScope, selectedCategory, selectedTag, quickFilter, sortBy]);
+  }, [topLevelNotes, viewScope, selectedCategory, selectedTag, quickFilter, sortBy, wordCounts]);
+
+  const visible = useMemo(() => displayNotes.slice(0, pagination.page * pageSize), [displayNotes, pagination.page]);
+  useEffect(() => {
+    if (loading || searchQuery.trim()) return;
+    const missing = visible.filter(n => !bodies.has(String(n.id ?? n._id)));
+    if (!missing.length) {
+      setBodyError(false);
+      if (restore.current) {
+        doScrollRestore(restore.current.id, restore.current.y);
+        restore.current = null;
+      }
+      return;
+    }
+    const controller = new AbortController();
+    setBodyError(false);
+    readBodies(viewMode, missing, controller.signal).then(rows => {
+      if (controller.signal.aborted) return;
+      if (rows.length !== missing.length) throw new Error();
+      setBodies(prev => {
+        const next = new Map(prev);
+        rows.forEach(row => next.set(String(row.id ?? row._id), row));
+        return next;
+      });
+    }).catch(() => { if (!controller.signal.aborted) setBodyError(true); });
+    return () => controller.abort();
+  }, [visible, bodies, loading, searchQuery, viewMode, retry]);
 
   if (status === 'loading' || (loading && notes.length === 0)) {
     return (
@@ -1337,7 +1278,9 @@ export default function NotesPage() {
                   : 'flex flex-col gap-3.5'
               }
             >
-              {displayNotes.map((note) => {
+                {visible.map((item) => {
+                const note = searchQuery.trim() ? item : bodies.get(String(item.id ?? item._id));
+                if (!note) return null;
                 const nid = String(note.id || note._id || '');
                 return (
                   <NoteCard
@@ -1388,6 +1331,16 @@ export default function NotesPage() {
               })}
             </div>
           )}
+          {!searchQuery.trim() && bodyError ? (
+            <button type="button" onClick={() => setRetry(n => n + 1)}>读取失败，点击重试</button>
+          ) : !searchQuery.trim() && visible.some(n => !bodies.has(String(n.id ?? n._id))) ? (
+            <p role="status" className="py-4 text-center text-content-muted">正在读取笔记…</p>
+          ) : visible.length < displayNotes.length ? (
+            <button type="button" className="my-5 w-full rounded-xl border border-line-subtle py-3 text-brand-primary"
+              onClick={() => setPagination(prev => ({ page: prev.page + 1 }))}>
+              加载更多笔记（{visible.length} / {displayNotes.length}）
+            </button>
+          ) : null}
         </div>
       </div>
 

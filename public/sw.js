@@ -1,22 +1,36 @@
-const CACHE_VERSION = 'v4.0.2';
+const CACHE_VERSION = 'v4.1.3';
+const OFFLINE_URL = '/tools/offline';
 const CACHE_NAME = `partjava-${CACHE_VERSION}`;
 
 // 只缓存真正的静态资源
 const STATIC_CACHE = [
-  '/offline',
   '/manifest.json',
   '/styles/highlight-github.css'
 ];
+
+// 首次断网时浏览器可能从未访问过离线页。只保存该页引用的同源构建资源。
+async function cacheOfflinePage(cache) {
+  const request = new Request(OFFLINE_URL, { cache: 'reload' });
+  const response = await fetch(request);
+  if (!response.ok || response.redirected) throw new Error('离线页不可用');
+  const html = await response.clone().text();
+  const assets = new Set();
+  for (const [, path] of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)) {
+    assets.add(path);
+  }
+  await cache.addAll([...assets]);
+  await cache.put(request, response);
+}
 
 // 安装
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return Promise.all(
-        STATIC_CACHE.map(url =>
-          cache.add(url).catch(() => {}) // 单个失败不影响整体
-        )
-      );
+      // 必须成功缓存离线页才能激活新版，避免替换仍可用的旧版本。
+      return Promise.all([
+        cacheOfflinePage(cache),
+        ...STATIC_CACHE.map(url => cache.add(url).catch(() => {}))
+      ]);
     })
   );
   self.skipWaiting();
@@ -26,70 +40,119 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+      Promise.all(keys.filter(k => /^partjava-v\d/.test(k) && ![CACHE_NAME, ASSETS].includes(k)).map(k => caches.delete(k)))
+    ).then(() => updateAssets()).then(() => self.clients.claim())
   );
 });
 
-// 请求拦截
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+// 离线入口独立保存，动态资源按写入顺序淘汰。索引丢失后只清理本应用的动态缓存。
+const ASSETS = CACHE_NAME + '-assets';
+const INDEX = new URL('/__pwa_asset_index__', self.location.origin).href;
+const MAX_BYTES = 64 * 1024 * 1024;
+const MAX_ITEM = 8 * 1024 * 1024;
+const MAX_ITEMS = 160;
+const DAY = 86400000;
+let indexPromise;
+let writes = Promise.resolve();
 
-  const url = new URL(event.request.url);
+async function loadIndex() {
+  const cache = await caches.open(ASSETS);
+  const response = await cache.match(INDEX);
+  const entries = new Map(response ? await response.json().catch(() => []) : []);
+  for (const key of await cache.keys()) {
+    if (key.url !== INDEX && !entries.has(key.url)) await cache.delete(key);
+  }
+  return entries;
+}
 
-  // API 请求：网络优先，失败不降级缓存
-  if (url.pathname.startsWith('/api/')) {
+function assetIndex() {
+  if (!indexPromise) indexPromise = loadIndex().catch(error => {
+    indexPromise = null;
+    throw error;
+  });
+  return indexPromise;
+}
+
+function updateAssets(request, response, ttl) {
+  const work = async () => {
+    const entries = await assetIndex();
+    const cache = await caches.open(ASSETS);
+    const now = Date.now();
+    let bytes = 0;
+    for (const [url, entry] of entries) {
+      if (entry.expires <= now || url === request?.url) {
+        await cache.delete(url);
+        entries.delete(url);
+      } else bytes += entry.size;
+    }
+    if (response) {
+      const size = (await response.blob()).size;
+      if (size <= MAX_ITEM) {
+        while (entries.size && (entries.size >= MAX_ITEMS || bytes + size > MAX_BYTES)) {
+          const [oldest, item] = entries.entries().next().value;
+          await cache.delete(oldest);
+          entries.delete(oldest);
+          bytes -= item.size;
+        }
+        await cache.put(request, responseForCache);
+        entries.set(request.url, { size, expires: now + ttl });
+      }
+    }
+    await cache.put(INDEX, new Response(JSON.stringify([...entries])));
+  };
+  const responseForCache = response?.clone();
+  writes = writes.then(work).catch(() => { indexPromise = null; });
+  return writes;
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') ||
+      request.headers.has('Authorization') || request.headers.has('Range')) return;
+  if (request.destination === 'document') {
+    event.respondWith(fetch(request).catch(async () => {
+      // 路由地址必须与预渲染页面一致，避免 Next.js 用原页面的路径水合离线页。
+      if (url.pathname !== OFFLINE_URL) {
+        return Response.redirect(new URL(OFFLINE_URL, self.location.origin).href, 302);
+      }
+      return (await caches.open(CACHE_NAME)).match(OFFLINE_URL).then(hit => hit || Response.error());
+    }));
     return;
   }
-
-  // Next.js 动态页面：网络优先
-  if (url.pathname.startsWith('/_next/data/')) {
-    return;
-  }
-
-  // Next.js 静态资源（JS/CSS chunks）：缓存优先，缓存没有再走网络并缓存
-  if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        });
-      })
-    );
-    return;
-  }
-
-  // 图片：缓存优先
-  if (event.request.destination === 'image') {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        }).catch(() => cached);
-      })
-    );
-    return;
-  }
-
-  // 页面导航：网络优先，离线时返回缓存或 /offline
-  if (event.request.destination === 'document') {
-    event.respondWith(
-      fetch(event.request).catch(() =>
-        caches.match(event.request).then(cached => cached || caches.match('/offline'))
-      )
-    );
-    return;
-  }
+  const chunk = url.pathname.startsWith('/_next/static/');
+  if (!chunk && request.destination !== 'image') return;
+  const result = (async () => {
+    try {
+      const entry = (await assetIndex()).get(request.url);
+      if (entry && entry.expires > Date.now()) {
+        const hit = await (await caches.open(ASSETS)).match(request);
+        if (hit) return { response: hit };
+      }
+    } catch { /* 浏览器禁止存储时正常走网络 */ }
+    let response;
+    try {
+      response = await fetch(request);
+    } catch (error) {
+      if (chunk) {
+        const offline = await (await caches.open(CACHE_NAME)).match(request);
+        if (offline) return { response: offline };
+      }
+      throw error;
+    }
+    const policy = response.headers.get('Cache-Control') || '';
+    const length = Number(response.headers.get('Content-Length'));
+    const age = policy.match(/(?:^|,)\s*max-age=(\d+)/i);
+    const ttl = Math.min(chunk ? 14 * DAY : DAY, age ? Number(age[1]) * 1000 : Infinity);
+    if (response.status === 200 && !response.redirected && ttl > 0 && length <= MAX_ITEM &&
+        !/no-store|no-cache|private/i.test(policy) && response.headers.get('Vary') !== '*') {
+      return { response, saved: updateAssets(request, response.clone(), ttl) };
+    }
+    return { response };
+  })();
+  event.respondWith(result.then(value => value.response));
+  event.waitUntil(result.then(value => value.saved).catch(() => {}));
 });
 
 // 消息处理

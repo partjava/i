@@ -32,6 +32,16 @@ public class DatabaseMigrationConfig {
         }
         log.info("开始执行数据库 DDL 自动迁移...");
         try {
+            jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS study_sync_receipts (
+                      user_id BIGINT NOT NULL,
+                      request_id CHAR(32) NOT NULL,
+                      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                      PRIMARY KEY (user_id, request_id),
+                      INDEX idx_receipt_created (created_at)
+                    ) ENGINE=InnoDB
+                    """);
+
             // 1. 创建 challenge_quizzes 表
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS challenge_quizzes (\n" +
                     "  id INT AUTO_INCREMENT PRIMARY KEY,\n" +

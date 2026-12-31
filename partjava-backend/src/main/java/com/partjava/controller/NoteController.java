@@ -6,6 +6,7 @@ import com.partjava.service.NoteService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/notes")
@@ -27,7 +28,21 @@ public class NoteController {
     /**
      * 条件查询随堂笔记列表
      */
-    @GetMapping
+    @GetMapping(params = "page")
+    public ApiResponse<Map<String, Object>> page(
+            @RequestAttribute(value = "userId", required = false) Integer userId,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String technology,
+            @RequestParam(required = false) Boolean isPublic,
+            @RequestParam int page,
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(required = false) List<Long> ids,
+            @RequestParam(defaultValue = "false") boolean catalog) {
+        return ApiResponse.success(noteService.listPage(userId == null ? null : userId.longValue(),
+                category, technology, isPublic, page, limit, ids, catalog));
+    }
+
+    @GetMapping(params = "!page")
     public ApiResponse<List<Note>> getNotes(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestParam(value = "category", required = false) String category,

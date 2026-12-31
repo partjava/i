@@ -11,7 +11,7 @@
 import re
 from urllib.parse import urlparse
 from typing import List, Dict, Any, Tuple
-import httpx
+from agents.http_pool import http_client
 from config import settings
 
 
@@ -95,7 +95,7 @@ class WebSearch:
         # 1. 如果配置了真实 DeepSeek API Key，优先调用官方 2026-10-17 开放的 /v1/tools/search 与 /v1/tools/fetch
         if api_key and not api_key.startswith("your_"):
             try:
-                async with httpx.AsyncClient(timeout=20.0) as client:
+                async with http_client("search") as client:
                     headers = {
                         "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",

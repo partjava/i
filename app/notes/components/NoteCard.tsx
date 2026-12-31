@@ -22,7 +22,7 @@ import {
   Clock,
   ChevronRight,
 } from 'lucide-react';
-import type { Note } from '../page';
+import type { Note } from '../types';
 import { stripMarkdown, calcReadingStats } from '../utils';
 
 export interface NoteCardProps {

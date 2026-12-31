@@ -19,7 +19,7 @@ import os
 import re
 import asyncio
 from typing import AsyncGenerator, Dict, Any, List, Optional
-import httpx
+from agents.http_pool import http_client
 from config import settings
 from agents.navigator import navigator
 from agents.companion import companion
@@ -209,7 +209,7 @@ class MultiAgentSupervisor:
         completed = False
         streamed_any = False
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+            async with http_client("agent") as client:
                 headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
                 # ---- 用户显式操作 → 确定性直调工具（保住按钮/开关的可靠体验）----

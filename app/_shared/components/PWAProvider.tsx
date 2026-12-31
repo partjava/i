@@ -27,7 +27,10 @@ export default function PWAProvider() {
           .catch(() => {});
       } else {
         navigator.serviceWorker.getRegistrations().then(regs => {
-          regs.forEach(reg => reg.unregister());
+          regs.forEach(reg => {
+            const worker = reg.active ?? reg.waiting ?? reg.installing;
+            if (worker?.scriptURL === new URL('/sw.js', location.origin).href) void reg.unregister();
+          });
         });
       }
     }

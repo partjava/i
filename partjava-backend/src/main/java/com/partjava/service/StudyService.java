@@ -14,7 +14,7 @@ public interface StudyService {
      * @param technology  技术分类
      * @param activity    动态描述
      */
-    void syncStudyTime(Integer userId, Integer studyTime, String category, String technology, String activity);
+    void syncStudyTime(Integer userId, Integer studyTime, String category, String technology, String activity, String requestId, java.time.LocalDate day);
 
     /**
      * 记录静态页面阅读进度状态

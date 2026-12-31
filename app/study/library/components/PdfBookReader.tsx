@@ -40,6 +40,7 @@ import { useAuth } from '@shared/hooks/useAuth';
 import AiChatPanel from '@shared/components/ai/AiChatPanel';
 import StudyScreenshot from '@shared/components/StudyScreenshot';
 import PdfPageCanvas from './PdfPageCanvas';
+import { useReadingProgress } from './useReadingProgress';
 import { PdfPageRenderCache } from './pdfPageCache';
 import {
   fetchPdfBinary,
@@ -352,37 +353,8 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
     }
   }, [pageCache, displayedSpread, spreadPages, prefetchAroundPage]);
 
-  // 离开前冲洗待保存页码与阅读时长
-  useEffect(() => {
-    const startMs = Date.now();
-    const flushOnUnload = () => {
-      if (!book || book.isDemo) return;
-      const pendingPage = pendingLastPageRef.current;
-      const elapsedSec = Math.round((Date.now() - startMs) / 1000);
-      if (pendingPage != null || elapsedSec >= 5) {
-        try {
-          fetch(`/api/pdf-books/${bookId}`, {
-            method: 'PUT',
-            keepalive: true,
-            headers: {
-              'Content-Type': 'application/json',
-              ...getAuthHeaders(),
-            },
-            body: JSON.stringify({
-              ...(pendingPage != null ? { lastPage: pendingPage } : {}),
-              ...(elapsedSec >= 5 ? { readingSecondsIncrement: Math.min(elapsedSec, 3600) } : {}),
-            }),
-          }).catch(() => {});
-        } catch {}
-      }
-    };
-    window.addEventListener('beforeunload', flushOnUnload);
-    return () => {
-      window.removeEventListener('beforeunload', flushOnUnload);
-      if (savePageTimerRef.current) clearTimeout(savePageTimerRef.current);
-      flushOnUnload();
-    };
-  }, [bookId, book]);
+  useReadingProgress(bookId, book && !book.isDemo && book.id === bookId,
+    pendingLastPageRef, savePageTimerRef);
 
   // 翻页时同步页码输入框并持久化 lastPage
   useEffect(() => {
@@ -400,13 +372,18 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
       return;
     }
 
-    if (left === latestSavedPageRef.current) return;
+    if (left === latestSavedPageRef.current) {
+      if (savePageTimerRef.current) clearTimeout(savePageTimerRef.current);
+      pendingLastPageRef.current = null;
+      return;
+    }
     pendingLastPageRef.current = left;
 
     if (savePageTimerRef.current) clearTimeout(savePageTimerRef.current);
     savePageTimerRef.current = setTimeout(async () => {
       try {
         await updatePdfBook(bookId, { lastPage: left });
+        if (pendingLastPageRef.current !== left) return;
         latestSavedPageRef.current = left;
         pendingLastPageRef.current = null;
         setBook((prev) => (prev ? { ...prev, lastPage: left } : prev));

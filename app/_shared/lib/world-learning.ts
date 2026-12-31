@@ -1,8 +1,10 @@
+import { studyDay } from './study-day';
+
 type ActivityDay = { date: string; level: number; duration: number };
 
 export function worldCalendar(entries: ActivityDay[], now = new Date()) {
   const byDay = new Map(entries.map(entry => [entry.date, entry]));
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = Date.parse(studyDay(now));
   const key = (ago: number) => new Date(today - ago * 86400000).toISOString().slice(0, 10);
   const heatmap = Array.from({ length: 182 }, (_, i) =>
     Math.max(0, Math.min(4, Math.trunc(byDay.get(key(181 - i))?.level || 0))));
@@ -22,9 +24,4 @@ export function worldMetrics(stats: Record<string, any>) {
     studyHours: typeof seconds === 'number' ? Math.round(seconds / 360) / 10
       : Math.round((stats.learning?.totalStudyTime ?? 0) / 6) / 10 || stats.studyHours || 0,
   };
-}
-
-export function nextLocalDayDelay(now: Date) {
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return Math.max(1, next.getTime() - now.getTime());
 }

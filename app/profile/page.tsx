@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { compressAvatar, readProfileResponse, saveProfileAvatar, getAchievementSummary } from './profile-client';
 import styles from './page.module.css';
+import { calendarKey, studyDay } from '@shared/lib/study-day';
 import { getToken, matchesSession, setToken } from '@shared/lib/auth-client';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
@@ -165,7 +166,7 @@ export default function ProfilePage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `partjava-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `partjava-data-${studyDay()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -376,7 +377,7 @@ export default function ProfilePage() {
     let breakDays = 0;
     
     for (let d = new Date(oneYearAgo); d <= today; d.setDate(d.getDate() + 1)) {
-      const dateStr = new Date(d).toISOString().split('T')[0];
+      const dateStr = calendarKey(d);
       const dayOfWeek = d.getDay();
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
       

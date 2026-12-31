@@ -1,5 +1,7 @@
 'use client';
 
+import AiCodeBlock from './AiCodeBlock';
+import { extractCodeBlocks, formatRelativeTime, groupConversationsByDate, type ConversationSummary } from './conversations';
 import { authHref } from '@shared/lib/auth-return';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
@@ -84,18 +86,6 @@ interface ChatMsg {
   failed?: boolean;
 }
 
-interface ConversationSummary {
-  id: number;
-  title: string;
-  updatedAt?: string;
-}
-
-interface CodeArtifact {
-  lang: string;
-  code: string;
-  index: number;
-}
-
 type StudioPresetId = 'general' | 'algo' | 'debug' | 'arch';
 
 const STUDIO_PRESETS: Array<{
@@ -128,143 +118,17 @@ function createWelcomeMessage(): ChatMsg {
   };
 }
 
-function extractCodeBlocks(markdown: string): CodeArtifact[] {
-  const blocks: CodeArtifact[] = [];
-  const regex = /```([a-zA-Z0-9_+#.-]*)\n([\s\S]*?)```/g;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-  while ((match = regex.exec(markdown)) !== null) {
-    const code = (match[2] || '').trimEnd();
-    if (code) {
-      blocks.push({
-        lang: (match[1] || 'text').trim() || 'text',
-        code,
-        index: idx++,
-      });
-    }
-  }
-  return blocks;
-}
-
-function formatRelativeTime(iso?: string): string {
-  if (!iso) return '';
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return '';
-  const diffMin = Math.floor((Date.now() - ts) / 60000);
-  if (diffMin < 1) return '刚刚';
-  if (diffMin < 60) return `${diffMin} 分钟前`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} 小时前`;
-  const d = new Date(ts);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${mm}-${dd} ${hh}:${mi}`;
-}
-
-function groupConversationsByDate(
-  list: ConversationSummary[]
-): Array<{ label: string; items: ConversationSummary[] }> {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const todayMs = startOfToday.getTime();
-  const weekMs = todayMs - 6 * 86400 * 1000;
-
-  const buckets: Record<string, ConversationSummary[]> = {
-    今天: [],
-    '近 7 天': [],
-    更早: [],
-  };
-  list.forEach((conv) => {
-    const ts = conv.updatedAt ? new Date(conv.updatedAt).getTime() : NaN;
-    if (Number.isNaN(ts) || ts >= todayMs) {
-      buckets['今天'].push(conv);
-    } else if (ts >= weekMs) {
-      buckets['近 7 天'].push(conv);
-    } else {
-      buckets['更早'].push(conv);
-    }
-  });
-
-  return Object.entries(buckets)
-    .filter(([, items]) => items.length > 0)
-    .map(([label, items]) => ({ label, items }));
-}
-
-function extractCodeTextFromChildren(node: React.ReactNode): string {
-  if (node == null || typeof node === 'boolean') return '';
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(extractCodeTextFromChildren).join('');
-  if (typeof node === 'object' && 'props' in node && (node as { props?: { children?: React.ReactNode } }).props) {
-    return extractCodeTextFromChildren((node as { props: { children?: React.ReactNode } }).props.children);
-  }
-  return '';
-}
-
-function AiCodeBlock({
-  className,
-  children,
-}: {
-  className?: string;
-  children?: React.ReactNode;
-}) {
-  const [copied, setCopied] = useState(false);
-  const match = /language-([a-zA-Z0-9_+#.-]+)/.exec(className || '');
-  const rawCode = extractCodeTextFromChildren(children).replace(/\n$/, '');
-  const isMultiline = Boolean(match) || rawCode.includes('\n');
-
-  if (!isMultiline) {
-    return (
-      <code className="px-1.5 py-0.5 rounded-md bg-[#0F1D33]/[0.07] dark:bg-white/10 text-[#1B3B6F] dark:text-[#E8CA96] font-mono text-[0.86em] break-words">
-        {children}
-      </code>
-    );
-  }
-
-  const langLabel = (match?.[1] || 'code').toUpperCase();
-  const lineCount = rawCode ? rawCode.split('\n').length : 1;
-
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(rawCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {}
-  };
-
-  return (
-    <div className="not-prose my-2.5 rounded-xl overflow-hidden border border-slate-200/90 dark:border-white/15 bg-[#0E1116] shadow-xs">
-      <div className="h-8 px-3 bg-[#161B22] border-b border-white/10 flex items-center justify-between gap-2 select-none">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="px-1.5 py-0.5 rounded bg-white/10 text-[#E8CA96] font-mono text-[10px] font-semibold tracking-wider">
-            {langLabel}
-          </span>
-          <span className="text-[10.5px] font-mono text-slate-400 tabular-nums">
-            {lineCount} 行
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => void handleCopyCode()}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-        >
-          {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-          <span>{copied ? '已复制' : '复制'}</span>
-        </button>
-      </div>
-      <pre className="m-0 px-3.5 py-3 overflow-x-auto text-xs font-mono text-[#E6EDF3] leading-relaxed">
-        <code className={className}>{children}</code>
-      </pre>
-    </div>
-  );
-}
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 export default function AIAssistantPage() {
+  // 首屏沿用服务端状态，挂载后再读取本机登录信息，避免误加载访客历史。
+  const ready = React.useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const router = useRouter();
   const { data: session } = useAuth();
   const { user } = useUser();
-  const effectiveVipLevel = getEffectiveVipLevel(user);
+  const effectiveVipLevel = ready ? getEffectiveVipLevel(user) : 0;
 
   const [messages, setMessages] = useState<ChatMsg[]>([createWelcomeMessage()]);
   const [input, setInput] = useState('');
@@ -294,8 +158,18 @@ export default function AIAssistantPage() {
   const { scrollRef, onScroll, scrollToBottom } = useAutoScroll([messages, loading]);
   const streamAbortRef = useRef<AbortController | null>(null);
 
-  const authHeaders = getAuthHeaders();
-  const isAuthenticated = Boolean(authHeaders.Authorization || session?.user);
+  const historyRequest = useRef<AbortController | null>(null);
+  const messageRequest = useRef<{ id: number; controller: AbortController } | null>(null);
+  const activeConversation = useRef(conversationId);
+  activeConversation.current = conversationId;
+  const cancelConversation = useCallback(() => {
+    messageRequest.current?.controller.abort();
+    messageRequest.current = null;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+  }, []);
+
+  const isAuthenticated = ready && Boolean(getAuthHeaders().Authorization || session?.user);
 
   useEffect(() => {
     if (effectiveVipLevel >= 1) {
@@ -306,21 +180,28 @@ export default function AIAssistantPage() {
   const fetchConversations = useCallback(async () => {
     const headers = getAuthHeaders();
     if (!headers.Authorization) return;
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
     setLoadingHistory(true);
     try {
-      const res = await fetch('/api/ai/conversations', { headers });
+      const res = await fetch('/api/ai/conversations', { headers, signal: controller.signal });
       if (!res.ok) return;
       const json = await res.json();
-      if (Array.isArray(json?.conversations)) {
+      if (!controller.signal.aborted && Array.isArray(json?.conversations)) {
         setConversations(json.conversations);
       }
     } catch {
     } finally {
-      setLoadingHistory(false);
+      if (historyRequest.current === controller) {
+        historyRequest.current = null;
+        setLoadingHistory(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
     if (isAuthenticated) {
       void fetchConversations();
       return;
@@ -334,19 +215,23 @@ export default function AIAssistantPage() {
         }
       }
     } catch {}
-  }, [isAuthenticated, fetchConversations]);
+  }, [ready, isAuthenticated, fetchConversations]);
 
   useEffect(() => {
-    if (isAuthenticated) return;
+    if (!ready || isAuthenticated) return;
     try {
       const nonWelcome = messages.filter((m) => m.id !== 'welcome');
       if (nonWelcome.length > 0) {
         localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(messages.slice(-40)));
       }
     } catch {}
-  }, [messages, isAuthenticated]);
+  }, [ready, messages, isAuthenticated]);
 
-  useEffect(() => () => streamAbortRef.current?.abort(), []);
+  useEffect(() => () => {
+    cancelConversation();
+    historyRequest.current?.abort();
+    historyRequest.current = null;
+  }, [cancelConversation]);
 
   // 自动定位右侧产物预览的焦点消息
   const targetArtifactMsg = useMemo(() => {
@@ -377,15 +262,18 @@ export default function AIAssistantPage() {
   const loadConversation = async (convId: number) => {
     const headers = getAuthHeaders();
     if (!headers.Authorization) return;
-    streamAbortRef.current?.abort();
+    cancelConversation();
+    const controller = new AbortController();
+    messageRequest.current = { id: convId, controller };
     setLoading(true);
     setStreamingId(null);
     setError(null);
     setMobileHistoryOpen(false);
     try {
-      const res = await fetch(`/api/ai/conversations/${convId}/messages`, { headers });
+      const res = await fetch(`/api/ai/conversations/${convId}/messages`, { headers, signal: controller.signal });
       if (!res.ok) throw new Error('读取历史对话失败');
       const json = await res.json();
+      if (controller.signal.aborted || messageRequest.current?.controller !== controller) return;
       const loaded: ChatMsg[] = Array.isArray(json?.messages)
         ? (json.messages as Array<{ id?: unknown; role?: unknown; content?: unknown; createdAt?: string }>)
             .filter(
@@ -403,14 +291,17 @@ export default function AIAssistantPage() {
       setMessages(loaded.length > 0 ? loaded : [createWelcomeMessage()]);
       setFocusedMsgId(null);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : '加载历史对话失败');
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '加载历史对话失败');
     } finally {
-      setLoading(false);
+      if (messageRequest.current?.controller === controller) {
+        messageRequest.current = null;
+        setLoading(false);
+      }
     }
   };
 
   const handleNewChat = () => {
-    streamAbortRef.current?.abort();
+    cancelConversation();
     setLoading(false);
     setStreamingId(null);
     setConversationId(null);
@@ -426,8 +317,7 @@ export default function AIAssistantPage() {
   };
 
   const handleStopGeneration = () => {
-    streamAbortRef.current?.abort();
-    streamAbortRef.current = null;
+    cancelConversation();
     setLoading(false);
     setStreamingId(null);
     antdMessage.info('已停止当前生成');
@@ -466,7 +356,8 @@ export default function AIAssistantPage() {
       });
       if (!res.ok) throw new Error('删除失败');
       setConversations((prev) => prev.filter((c) => c.id !== convId));
-      if (conversationId === convId) {
+      if (messageRequest.current?.id === convId ||
+          (!messageRequest.current && activeConversation.current === convId)) {
         handleNewChat();
       }
       antdMessage.success('已删除对话');
@@ -512,7 +403,7 @@ export default function AIAssistantPage() {
 
     const historyPayload = messages
       .filter((m) => m.id !== 'welcome' && (m.role === 'user' || m.role === 'assistant'))
-      .slice(-16)
+      .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }));
 
     setMessages((prev) => [

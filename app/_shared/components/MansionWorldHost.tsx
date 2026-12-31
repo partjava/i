@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { getToken, matchesSession, getStoredUser } from '../lib/auth-client';
 import { useAuth } from '../hooks/useAuth';
-import { worldCalendar, worldMetrics, nextLocalDayDelay } from '../lib/world-learning';
+import { worldCalendar, worldMetrics } from '../lib/world-learning';
+import { studyDay, nextStudyDayDelay } from '../lib/study-day';
 import { getEffectiveVipLevel } from '../lib/vip-tiers';
 import { readWorldActivity } from '../lib/world-activity';
 import { ALGORITHM_REGISTRY } from './visualizer/registry';
@@ -151,11 +152,11 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     let lastCheck = new Date();
     const schedule = () => {
       window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(refresh, nextLocalDayDelay(new Date()));
+      if (!document.hidden) timer = window.setTimeout(refresh, nextStudyDayDelay(new Date()));
     };
     const refresh = () => {
       const now = new Date();
-      if (!document.hidden && (now.toDateString() !== lastCheck.toDateString() ||
+      if (!document.hidden && (studyDay(now) !== studyDay(lastCheck) ||
           now.getTime() - lastCheck.getTime() >= 60000)) {
         lastCheck = now;
         setRefreshVersion(version => version + 1);
@@ -229,7 +230,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       if (Array.isArray(calendar?.heatmapData)) {
         const now = new Date();
         Object.assign(patch, worldCalendar(calendar.heatmapData, now));
-        patch.calendarDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        patch.calendarDay = new Date(studyDay(now) + 'T00:00:00').getTime();
       }
       if (summary) {
         patch.latestNoteTitle = summary.latestNote?.title;

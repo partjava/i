@@ -61,12 +61,21 @@ public class NoteServiceImpl implements NoteService {
 
     @Override
     public List<Note> listNotes(Long userId, String category, String technology, Boolean isPublic) {
+        LambdaQueryWrapper<Note> query = scope(userId, category, technology, isPublic);
+        query.orderByDesc(Note::getIsPinned).orderByAsc(Note::getSortOrder)
+             .orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getCreatedAt);
+        List<Note> list = noteMapper.selectList(query);
+        enrichNotes(list, userId);
+        return list;
+    }
+
+    private LambdaQueryWrapper<Note> scope(Long userId, String category, String technology, Boolean isPublic) {
         LambdaQueryWrapper<Note> query = new LambdaQueryWrapper<>();
         
         // 严格隔离“我的笔记”与“公开笔记”，避免新建账号看到其他用户的笔记
         if (Boolean.FALSE.equals(isPublic)) {
             if (userId == null) {
-                return List.of();
+                return query.apply("1 = 0");
             }
             query.eq(Note::getIsPublic, false).eq(Note::getAuthorId, userId);
         } else if (Boolean.TRUE.equals(isPublic)) {
@@ -86,13 +95,30 @@ public class NoteServiceImpl implements NoteService {
             query.eq(Note::getTechnology, technology.trim());
         }
         
-        query.orderByDesc(Note::getIsPinned)
-             .orderByAsc(Note::getSortOrder)
-             .orderByDesc(Note::getUpdatedAt)
-             .orderByDesc(Note::getCreatedAt);
-        List<Note> list = noteMapper.selectList(query);
-        enrichNotes(list, userId);
-        return list;
+        return query;
+    }
+
+    @Override
+    public Map<String, Object> listPage(Long userId, String category, String technology, Boolean isPublic,
+                                         int page, int limit, List<Long> ids, boolean catalog) {
+        if (page < 1 || limit < 1 || limit > 100 || (ids != null && (ids.isEmpty() || ids.size() > 100)))
+            throw new IllegalArgumentException("笔记分页参数无效");
+        var query = scope(userId, category, technology, isPublic);
+        if (ids != null) query.in(Note::getId, ids);
+        long total = noteMapper.selectCount(query);
+        query.orderByDesc(Note::getIsPinned).orderByAsc(Note::getSortOrder)
+                .orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId);
+        if (catalog) {
+            // 目录用于全局筛选和移动父节点，不加载 Markdown 正文。
+            query.select(Note.class, field -> !"content".equals(field.getProperty()));
+        } else {
+            query.last("LIMIT " + limit + " OFFSET " + ((page - 1L) * limit));
+        }
+        List<Note> rows = noteMapper.selectList(query);
+        enrichNotes(rows, userId);
+        long pages = (total + limit - 1) / limit;
+        return Map.of("notes", rows, "pagination", Map.of("page", page, "limit", limit,
+                "total", total, "totalPages", pages, "hasNext", page < pages, "hasPrev", page > 1));
     }
 
     @Override

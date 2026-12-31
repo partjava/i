@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useStudyTimer } from '../hooks/useStudyTimer';
 import { useAuth } from '@shared/hooks/useAuth';
 import { usePathname } from 'next/navigation';
 
@@ -11,38 +12,23 @@ export default function SimpleLearningTracker({
 } = {}) {
   const { data: session } = useAuth();
   const pathname = usePathname();
-  const [seconds, setSeconds] = useState(0);
-  const [isActive, setIsActive] = useState(true);
-  const [todayTotal, setTodayTotal] = useState(0);
+  const { totalSeconds: seconds, isActive, todaySeconds, day } = useStudyTimer({
+    navbar: true, category: getPageCategory(pathname),
+  });
   const [isExpanded, setIsExpanded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const startTimeRef = useRef<number>(Date.now());
-  const lastActivityRef = useRef<number>(Date.now());
-
-  // 获取今天的存储key
-  const getTodayKey = () => {
-    const today = new Date().toISOString().split('T')[0];
-    return `learning_${session?.user?.id}_${today}`;
-  };
-
   // 初始化 - 从 localStorage 恢复今日总时长，并执行每日首次学习打卡提醒
   useEffect(() => {
     if (!session?.user?.id) return;
 
     try {
-      const saved = localStorage.getItem(getTodayKey());
-      const savedTotal = saved ? parseInt(saved, 10) || 0 : 0;
-      if (saved) {
-        setTodayTotal(savedTotal);
-      }
-
+      const savedTotal = Number(localStorage.getItem(`learning_${session.user.id}_${day}`)) || 0;
       // 恢复最小化状态
       const minimized = localStorage.getItem('learning_tracker_minimized');
       setIsMinimized(minimized === 'true');
 
       // 每日学习打卡提醒：已启用 studyReminder、今日未发送过、且今日累计学习时长为 0
-      const today = new Date().toISOString().split('T')[0];
-      const notifiedKey = `study_reminder_notified_${today}`;
+      const notifiedKey = `study_reminder_notified_${session.user.id}_${day}`;
       const reminderEnabled = localStorage.getItem('studyReminder') !== 'false';
       const alreadyNotified = localStorage.getItem(notifiedKey) === '1';
 
@@ -58,64 +44,9 @@ export default function SimpleLearningTracker({
     } catch (error) {
       console.error('恢复数据失败:', error);
     }
-  }, [session]);
+  }, [session, day]);
 
-  // 主计时器 - 每秒更新
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const elapsed = Math.floor((now - startTimeRef.current) / 1000);
-      setSeconds(elapsed);
-
-      // 检查是否还活跃（30秒内有活动）
-      const timeSinceActivity = now - lastActivityRef.current;
-      setIsActive(timeSinceActivity < 30000);
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // 保存学习时间到数据库
-  const saveToDatabase = async (minutes: number) => {
-    if (!session?.user?.id || minutes < 1) return;
-
-    // 更新今日总时长
-    const newTotal = todayTotal + minutes;
-    setTodayTotal(newTotal);
-    localStorage.setItem(getTodayKey(), newTotal.toString());
-
-    try {
-      await fetch('/api/study/sync-time', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          time: minutes * 60, // 转秒
-          category: getPageCategory(pathname),
-          technology: getPageCategory(pathname),
-          activity: `在线学习 ${minutes} 分钟`,
-        }),
-      });
-    } catch (error) {
-      // 静默失败，不影响用户体验
-    }
-
-    // 重置计时器与起点时间戳，避免下一秒被重算回累计秒数
-    startTimeRef.current = Date.now();
-    setSeconds(0);
-  };
-
-  // 自动保存 - 每分钟保存一次
-  useEffect(() => {
-    const saveTimer = setInterval(() => {
-      if (isActive && seconds >= 60) {
-        saveToDatabase(1);
-      }
-    }, 60000);
-    return () => clearInterval(saveTimer);
-  }, [isActive, seconds, todayTotal]);
-
-  const getPageCategory = (path: string): string => {
+  function getPageCategory(path: string): string {
     if (path.includes('/notes')) return '笔记';
     if (path.includes('/profile')) return '个人中心';
     if (path.includes('/code/editor')) return '代码编辑';
@@ -124,62 +55,12 @@ export default function SimpleLearningTracker({
     return '学习';
   };
 
-  // 活动检测
-  const handleActivity = () => {
-    lastActivityRef.current = Date.now();
-    setIsActive(true);
-  };
-
   // 格式化时间
   const formatTime = (totalSeconds: number) => {
     const mins = Math.floor(totalSeconds / 60);
     const secs = totalSeconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
-
-  // 页面切换时保存
-  useEffect(() => {
-    return () => {
-      if (isActive && seconds >= 60) {
-        const minutes = Math.floor(seconds / 60);
-        saveToDatabase(minutes);
-      }
-    };
-  }, [pathname]);
-
-  // 设置事件监听
-  useEffect(() => {
-    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
-    events.forEach(event => {
-      document.addEventListener(event, handleActivity, true);
-    });
-
-    const handleUnload = () => {
-      if (isActive && seconds >= 60) {
-        const minutes = Math.floor(seconds / 60);
-        fetch('/api/study/sync-time', {
-          method: 'POST',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            time: minutes * 60, // 转秒
-            category: getPageCategory(pathname),
-            technology: getPageCategory(pathname),
-            activity: `在线学习 ${minutes} 分钟`,
-          }),
-        }).catch(() => {});
-      }
-    };
-
-    window.addEventListener('beforeunload', handleUnload);
-
-    return () => {
-      events.forEach(event => {
-        document.removeEventListener(event, handleActivity, true);
-      });
-      window.removeEventListener('beforeunload', handleUnload);
-    };
-  }, [isActive, seconds, pathname]);
 
   // 切换最小化状态
   const toggleMinimized = () => {
@@ -194,8 +75,7 @@ export default function SimpleLearningTracker({
   // 只在登录时显示
   if (!session?.user?.id) return null;
 
-  const currentMinutes = Math.floor(seconds / 60);
-  const displayTotal = todayTotal + currentMinutes;
+  const displayTotal = Math.floor(todaySeconds / 60);
 
   if (variant === 'navbar') {
     if (isMinimized) {
