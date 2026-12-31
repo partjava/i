@@ -26,7 +26,7 @@ public interface PdfBookService {
 
     Integer verifyStreamToken(String token, Long bookId);
 
-    PdfBook updateBook(Integer userId, Long bookId, String title, String category, Integer lastPage, Integer pageCount, String coverData, Integer readingSecondsIncrement);
+    PdfBook updateBook(Integer userId, Long bookId, String title, String category, Integer lastPage, Integer pageCount, String coverData, Integer readingSecondsIncrement, String readingRequestId);
 
     void deleteBook(Integer userId, Long bookId);
 

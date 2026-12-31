@@ -43,7 +43,7 @@ public class StudyController {
                 req.getTime(),
                 req.getCategory(),
                 req.getTechnology(),
-                req.getActivity(), req.getRequestId(), req.getDay()
+                req.getActivity(), req.getRequestId(), req.getDay(), req.getSeconds()
         );
         return ApiResponse.success(null);
     }
@@ -135,6 +135,7 @@ public class StudyController {
     @Data
     public static class SyncTimeReq {
         private String requestId;
+        private int[] seconds;
         private java.time.LocalDate day;
         private Integer time; // 计时打卡时长 (秒)
         private String category;

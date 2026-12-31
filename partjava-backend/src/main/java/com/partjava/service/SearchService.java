@@ -13,7 +13,8 @@ public interface SearchService {
      * @param userId 学员用户ID
      * @param query  检索关键词
      */
-    SearchResultResp searchGlobal(Integer userId, String query);
+    SearchResultResp searchGlobal(Integer userId, String query, int page, int size);
+    void remember(Integer userId, String query);
 
     /**
      * 获取当前用户的近 10 条检索历史关键词记录

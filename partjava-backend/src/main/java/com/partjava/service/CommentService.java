@@ -7,7 +7,7 @@ public interface CommentService {
     /**
      * 获取随堂笔记下完整的树状评论列表
      */
-    List<Comment> getCommentTreeByNoteId(Long userId, Long noteId);
+    List<Comment> getCommentTreeByNoteId(Long userId, Long noteId, Long parentId, int page);
 
     /**
      * 发表新评论或进行二级回复

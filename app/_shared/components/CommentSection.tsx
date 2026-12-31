@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
 
 interface Comment {
@@ -10,6 +10,7 @@ interface Comment {
   createdAt: string;
   parentId?: number;
   replies: Comment[];
+  replyCount?: number;
   liked?: boolean;
   likeCount?: number;
 }
@@ -28,25 +29,53 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
   const [loading, setLoading] = useState(true);
   const [commentLikes, setCommentLikes] = useState<{[key: number]: {liked: boolean, count: number}}>({});
 
-  // 获取评论
-  const fetchComments = useCallback(async () => {
+  const [more, setMore] = useState(false);
+  const [branches, setBranches] = useState<Record<number, Comment[]>>({});
+  const generation = useRef(0);
+  const fetching = useRef(new Set<string>());
+  const fetchComments = useCallback(async (page = 1, parentId?: number) => {
+    const reset = page === 1 && parentId === undefined;
+    if (reset) generation.current++;
+    const version = generation.current;
+    const key = [version, parentId, page].join(':');
+    if (fetching.current.has(key)) return;
+    fetching.current.add(key);
     try {
-      const response = await fetch(`/api/comments?noteId=${noteId}`);
-      if (response.ok) {
-        const data = await response.json();
-        // API 用 createSuccessResponse 包装，结构是 { success, data: { comments } }
-        const comments = data.data?.comments ?? data.comments ?? [];
-        setComments(comments);
+      const params = new URLSearchParams({ noteId, page: String(page) });
+      if (parentId !== undefined) params.set('parentId', String(parentId));
+      const response = await fetch('/api/comments?' + params);
+      if (!response.ok) return;
+      const data = await response.json();
+      if (generation.current !== version) return;
+      const rows: Comment[] = Array.isArray(data.data) ? data.data : data.data?.comments ?? data.comments ?? [];
+      setCommentLikes(previous => {
+        const next = { ...previous };
+        for (const row of rows) next[row.id] = { liked: !!row.liked, count: row.likeCount ?? 0 };
+        return next;
+      });
+      const merge = (old: Comment[]) => Array.from(new Map([...old, ...rows].map(row => [row.id, row])).values());
+      if (parentId !== undefined) {
+        setBranches(prev => ({ ...prev, [parentId]: merge(prev[parentId] ?? []) }));
+      } else {
+        setComments(prev => reset ? rows : merge(prev));
+        setMore(rows.length === 20);
+        if (reset) setBranches({});
       }
     } catch (error) {
       console.error('获取评论失败:', error);
     } finally {
-      setLoading(false);
+      fetching.current.delete(key);
+      if (generation.current === version) setLoading(false);
     }
-  }, [noteId]);
+  }, [noteId, session?.user?.id]);
 
   useEffect(() => {
-    fetchComments();
+    setComments([]);
+    setBranches({});
+    setCommentLikes({});
+    setLoading(true);
+    void fetchComments();
+    return () => { generation.current++; };
   }, [fetchComments]);
 
   // 发布评论
@@ -127,8 +156,8 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
         setCommentLikes(prev => ({
           ...prev,
           [commentId]: {
-            liked: !isLiked,
-            count: data.likeCount
+            liked: data.data?.liked ?? !isLiked,
+            count: data.data?.likeCount ?? data.likeCount ?? Math.max(0, (prev[commentId]?.count ?? 0) + (isLiked ? -1 : 1))
           }
         }));
       }
@@ -138,7 +167,7 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
   };
 
   // 渲染单个评论
-  const renderComment = (comment: Comment, level = 0) => (
+  const renderComment = (comment: Comment, level = 0): React.ReactNode => (
     <div key={comment.id} className={`${level > 0 ? 'ml-8 mt-4' : 'mt-6'}`}>
       <div className="bg-gray-50 dark:bg-[#151921] border border-transparent dark:border-white/10 rounded-lg p-4">
         <div className="flex items-center justify-between mb-2">
@@ -214,7 +243,13 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
         )}
 
         {/* 递归渲染回复 */}
-        {comment.replies.map(reply => renderComment(reply, level + 1))}
+        {(branches[comment.id] ?? comment.replies ?? []).map(reply => renderComment(reply, level + 1))}
+        {(comment.replyCount ?? 0) > (branches[comment.id]?.length ?? 0) && (
+          <button type="button" className="mt-2 text-sm text-brand-primary"
+            onClick={() => fetchComments(1 + Math.floor((branches[comment.id]?.length ?? 0) / 20), comment.id)}>
+            {branches[comment.id]?.length ? '更多回复' : '展开回复'}（{comment.replyCount}）
+          </button>
+        )}
       </div>
     </div>
   );
@@ -230,7 +265,7 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
   return (
     <div className="mt-8">
       <h3 className="text-lg font-medium text-gray-900 dark:text-[#F2EDE4] mb-4">
-        评论 ({comments.length})
+        评论 ({comments.length}{more ? ' +' : ''})
       </h3>
 
       {/* 发表评论表单 */}
@@ -266,7 +301,9 @@ export default function CommentSection({ noteId }: CommentSectionProps) {
             还没有评论，来发表第一个评论吧！
           </div>
         ) : (
-          comments.map(comment => renderComment(comment))
+          <>{comments.map(comment => renderComment(comment))}
+            {more && <button type="button" className="py-3 text-brand-primary"
+              onClick={() => fetchComments(Math.floor(comments.length / 20) + 1)}>加载更多评论</button>}</>
         )}
       </div>
     </div>

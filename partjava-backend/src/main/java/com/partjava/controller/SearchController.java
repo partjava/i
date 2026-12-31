@@ -17,22 +17,20 @@ public class SearchController {
         this.searchService = searchService;
     }
 
-    private Integer getUserIdOrFallback(Integer userId) {
-        if (userId == null) {
-            return 1; // 默认测试降级用户 id = 1
-        }
-        return userId;
-    }
-
     /**
      * 全局综合跨实体模糊检索
      */
     @GetMapping("/global")
     public ApiResponse<SearchService.SearchResultResp> searchGlobal(
             @RequestAttribute(value = "userId", required = false) Integer userId,
-            @RequestParam("query") String query) {
-        Integer activeUserId = getUserIdOrFallback(userId);
-        SearchService.SearchResultResp result = searchService.searchGlobal(activeUserId, query);
+            @RequestParam("query") String query,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
+        Integer activeUserId = userId;
+        SearchService.SearchResultResp result = searchService.searchGlobal(activeUserId, query, page, size);
+        if (userId != null && page == 1) {
+            try { searchService.remember(userId, query); }
+            catch (RuntimeException ignored) { /* 历史不可写不影响搜索 */ }
+        }
         return ApiResponse.success(result);
     }
 
@@ -42,8 +40,8 @@ public class SearchController {
     @GetMapping("/history")
     public ApiResponse<List<SearchHistory>> getHistory(
             @RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
-        List<SearchHistory> list = searchService.getSearchHistory(activeUserId);
+        Integer activeUserId = userId;
+        List<SearchHistory> list = userId == null ? List.of() : searchService.getSearchHistory(activeUserId);
         return ApiResponse.success(list);
     }
 
@@ -53,8 +51,8 @@ public class SearchController {
     @DeleteMapping("/history")
     public ApiResponse<Void> clearHistory(
             @RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
-        searchService.clearSearchHistory(activeUserId);
+        Integer activeUserId = userId;
+        if (userId != null) searchService.clearSearchHistory(activeUserId);
         return ApiResponse.success(null);
     }
 }

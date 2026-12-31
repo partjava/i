@@ -3,7 +3,7 @@ import { studyDay } from './study-day';
 
 export type ClockState = { active: boolean; elapsed: number; today: number; day: string; running: boolean };
 type Client = { category: string; technology: string; editor: boolean; notify: (state: ClockState) => void };
-type Packet = { requestId: string; day: string; time: number; category: string; technology: string };
+type Packet = { seconds?: number[]; requestId: string; day: string; time: number; category: string; technology: string };
 
 export const initialClock = (): ClockState =>
   ({ active: false, elapsed: 0, today: 0, day: studyDay(), running: true });
@@ -51,6 +51,7 @@ function createClock(owner: string) {
   let last = activity;
   let remainder = 0;
   let unbatched = 0;
+  let seconds: number[] = [];
   let busy = false;
   let retryAt = 0;
   let timer: number | undefined;
@@ -62,8 +63,9 @@ function createClock(owner: string) {
         if (!key.startsWith(prefix)) continue;
         try {
           const packet: Packet = JSON.parse(read(key) || 'null');
-          if (!stale(packet) && key === prefix + packet.requestId) queue.set(packet.requestId, packet);
-        } catch { continue; }
+          if (stale(packet) || key !== prefix + packet.requestId) store(key, null);
+          else if (queue.size < 16384) queue.set(packet.requestId, packet);
+        } catch { store(key, null); }
       }
     } catch { /* 缓存不可用不影响当前学习 */ }
   };
@@ -72,9 +74,21 @@ function createClock(owner: string) {
     if (!owner || !client || !unbatched) return;
     persistToday();
     const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
-    const packet = { requestId, day: state.day, time: unbatched,
+    const packet = { requestId, day: state.day, time: unbatched, seconds,
       category: client.category, technology: client.technology || client.category };
+    if (queue.size >= 16384) {
+      // 饱和时通过持久化队列分段回填，不覆盖尚未确认的包。
+      store(prefix + requestId, JSON.stringify(packet));
+      if (read(prefix + requestId)) {
+        seconds = [];
+        unbatched = 0;
+      }
+      void flush();
+      return;
+    }
+    seconds = [];
     queue.set(requestId, packet);
+    // 每日 1440 个整分钟包，另留短时切换产生的碎片空间。
     store(prefix + requestId, JSON.stringify(packet));
     unbatched = 0;
   };
@@ -88,6 +102,7 @@ function createClock(owner: string) {
     try {
       for (const [id, packet] of Array.from(queue)) {
         if (stale(packet)) {
+          store(prefix + id, null);
           queue.delete(id);
           continue;
         }
@@ -96,6 +111,11 @@ function createClock(owner: string) {
           method: 'POST', keepalive, signal: controller.signal, headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...packet, activity: '在线学习 ' + packet.time + ' 秒' }),
         });
+        if ([400, 413, 422].includes(res.status)) {
+          queue.delete(id);
+          store(prefix + id, null);
+          continue;
+        }
         if (!res.ok || !(await res.json()).success) throw new Error('同步未确认');
         queue.delete(id);
         store(prefix + id, null);
@@ -104,6 +124,7 @@ function createClock(owner: string) {
       }
     } catch { retryAt = Date.now() + 30000; }
     finally { window.clearTimeout(timeout); busy = false; }
+    if (saved && !queue.size) restore();
     return saved;
   };
   const tick = () => {
@@ -125,6 +146,8 @@ function createClock(owner: string) {
       state.elapsed += delta;
       state.today += delta;
       if (owner) {
+        const end = Math.floor((now + 8 * 3600000 - remainder) / 1000) % 86400;
+        for (let i = delta; i > 0; i--) seconds.push(Math.max(0, end - i));
         unbatched += delta;
         if (unbatched >= 60) batch();
         if (delta && state.today % 60 < delta) persistToday();

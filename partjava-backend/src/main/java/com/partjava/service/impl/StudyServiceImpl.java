@@ -49,7 +49,7 @@ public class StudyServiceImpl implements StudyService {
     @Override
     @Transactional
     public void syncStudyTime(Integer userId, Integer studyTime, String category, String technology,
-                              String activity, String requestId, LocalDate day) {
+                              String activity, String requestId, LocalDate day, int[] seconds) {
         if (studyTime == null || studyTime <= 0) return;
         LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
         LocalDate today = now.toLocalDate();
@@ -63,6 +63,31 @@ public class StudyServiceImpl implements StudyService {
             if (jdbcTemplate.update("INSERT IGNORE INTO study_sync_receipts(user_id, request_id) VALUES (?, ?)",
                     userId, requestId) == 0) return;
         }
+        // 同一账号按上海业务日合并不同设备的活跃秒。旧客户端无秒位图，仍按原协议累计。
+        if (seconds != null) {
+            if (seconds.length != studyTime) throw new IllegalArgumentException("学习秒数不一致");
+            var masks = jdbcTemplate.queryForList(
+                    "SELECT UNCOMPRESS(active_seconds) FROM study_day_activity WHERE user_id=? AND study_day=? FOR UPDATE",
+                    byte[].class, userId, date);
+            var mask = masks.isEmpty() ? new java.util.BitSet() : java.util.BitSet.valueOf(masks.get(0));
+            int before = mask.cardinality();
+            for (int second : seconds) {
+                if (second < 0 || second >= 86400) throw new IllegalArgumentException("学习时间无效");
+                mask.set(second);
+            }
+            studyTime = mask.cardinality() - before;
+            if (studyTime == 0) return;
+            jdbcTemplate.update("""
+                    INSERT INTO study_day_activity(user_id,study_day,active_seconds) VALUES (?,?,COMPRESS(?))
+                    ON DUPLICATE KEY UPDATE active_seconds=COMPRESS(?)
+                    """, userId, date, mask.toByteArray(), mask.toByteArray());
+        }
+        Long credited = jdbcTemplate.queryForObject("""
+                SELECT COALESCE(SUM(study_time),0) FROM study_sessions
+                WHERE user_id=? AND created_at>=? AND created_at<?
+                """, Long.class, userId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+        studyTime = (int) Math.min(studyTime, Math.max(0L, 86400L - credited));
+        if (studyTime == 0) return;
         int changed = jdbcTemplate.update("""
                 UPDATE study_sessions SET study_time = COALESCE(study_time,0) + ?,
                     category = ?, technology = ?, activity = ?

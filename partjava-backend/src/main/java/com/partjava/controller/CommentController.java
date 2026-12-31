@@ -25,7 +25,7 @@ public class CommentController {
 
     private Long getUserIdOrFallback(Integer userId) {
         if (userId == null) {
-            return 1L; // 默认测试账号 ID 1
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);
         }
         return Long.valueOf(userId);
     }
@@ -36,9 +36,10 @@ public class CommentController {
     @GetMapping
     public ApiResponse<List<Comment>> getComments(
             @RequestAttribute(value = "userId", required = false) Integer userId,
-            @RequestParam("noteId") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
-        List<Comment> tree = commentService.getCommentTreeByNoteId(activeUserId, noteId);
+            @RequestParam("noteId") Long noteId,
+            @RequestParam(required = false) Long parentId, @RequestParam(defaultValue = "1") int page) {
+        List<Comment> tree = commentService.getCommentTreeByNoteId(
+                userId == null ? null : userId.longValue(), noteId, parentId, page);
         return ApiResponse.success(tree);
     }
 
@@ -70,12 +71,16 @@ public class CommentController {
      * 点赞或取消点赞评论
      */
     @PostMapping("/{id}/like")
-    public ApiResponse<Void> toggleLike(
+    public ApiResponse<Map<String, Object>> toggleLike(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long commentId) {
         Long activeUserId = getUserIdOrFallback(userId);
         commentService.toggleLikeComment(activeUserId, commentId);
-        return ApiResponse.success(null);
+        Long count = commentLikeMapper.selectCount(new LambdaQueryWrapper<CommentLike>()
+                .eq(CommentLike::getCommentId, commentId));
+        boolean liked = commentLikeMapper.selectCount(new LambdaQueryWrapper<CommentLike>()
+                .eq(CommentLike::getCommentId, commentId).eq(CommentLike::getUserId, activeUserId)) > 0;
+        return ApiResponse.success(Map.of("liked", liked, "likeCount", count));
     }
 
     /**

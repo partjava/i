@@ -1,6 +1,6 @@
 'use client';
 import mobileStyles from './mobile-notes.module.css';
-import { noteStorage, pageSize, readBodies, requestNotes } from './note-pages';
+import { noteStorage, pageSize, readBodies, catalogPage, type CatalogPage } from './note-pages';
 import NoteCard from './components/NoteCard';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
@@ -44,6 +44,10 @@ export default function NotesPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [pagination, setPagination] = useState({ page: 1 });
   const [loading, setLoading] = useState(true);
+  const [facets, setFacets] = useState<CatalogPage | null>(null);
+  const [nextCatalog, setNextCatalog] = useState(0);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogFailed, setCatalogFailed] = useState(false);
   const catalogRequest = useRef<AbortController | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
   const [bodies, setBodies] = useState<Map<string, Note>>(new Map());
@@ -172,6 +176,10 @@ export default function NotesPage() {
     catalogRequest.current?.abort();
     const controller = new AbortController();
     catalogRequest.current = controller;
+    setFacets(null);
+    setNextCatalog(0);
+    setCatalogFailed(false);
+    setCatalogBusy(false);
     const key = 'notes_cache_' + mode;
     setLoading(true);
     setNotes([]);
@@ -183,8 +191,11 @@ export default function NotesPage() {
       if (cached?.owner === owner && Array.isArray(cached.catalog)) setNotes(cached.catalog);
     } catch { noteStorage.removeItem(key); }
     try {
-      const catalog = await requestNotes(mode, null, controller.signal);
+      const first = await catalogPage(mode, 1, controller.signal);
       if (controller.signal.aborted) return;
+      setFacets(first);
+      setNextCatalog(first.pagination.hasNext ? 2 : 0);
+      const catalog = first.notes;
       setNotes(catalog);
       try { noteStorage.setItem(key, JSON.stringify({ owner, catalog })); } catch { /* 可选缓存 */ }
     } catch {
@@ -610,11 +621,12 @@ export default function NotesPage() {
   }, [notes, searchResults, searchQuery, noteIdSet]);
 
   const allCategories = useMemo(
-    () => Array.from(new Set(notes.map((n) => n.category).filter(Boolean))),
-    [notes]
+    () => facets?.categories?.map(row => row.name).filter(Boolean) ?? Array.from(new Set(notes.map((n) => n.category).filter(Boolean))),
+    [notes, facets]
   );
 
   const popularTags = useMemo(() => {
+    if (facets?.tags) return facets.tags.map(row => [row.name, Number(row.amount)] as [string, number]);
     const map = new Map<string, number>();
     notes.forEach((n) => {
       (n.tags || []).forEach((t) => {
@@ -624,21 +636,24 @@ export default function NotesPage() {
     return Array.from(map.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 16);
-  }, [notes]);
+  }, [notes, facets]);
 
-  const collectionsCount = useMemo(
+  const localCollections = useMemo(
     () => notes.filter((n) => (n.childCount || n.children?.length || 0) > 0).length,
     [notes]
   );
 
-  const publicCount = useMemo(
+  const localPublic = useMemo(
     () => notes.filter((n) => n.isPublic).length,
     [notes]
   );
 
+  const totalNotes = facets?.summary?.total ?? notes.length;
+  const publicCount = facets?.summary?.published ?? localPublic;
+  const collectionsCount = facets?.summary?.collections ?? localCollections;
   const [wordCounts, setWordCounts] = useState(new Map<string, number>());
   useEffect(() => {
-    if (sortBy !== 'words' || searchQuery.trim() || loading) return;
+    if (sortBy !== 'words' || searchQuery.trim() || loading || nextCatalog) return;
     const controller = new AbortController();
     async function count() {
       const counts = new Map<string, number>();
@@ -650,7 +665,7 @@ export default function NotesPage() {
     }
     void count().catch(() => { if (!controller.signal.aborted) message.error('字数统计读取失败'); });
     return () => controller.abort();
-  }, [sortBy, topLevelNotes, searchQuery, loading, viewMode]);
+  }, [sortBy, topLevelNotes, searchQuery, loading, viewMode, nextCatalog]);
 
   // 应用视图过滤 + 分类 + 标签 + 排序
   const displayNotes = useMemo(() => {
@@ -698,6 +713,30 @@ export default function NotesPage() {
 
     return list;
   }, [topLevelNotes, viewScope, selectedCategory, selectedTag, quickFilter, sortBy, wordCounts]);
+
+  // 默认排序按服务器顺序逐页筛选，收齐当前屏所需条目后停止。
+  // 全局重排或者移动时才需要全部候选目录。
+  const fullCatalog = !!moveTargetNote || sortBy !== 'updated';
+  const filteredCatalog = viewScope === 'collections' || quickFilter !== 'all' ||
+    selectedCategory !== 'all' || selectedTag !== 'all';
+  const needCatalog = fullCatalog || pagination.page * pageSize > displayNotes.length;
+  useEffect(() => {
+    if (!nextCatalog || !needCatalog || loading || catalogFailed || searchQuery.trim() && !moveTargetNote) return;
+    const controller = new AbortController();
+    setCatalogBusy(true);
+    void catalogPage(viewMode, nextCatalog, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      setNotes(previous => {
+        const byId = new Map(previous.map(note => [String(note.id ?? note._id), note]));
+        data.notes.forEach(note => byId.set(String(note.id ?? note._id), note));
+        return Array.from(byId.values());
+      });
+      setNextCatalog(data.pagination.hasNext ? nextCatalog + 1 : 0);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCatalogFailed(true);
+    }).finally(() => { if (!controller.signal.aborted) setCatalogBusy(false); });
+    return () => { controller.abort(); setCatalogBusy(false); };
+  }, [viewMode, nextCatalog, needCatalog, loading, catalogFailed, searchQuery, moveTargetNote, owner]);
 
   const visible = useMemo(() => displayNotes.slice(0, pagination.page * pageSize), [displayNotes, pagination.page]);
   useEffect(() => {
@@ -782,7 +821,7 @@ export default function NotesPage() {
                         <span>我的笔记</span>
                       </span>
                       {viewMode === 'my' && (
-                        <span className="text-xs font-mono opacity-80">{notes.length}</span>
+                        <span className="text-xs font-mono opacity-80">{totalNotes}</span>
                       )}
                     </button>
 
@@ -836,7 +875,7 @@ export default function NotesPage() {
                     <span>公开笔记广场</span>
                   </span>
                   {viewMode === 'public' && (
-                    <span className="text-xs font-mono opacity-80">{notes.length}</span>
+                    <span className="text-xs font-mono opacity-80">{totalNotes}</span>
                   )}
                 </button>
               </div>
@@ -876,11 +915,11 @@ export default function NotesPage() {
                     <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[#D4AD72]" />
                     <span className="truncate">全部分类</span>
                   </span>
-                  <span className="text-xs font-mono text-content-muted">{topLevelNotes.length}</span>
+                  <span className="text-xs font-mono text-content-muted">{facets?.pagination.total ?? topLevelNotes.length}</span>
                 </button>
 
                 {allCategories.map((cat) => {
-                  const count = topLevelNotes.filter((n) => n.category === cat).length;
+                  const count = facets?.categories?.find(row => row.name === cat)?.amount ?? topLevelNotes.filter((n) => n.category === cat).length;
                   return (
                     <button
                       key={cat}
@@ -969,7 +1008,7 @@ export default function NotesPage() {
                     : '公开笔记广场'}
                 </h1>
                 <p className="text-xs sm:text-sm text-content-muted mt-1">
-                  共 {notes.length} 篇笔记 · {collectionsCount} 个多章节合集 · {publicCount} 篇已公开
+                  共 {totalNotes} 篇笔记 · {collectionsCount} 个多章节合集 · {publicCount} 篇已公开
                   {canManageNotes && ' · 支持拖拽笔记卡片叠加成多章节合集，或双链 [[笔记标题]] 关联'}
                 </p>
               </div>
@@ -1335,10 +1374,15 @@ export default function NotesPage() {
             <button type="button" onClick={() => setRetry(n => n + 1)}>读取失败，点击重试</button>
           ) : !searchQuery.trim() && visible.some(n => !bodies.has(String(n.id ?? n._id))) ? (
             <p role="status" className="py-4 text-center text-content-muted">正在读取笔记…</p>
-          ) : visible.length < displayNotes.length ? (
+          ) : catalogFailed ? (
+            <button type="button" onClick={() => setCatalogFailed(false)}>继续读取目录</button>
+          ) : catalogBusy ? (
+            <p role="status" className="text-center text-content-muted">正在加载目录…</p>
+          ) : visible.length < displayNotes.length || (!searchQuery.trim() && nextCatalog > 0) ? (
             <button type="button" className="my-5 w-full rounded-xl border border-line-subtle py-3 text-brand-primary"
               onClick={() => setPagination(prev => ({ page: prev.page + 1 }))}>
-              加载更多笔记（{visible.length} / {displayNotes.length}）
+              加载更多笔记（{visible.length}{nextCatalog && filteredCatalog && !searchQuery.trim()
+                ? ' 已显示' : ' / ' + (nextCatalog && !searchQuery.trim() ? facets?.pagination.total : displayNotes.length)}）
             </button>
           ) : null}
         </div>
@@ -1378,6 +1422,7 @@ export default function NotesPage() {
                 className="w-full px-3 py-2 rounded-xl border border-line-strong bg-surface-page text-sm text-content-primary focus:outline-none focus:border-[#D4AD72]"
               >
                 <option value="">独立顶层笔记（不隶属任何合集）</option>
+                {catalogBusy && <option disabled>正在加载更多合集…</option>}
                 {notes
                   .filter(
                     (n) =>

@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useAutoScroll } from '@shared/hooks/useAutoScroll';
 import { useUser } from '@shared/providers/UserProvider';
-import { getAuthHeaders } from '@shared/lib/auth-client';
+import { getAuthHeaders, getStoredUser, getToken } from '@shared/lib/auth-client';
 import { streamSsePost } from '@shared/lib/ai-sse-client';
 import { getEffectiveVipLevel, openVipModal } from '@shared/lib/vip-tiers';
 import SiteFooter from '@shared/components/SiteFooter';
@@ -125,10 +125,15 @@ const serverReady = () => false;
 export default function AIAssistantPage() {
   // 首屏沿用服务端状态，挂载后再读取本机登录信息，避免误加载访客历史。
   const ready = React.useSyncExternalStore(subscribeHydration, clientReady, serverReady);
-  const router = useRouter();
   const { data: session } = useAuth();
+  const identity = ready && getToken() ? String(getStoredUser()?.id ?? session?.user?.id ?? 'pending') : null;
+  return <AssistantSession key={identity === null ? 'guest' : 'user:' + identity} ready={ready} identity={identity} />;
+}
+
+function AssistantSession({ ready, identity }: { ready: boolean; identity: string | null }) {
+  const router = useRouter();
   const { user } = useUser();
-  const effectiveVipLevel = ready ? getEffectiveVipLevel(user) : 0;
+  const effectiveVipLevel = identity && String(user?.id) === identity ? getEffectiveVipLevel(user) : 0;
 
   const [messages, setMessages] = useState<ChatMsg[]>([createWelcomeMessage()]);
   const [input, setInput] = useState('');
@@ -169,7 +174,7 @@ export default function AIAssistantPage() {
     streamAbortRef.current = null;
   }, []);
 
-  const isAuthenticated = ready && Boolean(getAuthHeaders().Authorization || session?.user);
+  const isAuthenticated = identity !== null;
 
   useEffect(() => {
     if (effectiveVipLevel >= 1) {
@@ -218,7 +223,7 @@ export default function AIAssistantPage() {
   }, [ready, isAuthenticated, fetchConversations]);
 
   useEffect(() => {
-    if (!ready || isAuthenticated) return;
+    if (!ready || isAuthenticated || getToken()) return;
     try {
       const nonWelcome = messages.filter((m) => m.id !== 'welcome');
       if (nonWelcome.length > 0) {
@@ -259,7 +264,18 @@ export default function AIAssistantPage() {
 
   const activeArtifact = codeArtifacts[activeCodeIdx] || codeArtifacts[0] || null;
 
-  const loadConversation = async (convId: number) => {
+  const [older, setOlder] = useState(false);
+  const prepend = useRef<{ height: number; top: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (prepend.current && el) {
+      el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height;
+      prepend.current = null;
+    }
+  }, [messages, scrollRef]);
+
+  const loadConversation = async (convId: number, before?: string) => {
+    if (before && (loading || messageRequest.current || streamingId || convId !== conversationId)) return;
     const headers = getAuthHeaders();
     if (!headers.Authorization) return;
     cancelConversation();
@@ -270,7 +286,7 @@ export default function AIAssistantPage() {
     setError(null);
     setMobileHistoryOpen(false);
     try {
-      const res = await fetch(`/api/ai/conversations/${convId}/messages`, { headers, signal: controller.signal });
+      const res = await fetch(`/api/ai/conversations/${convId}/messages` + (before ? '?beforeId=' + encodeURIComponent(before) : ''), { headers, signal: controller.signal });
       if (!res.ok) throw new Error('读取历史对话失败');
       const json = await res.json();
       if (controller.signal.aborted || messageRequest.current?.controller !== controller) return;
@@ -287,8 +303,16 @@ export default function AIAssistantPage() {
               createdAt: m.createdAt,
             }))
         : [];
+      setOlder(Boolean(json.hasMore));
+      if (before) {
+        const el = scrollRef.current;
+        if (el) prepend.current = { height: el.scrollHeight, top: el.scrollTop };
+        setMessages(prev => [...loaded, ...prev]);
+        return;
+      }
       setConversationId(convId);
       setMessages(loaded.length > 0 ? loaded : [createWelcomeMessage()]);
+      scrollToBottom(true);
       setFocusedMsgId(null);
     } catch (err: unknown) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '加载历史对话失败');
@@ -305,6 +329,7 @@ export default function AIAssistantPage() {
     setLoading(false);
     setStreamingId(null);
     setConversationId(null);
+    setOlder(false);
     setMessages([createWelcomeMessage()]);
     setFocusedMsgId(null);
     setError(null);
@@ -1104,10 +1129,19 @@ export default function AIAssistantPage() {
           {/* 对话流 */}
           <div
             ref={scrollRef}
-            onScroll={onScroll}
+            onScroll={event => {
+              onScroll();
+              if (event.currentTarget.scrollTop < 60 && older && conversationId && messages[0]) {
+                void loadConversation(conversationId, messages[0].id);
+              }
+            }}
             className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-4"
           >
             <div className="max-w-3xl mx-auto space-y-4">
+              {older && conversationId && messages[0] && (
+                <button type="button" className="block mx-auto text-sm text-brand-primary" disabled={loading}
+                  onClick={() => loadConversation(conversationId, messages[0].id)}>加载更早消息</button>
+              )}
               {messages.map((msg) => {
                 const isUser = msg.role === 'user';
                 const isStreamingThis = streamingId === msg.id;
@@ -1116,7 +1150,8 @@ export default function AIAssistantPage() {
                 const msgCodeCount = !isUser ? extractCodeBlocks(msg.content).length : 0;
 
                 return (
-                  <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+                  <div key={msg.id} style={messages.length > 80 && !isStreamingThis
+                    ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 160px' } : undefined} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                     <div
                       className={`max-w-[94%] sm:max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${
                         isUser

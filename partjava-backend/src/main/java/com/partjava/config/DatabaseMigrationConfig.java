@@ -42,6 +42,14 @@ public class DatabaseMigrationConfig {
                     ) ENGINE=InnoDB
                     """);
 
+            jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS study_day_activity (
+                      user_id BIGINT NOT NULL, study_day DATE NOT NULL,
+                      active_seconds VARBINARY(11000) NOT NULL,
+                      PRIMARY KEY(user_id, study_day), INDEX idx_activity_day(study_day)
+                    ) ENGINE=InnoDB
+                    """);
+
             // 1. 创建 challenge_quizzes 表
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS challenge_quizzes (\n" +
                     "  id INT AUTO_INCREMENT PRIMARY KEY,\n" +

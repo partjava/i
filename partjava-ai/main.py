@@ -120,9 +120,12 @@ async def agent_stream(req: AgentStreamRequest, request: Request) -> StreamingRe
         explicit_agent=req.explicitAgent,
     )
     async def events():
-        async for event in generator:
-            if can_search or not event.startswith("event: agent_step\n"):
-                yield event
+        try:
+            async for event in generator:
+                if can_search or not event.startswith("event: agent_step\n"):
+                    yield event
+        finally:
+            await generator.aclose()
 
     return StreamingResponse(
         events(),

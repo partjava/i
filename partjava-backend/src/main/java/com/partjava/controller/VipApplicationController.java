@@ -27,14 +27,17 @@ public class VipApplicationController {
 
     private final JdbcTemplate jdbcTemplate;
     private final UserMapper userMapper;
+    private final com.partjava.service.VipReviewService reviews;
     private final AdminStatsController adminStatsController;
 
     public VipApplicationController(
             JdbcTemplate jdbcTemplate,
             UserMapper userMapper,
+            com.partjava.service.VipReviewService reviews,
             AdminStatsController adminStatsController) {
         this.jdbcTemplate = jdbcTemplate;
         this.userMapper = userMapper;
+        this.reviews = reviews;
         this.adminStatsController = adminStatsController;
     }
 
@@ -59,8 +62,9 @@ public class VipApplicationController {
     // ==================== 学员端：提交与查看个人会员申请 ====================
 
     @PostMapping("/api/vip/applications")
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApiResponse<Map<String, Object>> submitApplication(@RequestBody SubmitApplicationReq req) {
-        User user = getCurrentAuthenticatedUser();
+        User user = userMapper.lockAccount(getCurrentAuthenticatedUser().getId());
         if (VipAccessUtils.isAdminOrOwner(user)) {
             throw new IllegalArgumentException("您当前为官方管理账号，已自动共享全站顶级会员权益，无需申请");
         }
@@ -205,49 +209,11 @@ public class VipApplicationController {
             @PathVariable Long id,
             @RequestBody(required = false) ReviewApplicationReq req) {
         User ceo = getCurrentAuthenticatedUser();
-        Map<String, Object> app = findApplicationByIdOrThrow(id);
-        if (!"PENDING".equalsIgnoreCase(String.valueOf(app.get("status")))) {
-            throw new IllegalArgumentException("该申请已处理，无法重复审批");
-        }
-
-        int targetUserId = ((Number) app.get("userId")).intValue();
-        int targetLevel = ((Number) app.get("targetLevel")).intValue();
-        User applicant = userMapper.selectById(targetUserId);
-        if (applicant == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "申请人账号已不存在");
-        }
-        if (VipAccessUtils.isAdminOrOwner(applicant)) {
-            throw new IllegalArgumentException("官方管理账号无需单独授予普通会员");
-        }
-
-        int currentLevel = VipAccessUtils.getEffectiveVipLevel(applicant);
-        int finalLevel = Math.max(currentLevel, targetLevel);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expireTime = null;
-        if (finalLevel < 3) {
-            int defaultDays = app.get("requestedDays") != null ? ((Number) app.get("requestedDays")).intValue() : 90;
-            int days = (req != null && req.getDays() != null) ? Math.max(1, Math.min(3650, req.getDays())) : defaultDays;
-            LocalDateTime base = (applicant.getVipExpireTime() != null && applicant.getVipExpireTime().isAfter(now))
-                    ? applicant.getVipExpireTime()
-                    : now;
-            expireTime = base.plusDays(days);
-        }
-
-        applicant.setVip(1);
-        applicant.setVipLevel(finalLevel);
-        applicant.setVipExpireTime(expireTime);
-        userMapper.updateById(applicant);
-
-        String reviewNote = (req != null && req.getReviewNote() != null && !req.getReviewNote().isBlank())
-                ? req.getReviewNote().trim()
-                : "CEO 已审核通过，会员权益立即生效";
-
-        jdbcTemplate.update(
-                "UPDATE vip_applications SET status = 'APPROVED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ?",
-                ceo.getId(), reviewNote, id
-        );
-
-        String logMsg = "CEO 审批通过 @" + applicant.getUsername() + " 的 " + VipAccessUtils.getTierName(finalLevel) + " 申请 (#" + id + ")";
+        var grant = reviews.approve(id, ceo, req == null ? null : req.getDays(),
+                req == null ? null : req.getReviewNote());
+        int finalLevel = grant.level();
+        LocalDateTime expireTime = grant.expiry();
+        String logMsg = "CEO 审批通过 @" + grant.username() + " 的 " + VipAccessUtils.getTierName(finalLevel) + " 申请 (#" + id + ")";
         if (adminStatsController != null) {
             adminStatsController.recordAuditLog("SUCCESS", logMsg);
         }
@@ -266,36 +232,12 @@ public class VipApplicationController {
             @PathVariable Long id,
             @RequestBody(required = false) ReviewApplicationReq req) {
         User ceo = getCurrentAuthenticatedUser();
-        Map<String, Object> app = findApplicationByIdOrThrow(id);
-        if (!"PENDING".equalsIgnoreCase(String.valueOf(app.get("status")))) {
-            throw new IllegalArgumentException("该申请已处理，无法重复审批");
-        }
-
-        String reviewNote = (req != null && req.getReviewNote() != null && !req.getReviewNote().isBlank())
-                ? req.getReviewNote().trim()
-                : "暂未通过审批，如有疑问请联系官方管理员或补充说明后重新提交";
-
-        jdbcTemplate.update(
-                "UPDATE vip_applications SET status = 'REJECTED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ?",
-                ceo.getId(), reviewNote, id
-        );
-
+        String reviewNote = reviews.reject(id, ceo, req == null ? null : req.getReviewNote());
         if (adminStatsController != null) {
             adminStatsController.recordAuditLog("WARN", "CEO 驳回会员申请 #" + id + "（理由：" + reviewNote + "）");
         }
 
         return ApiResponse.success(Map.of("id", id, "status", "REJECTED"));
-    }
-
-    private Map<String, Object> findApplicationByIdOrThrow(Long id) {
-        List<Map<String, Object>> found = jdbcTemplate.queryForList(
-                "SELECT id, user_id AS userId, target_level AS targetLevel, requested_days AS requestedDays, status FROM vip_applications WHERE id = ? LIMIT 1",
-                id
-        );
-        if (found.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的会员申请记录");
-        }
-        return found.get(0);
     }
 
     private long safeCount(String sql) {

@@ -36,54 +36,33 @@ public class SearchServiceImpl implements SearchService {
 
     @Override
     @Transactional
-    public SearchResultResp searchGlobal(Integer userId, String query) {
-        if (query == null || query.trim().isEmpty()) {
-            return new SearchResultResp(new ArrayList<>(), new ArrayList<>());
-        }
-        
+    public void remember(Integer userId, String query) {
+        if (userId == null || query == null || query.isBlank()) return;
+        String term = query.trim();
+        searchHistoryMapper.delete(new LambdaQueryWrapper<SearchHistory>()
+                .eq(SearchHistory::getUserId, userId).eq(SearchHistory::getQuery, term));
+        searchHistoryMapper.insert(SearchHistory.builder().userId(userId).query(term)
+                .createdAt(LocalDateTime.now()).build());
+        var old = searchHistoryMapper.selectList(new LambdaQueryWrapper<SearchHistory>()
+                .select(SearchHistory::getId).eq(SearchHistory::getUserId, userId)
+                .orderByDesc(SearchHistory::getCreatedAt, SearchHistory::getId).last("LIMIT 100 OFFSET 10"));
+        if (!old.isEmpty()) searchHistoryMapper.deleteBatchIds(old.stream().map(SearchHistory::getId).toList());
+    }
+
+    @Override
+    public SearchResultResp searchGlobal(Integer userId, String query, int page, int size) {
+        if (query == null || query.isBlank()) return new SearchResultResp(List.of(), List.of());
         String cleanQuery = query.trim();
-
-        // 1. 如果用户已登录，异步/同步将此次关键词写入历史记录（排重处理）
+        int limit = Math.min(50, Math.max(1, size));
+        String window = "LIMIT " + limit + " OFFSET " + (Math.max(1L,page)-1)*limit;
+        var noteQuery = new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Note>()
+                .select("id", "title", "category", "LEFT(content, 512) AS content")
+                .and(q -> q.like("title", cleanQuery).or().like("content", cleanQuery))
+                .orderByDesc("updated_at", "id").last(window);
         if (userId != null) {
-            try {
-                // 删除同名旧词
-                searchHistoryMapper.delete(
-                        new LambdaQueryWrapper<SearchHistory>()
-                                .eq(SearchHistory::getUserId, userId)
-                                .eq(SearchHistory::getQuery, cleanQuery)
-                );
-                
-                // 插入最新词
-                SearchHistory history = SearchHistory.builder()
-                        .userId(userId)
-                        .query(cleanQuery)
-                        .createdAt(LocalDateTime.now())
-                        .build();
-                searchHistoryMapper.insert(history);
-
-                // 维持近 10 条额度上限，删除多余老词
-                List<SearchHistory> list = searchHistoryMapper.selectList(
-                        new LambdaQueryWrapper<SearchHistory>()
-                                .eq(SearchHistory::getUserId, userId)
-                                .orderByDesc(SearchHistory::getCreatedAt)
-                );
-                if (list.size() > 10) {
-                    for (int i = 10; i < list.size(); i++) {
-                        searchHistoryMapper.deleteById(list.get(i).getId());
-                    }
-                }
-            } catch (Exception e) {
-                log.error("写入学员 {} 检索词 {} 历史失败", userId, cleanQuery, e);
-            }
-        }
-
-        // 2. 检索笔记 (模糊匹配 title/content，且必须公开或者是作者本人的笔记)
-        LambdaQueryWrapper<Note> noteQuery = new LambdaQueryWrapper<Note>()
-                .and(q -> q.like(Note::getTitle, cleanQuery).or().like(Note::getContent, cleanQuery));
-        if (userId != null) {
-            noteQuery.and(q -> q.eq(Note::getIsPublic, true).or().eq(Note::getAuthorId, userId));
+            noteQuery.and(q -> q.eq("is_public", true).or().eq("author_id", userId));
         } else {
-            noteQuery.eq(Note::getIsPublic, true);
+            noteQuery.eq("is_public", true);
         }
         List<Note> notes = noteMapper.selectList(noteQuery);
 
@@ -93,7 +72,7 @@ public class SearchServiceImpl implements SearchService {
                         .and(w -> w.like(Challenge::getTitle, cleanQuery)
                                 .or().like(Challenge::getTopicName, cleanQuery)
                                 .or().like(Challenge::getSubtopicName, cleanQuery))
-                        .eq(Challenge::getStatus, "published")
+                        .eq(Challenge::getStatus, "published").orderByDesc(Challenge::getId).last(window)
         );
 
         return new SearchResultResp(notes, challenges);

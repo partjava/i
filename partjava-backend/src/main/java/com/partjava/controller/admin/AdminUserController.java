@@ -204,11 +204,12 @@ public class AdminUserController {
      * 变更指定用户的身份角色、账号状态或 VIP 档位与有效期（支持自定义天数与顺延）
      */
     @PutMapping("/{id}/role")
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApiResponse<Map<String, Object>> updateUserRoleAndStatus(
             @PathVariable("id") Integer userId,
             @RequestBody UpdateUserRoleReq req) {
 
-        User user = userMapper.selectById(userId);
+        User user = userMapper.lockAccount(userId);
         if (user == null) {
             throw new IllegalArgumentException("对应的学员账号不存在");
         }
@@ -341,6 +342,7 @@ public class AdminUserController {
 
         if (updated) {
             userMapper.updateById(user);
+            if (req.getVipLevel() != null && user.getVipExpireTime() == null) userMapper.saveMembership(user);
             String summary = "更新学员 @" + user.getUsername() + " (#" + userId + "): " + String.join(", ", changeNotes);
             log.info(summary);
             if (adminStatsController != null) {

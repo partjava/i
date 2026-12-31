@@ -12,14 +12,14 @@ class StudyReceiptCleanupTest {
     @Test
     void stopsAfterPartialBatch() {
         when(jdbc.update(StudyReceiptCleanup.DELETE_BATCH)).thenReturn(1000, 1000, 3);
-        new StudyReceiptCleanup(jdbc).clean();
+        StudyReceiptCleanup.clean(jdbc, System.nanoTime());
         verify(jdbc, times(3)).update(StudyReceiptCleanup.DELETE_BATCH);
     }
 
     @Test
     void limitsBacklogWork() {
         when(jdbc.update(StudyReceiptCleanup.DELETE_BATCH)).thenReturn(1000);
-        new StudyReceiptCleanup(jdbc).clean();
+        StudyReceiptCleanup.clean(jdbc, System.nanoTime());
         verify(jdbc, times(100)).update(StudyReceiptCleanup.DELETE_BATCH);
     }
 

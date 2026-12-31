@@ -38,13 +38,15 @@ public class CommentServiceImpl implements CommentService {
     }
 
     @Override
-    public List<Comment> getCommentTreeByNoteId(Long userId, Long noteId) {
-        // 1. 查找此笔记下所有的评论记录
-        List<Comment> allComments = commentMapper.selectList(
-                new LambdaQueryWrapper<Comment>()
-                        .eq(Comment::getNoteId, noteId)
-                        .orderByAsc(Comment::getCreatedAt)
-        );
+    public List<Comment> getCommentTreeByNoteId(Long userId, Long noteId, Long parentId, int page) {
+        var query = new LambdaQueryWrapper<Comment>().eq(Comment::getNoteId, noteId);
+        if (parentId == null) {
+            query.and(w -> w.isNull(Comment::getParentId)
+                    .or().notExists("SELECT 1 FROM comments p WHERE p.id=comments.parent_id AND p.note_id=comments.note_id"));
+        } else query.eq(Comment::getParentId, parentId);
+        List<Comment> allComments = commentMapper.selectList(query
+                .orderByAsc(Comment::getCreatedAt, Comment::getId)
+                .last("LIMIT 20 OFFSET " + (Math.max(1L, page) - 1) * 20));
         if (allComments.isEmpty()) {
             return new ArrayList<>();
         }
@@ -57,14 +59,17 @@ public class CommentServiceImpl implements CommentService {
         // 批量统计点赞数并装载点赞映射
         List<Long> commentIds = allComments.stream().map(Comment::getId).collect(Collectors.toList());
         
-        // 查找这些评论下所有的点赞记录
-        List<CommentLike> allLikes = commentLikeMapper.selectList(
-                new LambdaQueryWrapper<CommentLike>().in(CommentLike::getCommentId, commentIds)
-        );
-        // 按评论ID分组
-        Map<Long, List<CommentLike>> likesGrouped = allLikes.stream()
-                .collect(Collectors.groupingBy(CommentLike::getCommentId));
-
+        var likes = commentLikeMapper.selectMaps(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<CommentLike>()
+                .select("comment_id AS cid", "COUNT(*) AS cnt").in("comment_id", commentIds).groupBy("comment_id"));
+        var replies = commentMapper.selectMaps(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Comment>()
+                .select("parent_id AS cid", "COUNT(*) AS cnt").eq("note_id", noteId)
+                .in("parent_id", commentIds).groupBy("parent_id"));
+        java.util.Set<Long> mine = new java.util.HashSet<>();
+        if (userId != null) commentLikeMapper.selectList(new LambdaQueryWrapper<CommentLike>()
+                .select(CommentLike::getCommentId).eq(CommentLike::getUserId, userId).in(CommentLike::getCommentId, commentIds))
+                .forEach(like -> mine.add(like.getCommentId()));
+        var likeCounts = counts(likes);
+        var replyCounts = counts(replies);
         // 3. 为所有评论组装基础拓展属性 (作者名、头像、点赞统计、当前用户点赞状态)
         for (Comment c : allComments) {
             User author = userMap.get(c.getUserId());
@@ -75,41 +80,18 @@ public class CommentServiceImpl implements CommentService {
                 c.setAuthorName("未知学员");
             }
 
-            List<CommentLike> likes = likesGrouped.getOrDefault(c.getId(), new ArrayList<>());
-            c.setLikeCount(likes.size());
-            
-            boolean userLiked = false;
-            if (userId != null) {
-                userLiked = likes.stream().anyMatch(l -> l.getUserId().equals(userId));
-            }
-            c.setLiked(userLiked);
+            c.setLikeCount(likeCounts.getOrDefault(c.getId(), 0));
+            c.setLiked(mine.contains(c.getId()));
+            c.setReplies(new ArrayList<>());
+            c.setReplyCount(replyCounts.getOrDefault(c.getId(), 0));
         }
+        return allComments;
+    }
 
-        // 4. 将列表结构转化为双层树状回复层级 (一级评论 -> replies 子回复)
-        List<Comment> rootComments = new ArrayList<>();
-        Map<Long, Comment> commentLookup = allComments.stream()
-                .collect(Collectors.toMap(Comment::getId, c -> c));
-
-        for (Comment c : allComments) {
-            if (c.getParentId() == null) {
-                c.setReplies(new ArrayList<>());
-                rootComments.add(c);
-            } else {
-                Comment parent = commentLookup.get(c.getParentId());
-                if (parent != null) {
-                    if (parent.getReplies() == null) {
-                        parent.setReplies(new ArrayList<>());
-                    }
-                    parent.getReplies().add(c);
-                } else {
-                    // 若找不到父级，降级作为一级根评论展示，防悬挂孤立
-                    c.setReplies(new ArrayList<>());
-                    rootComments.add(c);
-                }
-            }
-        }
-
-        return rootComments;
+    private Map<Long,Integer> counts(List<Map<String,Object>> rows) {
+        Map<Long,Integer> result = new java.util.HashMap<>();
+        for (var row : rows) result.put(((Number)row.get("cid")).longValue(), ((Number)row.get("cnt")).intValue());
+        return result;
     }
 
     @Override

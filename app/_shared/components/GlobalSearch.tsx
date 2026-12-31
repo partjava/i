@@ -219,7 +219,15 @@ export default function GlobalSearch({
   };
 
   // 防抖搜索
+  const searchRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    searchRequest.current?.abort();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+  }, []);
   const performSearch = async (searchQuery: string) => {
+    searchRequest.current?.abort();
+    const controller = new AbortController();
+    searchRequest.current = controller;
     if (!searchQuery || searchQuery.length < 2) {
       setResults([]);
       setSuggestions([]);
@@ -228,8 +236,9 @@ export default function GlobalSearch({
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/search/global?query=${encodeURIComponent(searchQuery)}`);
+      const response = await fetch(`/api/search/global?size=6&query=${encodeURIComponent(searchQuery)}`, { signal: controller.signal });
       const json = await response.json();
+      if (controller.signal.aborted) return;
 
       if (json.success && json.data) {
         const items: SearchResult[] = [];
@@ -242,9 +251,9 @@ export default function GlobalSearch({
         setResults(items.slice(0, 6));
       }
     } catch (error) {
-      console.error('搜索失败:', error);
+      if (!controller.signal.aborted) console.error('搜索失败:', error);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -253,6 +262,8 @@ export default function GlobalSearch({
     setQuery(value);
     setShowDropdown(true);
 
+    searchRequest.current?.abort();
+    setLoading(false);
     // 清除之前的防抖定时器
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);

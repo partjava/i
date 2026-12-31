@@ -92,8 +92,13 @@ public final class AiStreamSupport {
         SseEmitter emitter = createEmitter(servletResponse);
         AtomicBoolean closed = new AtomicBoolean(false);
         var upstream = new java.util.concurrent.atomic.AtomicReference<Stream<String>>();
+        var pending = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<HttpResponse<Stream<String>>>>();
+        var lastOutput = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+        AtomicBoolean received = new AtomicBoolean();
         Runnable stop = () -> {
             closed.set(true);
+            var request = pending.getAndSet(null);
+            if (request != null) request.cancel(true);
             Stream<String> lines = upstream.getAndSet(null);
             if (lines != null) lines.close();
         };
@@ -103,6 +108,29 @@ public final class AiStreamSupport {
 
         CompletableFuture.runAsync(() -> {
             if (closed.get()) return;
+            // 注释帧不产生消息，响应头等待期间也能发现浏览器断开。
+            Thread monitor = Thread.startVirtualThread(() -> {
+                try {
+                    while (!closed.get()) {
+                        Thread.sleep(5000);
+                        if (closed.get()) break;
+                        long idle = System.nanoTime() - lastOutput.get();
+                        if (idle >= Duration.ofSeconds(received.get() ? 60 : 90).toNanos()) {
+                            trySendEvent(emitter, closed, "error", Map.of("message", "模型响应超时，请重试"));
+                            safeComplete(emitter, closed);
+                            stop.run();
+                            break;
+                        }
+                        if (idle >= Duration.ofSeconds(5).toNanos()) {
+                            emitter.send(SseEmitter.event().comment("keepalive"));
+                        }
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException | IllegalStateException disconnected) {
+                    stop.run();
+                }
+            });
             try {
                 boolean hasValidKey = apiKey != null && !apiKey.trim().isEmpty() && !apiKey.startsWith("${");
                 if (!hasValidKey) {
@@ -123,9 +151,11 @@ public final class AiStreamSupport {
                         .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(bodyMap), StandardCharsets.UTF_8))
                         .build();
 
-                HttpResponse<Stream<String>> resp = httpClient.send(
-                        httpRequest, HttpResponse.BodyHandlers.ofLines());
-
+                var request = httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofLines());
+                pending.set(request);
+                if (closed.get()) stop.run();
+                HttpResponse<Stream<String>> resp = request.get();
+                pending.compareAndSet(request, null);
                 upstream.set(resp.body());
                 if (closed.get()) { stop.run(); return; }
 
@@ -142,6 +172,8 @@ public final class AiStreamSupport {
                         if (closed.get()) return;
                         String chunk = extractSseDelta(objectMapper, line);
                         if (!chunk.isEmpty()) {
+                            lastOutput.set(System.nanoTime());
+                            received.set(true);
                             fullText.append(chunk);
                             if (!trySendEvent(emitter, closed, "token", Map.of("text", chunk))) {
                                 return;
@@ -170,6 +202,9 @@ public final class AiStreamSupport {
                 } catch (Exception ignored) {
                     safeCompleteWithError(emitter, closed, e);
                 }
+            } finally {
+                monitor.interrupt();
+                stop.run();
             }
         }, STREAM_EXECUTOR);
 

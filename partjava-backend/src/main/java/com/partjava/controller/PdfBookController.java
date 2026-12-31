@@ -157,7 +157,7 @@ public class PdfBookController {
                 req.getLastPage(),
                 req.getPageCount(),
                 req.getCoverData(),
-                req.getReadingSecondsIncrement()
+                req.getReadingSecondsIncrement(), req.getReadingRequestId()
         );
         return ApiResponse.success(updated);
     }
@@ -236,6 +236,7 @@ public class PdfBookController {
         private Integer pageCount;
         private String coverData;
         private Integer readingSecondsIncrement;
+        private String readingRequestId;
     }
 
     @Data

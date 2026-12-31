@@ -105,20 +105,51 @@ public class NoteServiceImpl implements NoteService {
             throw new IllegalArgumentException("笔记分页参数无效");
         var query = scope(userId, category, technology, isPublic);
         if (ids != null) query.in(Note::getId, ids);
-        long total = noteMapper.selectCount(query);
-        query.orderByDesc(Note::getIsPinned).orderByAsc(Note::getSortOrder)
-                .orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId);
         if (catalog) {
-            // 目录用于全局筛选和移动父节点，不加载 Markdown 正文。
-            query.select(Note.class, field -> !"content".equals(field.getProperty()));
-        } else {
-            query.last("LIMIT " + limit + " OFFSET " + ((page - 1L) * limit));
+            // 只排除当前视图内有父节点的章节。公开章节的私有父节点不可见。
+            if (Boolean.TRUE.equals(isPublic) || userId == null) {
+                query.notExists("SELECT 1 FROM notes p WHERE p.id=notes.parent_id AND p.is_public=1");
+            } else if (Boolean.FALSE.equals(isPublic)) {
+                query.notExists("SELECT 1 FROM notes p WHERE p.id=notes.parent_id AND p.author_id={0} AND p.is_public=0", userId);
+            } else {
+                query.notExists("SELECT 1 FROM notes p WHERE p.id=notes.parent_id AND p.author_id={0}", userId);
+            }
         }
+        // MyBatis-Plus 会把已选字段拼进 COUNT，必须先统计再投影目录字段。
+        long total = noteMapper.selectCount(query);
+        if (catalog) query.select(Note.class, field -> !"content".equals(field.getProperty()));
+        query.orderByDesc(Note::getIsPinned);
+        if (!catalog) query.orderByAsc(Note::getSortOrder);
+        query.orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId)
+                .last("LIMIT " + limit + " OFFSET " + ((page - 1L) * limit));
         List<Note> rows = noteMapper.selectList(query);
         enrichNotes(rows, userId);
         long pages = (total + limit - 1) / limit;
-        return Map.of("notes", rows, "pagination", Map.of("page", page, "limit", limit,
+        Map<String,Object> result = new LinkedHashMap<>();
+        result.put("notes", rows);
+        result.put("pagination", Map.of("page", page, "limit", limit,
                 "total", total, "totalPages", pages, "hasNext", page < pages, "hasPrev", page > 1));
+        if (catalog && page == 1 && category == null && technology == null && ids == null
+                && !Boolean.FALSE.equals(isPublic)) {
+            boolean own = userId != null && isPublic == null;
+            String scope = own ? "n.author_id=?" : "n.is_public=1";
+            Object[] args = own ? new Object[]{userId} : new Object[0];
+            String root = " AND NOT EXISTS (SELECT 1 FROM notes p WHERE p.id=n.parent_id AND "
+                    + (own ? "p.author_id=n.author_id" : "p.is_public=1") + ")";
+            result.put("summary", jdbcTemplate.queryForMap(
+                    "SELECT COUNT(*) AS total, COALESCE(SUM(n.is_public=1),0) AS published, " +
+                    "COALESCE(SUM(EXISTS(SELECT 1 FROM notes child WHERE child.parent_id=n.id AND " +
+                    (own ? "(child.is_public=1 OR child.author_id=n.author_id)" : "child.is_public=1") +
+                    ")),0) AS collections FROM notes n WHERE " + scope, args));
+            result.put("categories", jdbcTemplate.queryForList(
+                    "SELECT n.category AS name, COUNT(*) AS amount FROM notes n WHERE " + scope + root +
+                    " GROUP BY n.category ORDER BY amount DESC", args));
+            result.put("tags", jdbcTemplate.queryForList(
+                    "SELECT t.tag AS name, COUNT(*) AS amount FROM notes n JOIN JSON_TABLE(" +
+                    "IF(JSON_VALID(n.tags),n.tags,JSON_ARRAY()), '$[*]' COLUMNS(tag VARCHAR(255) PATH '$')) t ON TRUE " +
+                    "WHERE " + scope + " AND t.tag IS NOT NULL GROUP BY t.tag ORDER BY amount DESC, t.tag LIMIT 16", args));
+        }
+        return result;
     }
 
     @Override
@@ -204,7 +235,10 @@ public class NoteServiceImpl implements NoteService {
                 .toList();
         if (!parentIds.isEmpty()) {
             try {
-                List<Note> parents = noteMapper.selectBatchIds(parentIds);
+                var parentQuery = new LambdaQueryWrapper<Note>().select(Note::getId, Note::getTitle).in(Note::getId, parentIds);
+                parentQuery.and(q -> q.eq(Note::getIsPublic, true)
+                        .or(viewerUserId != null).eq(viewerUserId != null, Note::getAuthorId, viewerUserId));
+                List<Note> parents = noteMapper.selectList(parentQuery);
                 for (Note p : parents) {
                     if (p != null && p.getId() != null) {
                         parentTitleMap.put(p.getId(), p.getTitle());

@@ -19,15 +19,12 @@ public class SearchHistoryController {
         this.searchService = searchService;
     }
 
-    private Integer getUserIdOrFallback(Integer userId) {
-        return userId == null ? 1 : userId;
-    }
 
     @PostMapping("/api/search/history")
     public ApiResponse<Map<String, Object>> saveSearchHistory(@RequestAttribute(value = "userId", required = false) Integer userId,
                                                              @RequestBody SearchHistoryReq req) {
         if (req.getQuery() != null && !req.getQuery().trim().isEmpty()) {
-            searchService.searchGlobal(getUserIdOrFallback(userId), req.getQuery());
+            searchService.remember(userId, req.getQuery());
         }
         return ApiResponse.success(Map.of("success", true));
     }

@@ -51,7 +51,7 @@ public class AiConversationServiceImpl implements AiConversationService {
     }
 
     @Override
-    public List<AiMessage> getConversationMessages(Long userId, Long convId) {
+    public List<AiMessage> getConversationMessages(Long userId, Long convId, Long beforeId) {
         // 1. 越权校验，核查当前会话是否属于当前登录用户
         AiConversation conv = aiConversationMapper.selectById(convId);
         if (conv == null || !conv.getUserId().equals(userId)) {
@@ -62,7 +62,8 @@ public class AiConversationServiceImpl implements AiConversationService {
         return aiMessageMapper.selectList(
                 new LambdaQueryWrapper<AiMessage>()
                         .eq(AiMessage::getConversationId, convId)
-                        .orderByAsc(AiMessage::getCreatedAt, AiMessage::getId)
+                        .lt(beforeId != null, AiMessage::getId, beforeId)
+                        .orderByDesc(AiMessage::getId).last("LIMIT 41")
         );
     }
 

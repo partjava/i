@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import SiteFooter from '@shared/components/SiteFooter';
@@ -59,7 +59,12 @@ function SearchContent() {
     }
   }, [initialQuery, selectedType, selectedCategory]);
 
-  const performSearch = async (query: string, type: string = 'all', category: string = '') => {
+  const searchSerial = useRef(0);
+  const [nextPage, setNextPage] = useState(0);
+  const accumulated = useRef<SearchResult[]>([]);
+  const performSearch = async (query: string, type: string = 'all', category: string = '', page = 1) => {
+    const serial = ++searchSerial.current;
+    if (page === 1) { setNextPage(0); accumulated.current = []; setLoading(false); }
     if (!query || query.length < 2) {
       setSearchResults([]);
       setTotal(0);
@@ -163,11 +168,13 @@ function SearchContent() {
     // 2. 从后端搜索笔记和挑战
     setLoading(true);
     try {
-      const response = await fetch(`/api/search/global?query=${encodeURIComponent(query)}`);
+      const response = await fetch(`/api/search/global?page=${page}&query=${encodeURIComponent(query)}`);
       const json = await response.json();
 
       if (json.success && json.data) {
+        if (serial !== searchSerial.current) return;
         const { notes = [], challenges = [] } = json.data;
+        setNextPage(notes.length === 20 || challenges.length === 20 ? page + 1 : 0);
         const stripMarkdown = (text: string) =>
           text.replace(/[#*`\[\]()>|_-]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -206,9 +213,13 @@ function SearchContent() {
     } catch (error) {
       console.error('后端搜索失败:', error);
     } finally {
-      setLoading(false);
+      if (serial === searchSerial.current) setLoading(false);
     }
-
+    if (serial !== searchSerial.current) return;
+    const merged = new Map(accumulated.current.map(item => [item.id, item]));
+    results.forEach(item => merged.set(item.id, item));
+    accumulated.current = Array.from(merged.values());
+    results.splice(0, results.length, ...accumulated.current);
     const filtered = type !== 'all' ? results.filter(r => r.type === type) : results;
     setSearchResults(category ? filtered.filter(r => r.category === category) : filtered);
     setTotal(results.length);
@@ -376,6 +387,9 @@ function SearchContent() {
             </div>
           )}
 
+          {nextPage > 0 && <button type="button" disabled={loading}
+            className="my-3 text-sm text-brand"
+            onClick={() => performSearch(currentQuery, selectedType, selectedCategory, nextPage)}>加载更多搜索结果</button>}
           {!loading && searchResults.length === 0 && currentQuery && (
             <Empty
               description="没有找到相关结果"

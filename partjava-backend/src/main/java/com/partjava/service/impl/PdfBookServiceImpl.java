@@ -13,6 +13,8 @@ import com.partjava.repository.PdfBookmarkMapper;
 import com.partjava.repository.UserMapper;
 import com.partjava.service.PdfBookService;
 import jakarta.annotation.PostConstruct;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +57,20 @@ public class PdfBookServiceImpl implements PdfBookService {
     private String jwtSecret;
 
     private byte[] streamHmacKey;
+
+    private void removeFile(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ex) {
+            log.warn("PDF 文件待清理: {}", path.getFileName(), ex);
+        }
+    }
+
+    private void deleteAfterCommit(Path path) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { removeFile(path); }
+        });
+    }
 
     @PostConstruct
     void initStreamKey() {
@@ -115,7 +131,7 @@ public class PdfBookServiceImpl implements PdfBookService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PdfBook uploadBook(Integer userId, MultipartFile file, String title, String category, Integer pageCount, String coverData) {
-        User currentUser = userId != null ? userMapper.selectById(userId.longValue()) : null;
+        User currentUser = userId != null ? userMapper.lockAccount(userId) : null;
         VipAccessUtils.requireVipLevel(currentUser, 1, "导入个人 PDF 图书");
 
         int effectiveLevel = VipAccessUtils.getEffectiveVipLevel(currentUser);
@@ -167,10 +183,23 @@ public class PdfBookServiceImpl implements PdfBookService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "非法存储路径");
         }
 
+        Path temp = targetPath.resolveSibling(storedFilename + ".part");
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                removeFile(temp);
+                if (status == STATUS_ROLLED_BACK) removeFile(targetPath);
+            }
+        });
         try {
             Files.createDirectories(userDir);
             try (InputStream in = file.getInputStream()) {
-                Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(in, temp);
+            }
+            try {
+                Files.move(temp, targetPath, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp, targetPath);
             }
         } catch (IOException e) {
             log.error("保存 PDF 文件失败: {}", targetPath, e);
@@ -197,7 +226,9 @@ public class PdfBookServiceImpl implements PdfBookService {
                 .updatedAt(now)
                 .build();
 
-        pdfBookMapper.insert(book);
+        if (pdfBookMapper.insert(book) != 1) {
+            throw new IllegalStateException("书籍记录未保存");
+        }
         book.setAnnotationCount(0);
         book.setBookmarkCount(0);
         return book;
@@ -323,7 +354,9 @@ public class PdfBookServiceImpl implements PdfBookService {
     }
 
     @Override
-    public PdfBook updateBook(Integer userId, Long bookId, String title, String category, Integer lastPage, Integer pageCount, String coverData, Integer readingSecondsIncrement) {
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public PdfBook updateBook(Integer userId, Long bookId, String title, String category, Integer lastPage, Integer pageCount, String coverData, Integer readingSecondsIncrement, String readingRequestId) {
+        pdfBookMapper.lockBook(bookId);
         PdfBook existing = getReadableBook(userId, bookId);
         // 共享演示书籍不修改共享进度与标题（由用户浏览器端记录试阅页码），但允许校验真实页数
         if (Boolean.TRUE.equals(existing.getIsDemo())) {
@@ -352,6 +385,10 @@ public class PdfBookServiceImpl implements PdfBookService {
             book.setCoverData(coverData);
         }
         if (readingSecondsIncrement != null && readingSecondsIncrement > 0) {
+            if (readingRequestId != null) {
+                if (!readingRequestId.matches("r[a-f0-9]{31}")) throw new IllegalArgumentException("阅读记录标识无效");
+                if (pdfBookMapper.claimReading(userId, readingRequestId) == 0) return existing;
+            }
             int inc = Math.min(readingSecondsIncrement, 86400);
             int current = book.getReadingSeconds() != null ? book.getReadingSeconds() : 0;
             book.setReadingSeconds(current + inc);
@@ -386,11 +423,7 @@ public class PdfBookServiceImpl implements PdfBookService {
         Path base = baseStoragePath();
         Path filePath = base.resolve(String.valueOf(userId)).resolve(book.getStoredFilename()).normalize();
         if (filePath.startsWith(base)) {
-            try {
-                Files.deleteIfExists(filePath);
-            } catch (IOException e) {
-                log.warn("删除磁盘 PDF 文件失败: {}", filePath, e);
-            }
+            deleteAfterCommit(filePath);
         }
     }
 
@@ -419,11 +452,7 @@ public class PdfBookServiceImpl implements PdfBookService {
         if (book.getStoredFilename() != null && !book.getStoredFilename().isBlank()) {
             Path filePath = subDir.resolve(book.getStoredFilename()).normalize();
             if (filePath.startsWith(base)) {
-                try {
-                    Files.deleteIfExists(filePath);
-                } catch (IOException e) {
-                    log.warn("管理员删除磁盘 PDF 文件失败: {}", filePath, e);
-                }
+                deleteAfterCommit(filePath);
             }
         }
         return book;

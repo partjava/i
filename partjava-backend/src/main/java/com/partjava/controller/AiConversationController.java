@@ -57,10 +57,13 @@ public class AiConversationController {
 
     // 3. 读取某会话下的全部历史消息 (内置所有权验证)
     @GetMapping("/conversations/{id}/messages")
-    public Map<String, Object> getMessages(@PathVariable("id") Long convId) {
+    public Map<String, Object> getMessages(@PathVariable("id") Long convId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long beforeId) {
         User user = getCurrentUser();
-        List<AiMessage> messages = aiConversationService.getConversationMessages(user.getId(), convId);
-        return Map.of("messages", messages);
+        var rows = aiConversationService.getConversationMessages(user.getId(), convId, beforeId);
+        List<AiMessage> messages = new java.util.ArrayList<>(rows.subList(0, Math.min(rows.size(), 40)));
+        java.util.Collections.reverse(messages);
+        return Map.of("messages", messages, "hasMore", rows.size() > 40);
     }
 
     // 4. 保存新的一轮对话消息（双向写入）

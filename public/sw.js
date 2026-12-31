@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v4.1.3';
+const CACHE_VERSION = 'v4.2.0';
 const OFFLINE_URL = '/tools/offline';
 const CACHE_NAME = `partjava-${CACHE_VERSION}`;
 
@@ -54,6 +54,45 @@ const MAX_ITEMS = 160;
 const DAY = 86400000;
 let indexPromise;
 let writes = Promise.resolve();
+let pendingWrites = 0;
+const MAX_WRITES = 3;
+
+// 实际读取的是解压后的数据。超限只停止缓存分支，页面仍可正常接收响应。
+async function cacheBody(response) {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_ITEM) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+    const headers = new Headers(response.headers);
+    headers.delete('Content-Encoding');
+    headers.delete('Transfer-Encoding');
+    headers.set('Content-Length', String(size));
+    return { size, body: new Response(new Blob(chunks), { headers }) };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function scheduleCache(request, response, ttl) {
+  if (pendingWrites >= MAX_WRITES) return;
+  pendingWrites++;
+  try {
+    const item = await cacheBody(response.clone());
+    if (item) await updateAssets(request, item, ttl);
+  } catch { /* 缓存不可写时仍使用网络响应 */ }
+  finally { pendingWrites--; }
+}
 
 async function loadIndex() {
   const cache = await caches.open(ASSETS);
@@ -86,7 +125,7 @@ function updateAssets(request, response, ttl) {
       } else bytes += entry.size;
     }
     if (response) {
-      const size = (await response.blob()).size;
+      const size = response.size;
       if (size <= MAX_ITEM) {
         while (entries.size && (entries.size >= MAX_ITEMS || bytes + size > MAX_BYTES)) {
           const [oldest, item] = entries.entries().next().value;
@@ -94,13 +133,12 @@ function updateAssets(request, response, ttl) {
           entries.delete(oldest);
           bytes -= item.size;
         }
-        await cache.put(request, responseForCache);
+        await cache.put(request, response.body);
         entries.set(request.url, { size, expires: now + ttl });
       }
     }
     await cache.put(INDEX, new Response(JSON.stringify([...entries])));
   };
-  const responseForCache = response?.clone();
   writes = writes.then(work).catch(() => { indexPromise = null; });
   return writes;
 }
@@ -147,7 +185,7 @@ self.addEventListener('fetch', event => {
     const ttl = Math.min(chunk ? 14 * DAY : DAY, age ? Number(age[1]) * 1000 : Infinity);
     if (response.status === 200 && !response.redirected && ttl > 0 && length <= MAX_ITEM &&
         !/no-store|no-cache|private/i.test(policy) && response.headers.get('Vary') !== '*') {
-      return { response, saved: updateAssets(request, response.clone(), ttl) };
+      return { response, saved: scheduleCache(request, response, ttl) };
     }
     return { response };
   })();

@@ -30,7 +30,9 @@ public class Comment {
 
     // 树状关联，非数据库映射字段
     @TableField(exist = false)
-    private List<Comment> replies; // 子回复评论列表
+    private List<Comment> replies;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private int replyCount; // 子回复评论列表
 
     @TableField(exist = false)
     private String authorName; // 冗余作者昵称

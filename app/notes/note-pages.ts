@@ -35,3 +35,22 @@ export async function readBodies(mode: 'my' | 'public', notes: Note[], signal?: 
   }
   return notes.map(n => result.get(String(n.id ?? n._id))).filter((n): n is Note => !!n);
 }
+
+export type Facet = { name: string; amount: number };
+export type CatalogPage = {
+  notes: Note[];
+  pagination: { total: number; hasNext: boolean };
+  summary?: { total: number; published: number; collections: number };
+  categories?: Facet[];
+  tags?: Facet[];
+};
+
+export async function catalogPage(mode: 'my' | 'public', page: number, signal: AbortSignal): Promise<CatalogPage> {
+  const params = new URLSearchParams({ catalog: 'true', page: String(page), limit: '60' });
+  if (mode === 'public') params.set('isPublic', 'true');
+  const response = await fetch('/api/notes?' + params, { credentials: 'include', cache: 'no-store', signal });
+  if (!response.ok) throw new Error('目录读取失败');
+  const data = (await response.json()).data;
+  if (!Array.isArray(data?.notes)) throw new Error('目录格式异常');
+  return { ...data, pagination: data.pagination ?? { total: data.notes.length, hasNext: false } };
+}
