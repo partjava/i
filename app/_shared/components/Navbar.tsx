@@ -516,17 +516,17 @@ export default function Navbar() {
 
           {/* 桌面端导航链接（统一 Lucide 1.75px 线性图标） */}
           <div className="relative z-10 hidden md:flex items-center space-x-1 lg:space-x-1.5">
-            <Link href={homeHref} data-nav-item aria-current={isActive(homeHref) ? 'page' : undefined} className={navItemClass(homeHref)}>
+            <Link prefetch={false} href={homeHref} data-nav-item aria-current={isActive(homeHref) ? 'page' : undefined} className={navItemClass(homeHref)}>
               <Home className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.home}</span>
             </Link>
 
-            <Link href="/notes" data-nav-item aria-current={isActive('/notes') ? 'page' : undefined} className={navItemClass('/notes')}>
+            <Link prefetch={false} href="/notes" data-nav-item aria-current={isActive('/notes') ? 'page' : undefined} className={navItemClass('/notes')}>
               <PenLine className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.notes}</span>
             </Link>
 
-            <Link
+            <Link prefetch={false}
               href="/knowledge-graph"
               data-nav-item
               data-nav-graph
@@ -542,17 +542,17 @@ export default function Navbar() {
               <span className="text-[11px] leading-tight">{t.graph}</span>
             </Link>
 
-            <Link href="/profile" data-nav-item aria-current={isActive('/profile') ? 'page' : undefined} className={navItemClass('/profile')}>
+            <Link prefetch={false} href="/profile" data-nav-item aria-current={isActive('/profile') ? 'page' : undefined} className={navItemClass('/profile')}>
               <User className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{session ? t.profile : t.data}</span>
             </Link>
 
-            <Link href="/code/editor" data-nav-item aria-current={isActive('/code') ? 'page' : undefined} className={navItemClass('/code')}>
+            <Link prefetch={false} href="/code/editor" data-nav-item aria-current={isActive('/code') ? 'page' : undefined} className={navItemClass('/code')}>
               <Code2 className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.code}</span>
             </Link>
 
-            <Link href="/challenges" data-nav-item aria-current={isActive('/challenges') ? 'page' : undefined} className={navItemClass('/challenges')}>
+            <Link prefetch={false} href="/challenges" data-nav-item aria-current={isActive('/challenges') ? 'page' : undefined} className={navItemClass('/challenges')}>
               <Compass className="w-4 h-4 mb-0.5" strokeWidth={1.75} />
               <span className="text-[11px] leading-tight">{t.challenges}</span>
             </Link>
@@ -567,7 +567,7 @@ export default function Navbar() {
               <span className="text-[11px] leading-tight">{t.robot}</span>
             </button>
 
-            <Link
+            <Link prefetch={false}
               href="/world"
               onClick={(e) => {
                 try {
@@ -961,7 +961,7 @@ export default function Navbar() {
                 {t.megaSub}
               </span>
             </div>
-            <Link
+            <Link prefetch={false}
               href="/knowledge-graph"
               onClick={() => setStudyMenuOpen(false)}
               className="text-xs font-semibold text-brand-primary hover:underline"
@@ -1017,7 +1017,7 @@ export default function Navbar() {
                           : `/study/${item.name.toLowerCase()}`;
                       const lectureCount = item.subitems?.length || 0;
                       return (
-                        <Link
+                        <Link prefetch={false}
                           key={item.code + item.name}
                           href={homepage}
                           onClick={() => setStudyMenuOpen(false)}

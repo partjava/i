@@ -581,7 +581,7 @@ export default function Sidebar() {
                     <div className="overflow-hidden">
                       <div data-sidebar-branch className="ml-5 pl-4 border-l-2 border-white/10 space-y-0.5 my-1 max-h-60 overflow-y-auto pr-1">
                         {items.length === 0 ? (
-                          <Link
+                          <Link prefetch={false}
                             href={`/study/manage?category=${encodeURIComponent(category)}`}
                             onClick={handleLinkClick}
                             className="block px-2.5 py-1.5 text-xs rounded-lg text-gray-500 hover:bg-white/50 hover:text-gray-900"
@@ -595,7 +595,7 @@ export default function Sidebar() {
                           if ((!item.subitems || item.subitems.length === 0) && item.href) {
                             const directActive = pathname === item.href;
                             return (
-                              <Link
+                              <Link prefetch={false}
                                 key={itemKey}
                                 data-sidebar-node
                                 aria-current={directActive ? 'page' : undefined}
@@ -651,7 +651,7 @@ export default function Sidebar() {
                                       {item.subitems.map((sub: { name: string; href: string }) => {
                                         const active = pathname === sub.href;
                                         return (
-                                          <Link
+                                          <Link prefetch={false}
                                             key={sub.href}
                                             data-sidebar-node
                                             aria-current={active ? 'page' : undefined}
@@ -698,7 +698,7 @@ export default function Sidebar() {
                         : 'text-gray-600 hover:bg-white/50 hover:text-gray-900 dark:text-[#C5CBD6] dark:hover:bg-white/[0.06] dark:hover:text-[#F2EDE4]'
                     }`}
                   >
-                    <Link
+                    <Link prefetch={false}
                       href="/study/library"
                       onClick={handleLinkClick}
                       className="flex-1 flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium min-w-0 text-inherit"
@@ -744,7 +744,7 @@ export default function Sidebar() {
                         const href = `/study/library/${book.id}`;
                         const active = pathname === href;
                         return (
-                          <Link
+                          <Link prefetch={false}
                             key={book.id}
                             href={href}
                             onClick={handleLinkClick}
@@ -781,7 +781,7 @@ export default function Sidebar() {
                         : 'text-gray-600 hover:bg-white/50 hover:text-gray-900 dark:text-[#C5CBD6] dark:hover:bg-white/[0.06] dark:hover:text-[#F2EDE4]'
                     }`}
                   >
-                    <Link
+                    <Link prefetch={false}
                       href="/study/videos"
                       onClick={handleLinkClick}
                       className="flex-1 flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium min-w-0 text-inherit"
@@ -827,7 +827,7 @@ export default function Sidebar() {
                         const href = `/study/videos/${vc.slug}`;
                         const active = pathname === href;
                         return (
-                          <Link
+                          <Link prefetch={false}
                             key={vc.id}
                             href={href}
                             onClick={handleLinkClick}
@@ -859,7 +859,7 @@ export default function Sidebar() {
               const active = pathname === link.href;
               const QuickIcon = link.Icon;
               return (
-                <Link
+                <Link prefetch={false}
                   key={link.href}
                   data-sidebar-node
                   aria-current={active ? 'page' : undefined}

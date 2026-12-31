@@ -1,8 +1,8 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
-import { updateStoredUser } from '@shared/lib/auth-client';
+import { getToken, getStoredUser, matchesSession, updateStoredUser } from '@shared/lib/auth-client';
 
 interface UserData {
   id: string;
@@ -35,82 +35,66 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // 从API获取用户数据
+  const pending = useRef<AbortController | null>(null);
   const fetchUserData = useCallback(async () => {
-    if (!session || !session.user) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
-
+    const account = session?.user;
+    const token = getToken();
+    if (!account || !matchesSession(account.id, token)) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const current = () => !controller.signal.aborted && matchesSession(account.id, token);
+    const cached = getStoredUser();
+    const fallback = cached?.id === account.id ? cached : account;
+    setUser(prev => prev?.id === account.id ? prev : { ...fallback, image: fallback.image ?? null });
     setLoading(true);
     try {
-      // fetch 已由 FetchInterceptor 自动注入 Bearer Token
       const response = await fetch('/api/user/profile', {
-        cache: 'no-store'
+        cache: 'no-store', signal: controller.signal,
       });
-
-      if (response.ok) {
-        const profileData = await response.json();
-        const userData: UserData = {
-          id: session.user.id || '',
-          name: profileData.name || session.user.name || '',
-          email: session.user.email || '',
-          image: profileData.avatar || profileData.image || session.user.image || null,
-          bio: profileData.bio || '',
-          location: profileData.location || '',
-          website: profileData.website || '',
-          github: profileData.github || '',
-          role: profileData.role || session.user.role || 'USER',
-          username: profileData.username || session.user.username || '',
-          vip: profileData.vip || false,
-          vipLevel: profileData.vipLevel || 0,
-          vipExpireTime: profileData.vipExpireTime || null,
-        };
-        setUser(userData);
-        // 同步更新 localStorage 中的用户信息
-        updateStoredUser({
-          name: userData.name,
-          image: userData.image,
-          role: userData.role,
-          vip: userData.vip,
-          vipLevel: userData.vipLevel,
-          vipExpireTime: userData.vipExpireTime,
-        });
-      } else {
-        // API 失败时降级用 session
-        setUser({
-          id: session.user.id || '',
-          name: session.user.name || '',
-          email: session.user.email || '',
-          image: session.user.image || null,
-          role: session.user.role || 'USER',
-          username: session.user.username || ''
-        });
-      }
-    } catch (error) {
-      setUser({
-        id: session.user.id || '',
-        name: session.user.name || '',
-        email: session.user.email || '',
-        image: session.user.image || null,
-        role: session.user.role || 'USER',
-        username: session.user.username || ''
+      if (!response.ok) return;
+      const raw = await response.json();
+      const profile = raw?.data ?? raw;
+      if (!current() || raw?.success === false || String(profile?.id) !== String(account.id)) return;
+      const userData: UserData = {
+        id: account.id,
+        name: profile.name || fallback.name || '',
+        email: account.email || '',
+        image: profile.avatar ?? profile.image ?? fallback.image ?? null,
+        bio: profile.bio || '',
+        location: profile.location || '',
+        website: profile.website || '',
+        github: profile.github || '',
+        role: profile.role || fallback.role || 'USER',
+        username: profile.username || fallback.username || '',
+        vip: profile.vip ?? fallback.vip ?? false,
+        vipLevel: profile.vipLevel ?? fallback.vipLevel ?? 0,
+        vipExpireTime: profile.vipExpireTime === undefined ? fallback.vipExpireTime : profile.vipExpireTime,
+      };
+      setUser(userData);
+      updateStoredUser({
+        name: userData.name, image: userData.image, role: userData.role,
+        vip: userData.vip, vipLevel: userData.vipLevel, vipExpireTime: userData.vipExpireTime,
       });
+    } catch {
+      // 网络异常时继续使用同一账号的资料，会员有效期仍由 getEffectiveVipLevel 判断。
     } finally {
-      setLoading(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }, [session]);
 
   // 刷新用户数据
   const refreshUser = async () => {
-    setLoading(true);
     await fetchUserData();
   };
 
   // 更新用户数据
   const updateUser = (updates: Partial<UserData>) => {
-    setUser(prev => prev ? { ...prev, ...updates } : null);
+    if (!session?.user || !matchesSession(session.user.id, getToken())) return;
+    setUser(prev => prev?.id === session.user.id ? { ...prev, ...updates } : null);
     // 同步到 localStorage（持久化）
     updateStoredUser(updates as any);
   };
@@ -128,10 +112,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setLoading(false);
     }
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, [session, status, fetchUserData]);
 
   return (
-    <UserContext.Provider value={{ user, updateUser, refreshUser, loading }}>
+    <UserContext.Provider value={{ user: user?.id === session?.user?.id ? user : null, updateUser, refreshUser, loading }}>
       {children}
     </UserContext.Provider>
   );

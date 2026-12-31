@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { worldCalendar, worldMetrics } from './world-learning';
+import { nextLocalDayDelay, worldCalendar, worldMetrics } from './world-learning';
 
 it('aligns sparse days across a year boundary without repeating data', () => {
   const cal = worldCalendar([
@@ -20,4 +20,14 @@ it('uses earned badges and seconds before rounded minutes', () => {
     learning: { totalStudyTimeSeconds: 5400, totalStudyTime: 89 } }))
     .toEqual({ notesCount: 9, badgesCount: 2, studyHours: 1.5 });
   expect(worldMetrics({ learning: { totalStudyTime: 120 } }).studyHours).toBe(2);
+});
+
+it('refreshes at the next local midnight and shifts the weekly window', () => {
+  const now = new Date(2026, 11, 31, 23, 59, 59, 750);
+  expect(nextLocalDayDelay(now)).toBe(250);
+  const next = new Date(now.getTime() + nextLocalDayDelay(now));
+  const events = [{ date: '2026-12-31', level: 2, duration: 180 }];
+  expect(worldCalendar(events, now).todayStudyMinutes).toBe(3);
+  expect(worldCalendar(events, next).todayStudyMinutes).toBe(0);
+  expect(worldCalendar(events, next).weekSeconds.slice(-2)).toEqual([180, 0]);
 });

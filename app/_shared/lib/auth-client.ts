@@ -36,6 +36,49 @@ export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
+export function matchesSession(userId: string, token: string | null): boolean {
+  return !!token && token === getToken() && String(getStoredUser()?.id) === String(userId);
+}
+
+// 同一标签页通过 auth-change 通知，其他标签页在两个存储键写完后读取最新快照。
+export function watchSession(onIdentityChange: () => void) {
+  let owner = getToken() ? getStoredUser()?.id : undefined;
+  let lastToken = getToken();
+  let lastUser = localStorage.getItem(USER_KEY);
+  let timer: number | undefined;
+  const remember = () => {
+    lastToken = getToken();
+    lastUser = localStorage.getItem(USER_KEY);
+    owner = lastToken ? getStoredUser()?.id : undefined;
+  };
+  const sync = () => {
+    const token = getToken();
+    if (lastToken === token && lastUser === localStorage.getItem(USER_KEY)) return;
+    const user = token ? getStoredUser() : null;
+    if (owner !== user?.id) {
+      clearSessionCaches();
+      onIdentityChange();
+    }
+    remember();
+    window.dispatchEvent(new CustomEvent('auth-change', { detail: { user } }));
+  };
+  const storage = (event: StorageEvent) => {
+    if (event.storageArea !== localStorage ||
+        (event.key !== null && event.key !== TOKEN_KEY && event.key !== USER_KEY)) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(sync, 0);
+  };
+  window.addEventListener('auth-change', remember);
+  window.addEventListener('storage', storage);
+  window.addEventListener('pageshow', sync);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener('auth-change', remember);
+    window.removeEventListener('storage', storage);
+    window.removeEventListener('pageshow', sync);
+  };
+}
+
 function clearSessionCaches(): void {
   if (typeof window === 'undefined') return;
   try {
@@ -66,7 +109,8 @@ export function getStoredUser(): JwtUser | null {
 }
 
 function setStoredUser(user: JwtUser): void {
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  const value = JSON.stringify(user);
+  if (localStorage.getItem(USER_KEY) !== value) localStorage.setItem(USER_KEY, value);
 }
 
 export function updateStoredUser(updates: Partial<JwtUser>): void {

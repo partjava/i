@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
+import { getToken, matchesSession, getStoredUser } from '../lib/auth-client';
 import { useAuth } from '../hooks/useAuth';
-import { worldCalendar, worldMetrics } from '../lib/world-learning';
+import { worldCalendar, worldMetrics, nextLocalDayDelay } from '../lib/world-learning';
 import { getEffectiveVipLevel } from '../lib/vip-tiers';
 import { readWorldActivity } from '../lib/world-activity';
 import { ALGORITHM_REGISTRY } from './visualizer/registry';
@@ -24,6 +25,7 @@ interface MansionSyncPayload {
   platformUsers?: number;
   challengesCount?: number;
   weekSeconds?: number[];
+  calendarDay?: number;
   syncState?: 'pending' | 'partial' | 'ready';
   algosCount: number;
   chaptersCount: number;
@@ -92,8 +94,8 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   const currentFocusRef = useRef<string | null>(initialFocusRef.current);
   const [iframeSrc, setIframeSrc] = useState(() =>
     initialFocusRef.current
-      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261231c`
-      : '/mansion/index.html?v=20261231c'
+      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261231d`
+      : '/mansion/index.html?v=20261231d'
   );
   const [sleeping, setSleeping] = useState(false);
   const savedView = useRef<string | null>(null);
@@ -142,6 +144,34 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     }));
   }, []);
 
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let timer: number | undefined;
+    let lastCheck = new Date();
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(refresh, nextLocalDayDelay(new Date()));
+    };
+    const refresh = () => {
+      const now = new Date();
+      if (!document.hidden && (now.toDateString() !== lastCheck.toDateString() ||
+          now.getTime() - lastCheck.getTime() >= 60000)) {
+        lastCheck = now;
+        setRefreshVersion(version => version + 1);
+      }
+      schedule();
+    };
+    schedule();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, [active]);
+
   useEffect(() => {
     if (!active || status === 'loading') {
       setSnapshot(prev => prev?.owner === owner ? prev : undefined);
@@ -164,18 +194,23 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       });
     });
 
+    const token = getToken();
+    const cached = getStoredUser();
+    const fallback = owner && cached?.id === owner ? cached : account;
     const activity = readWorldActivity(owner || null);
     setSnapshot(prev => ({ owner, data: {
       ...(prev?.owner === owner ? prev.data : {}),
+      vipLevel: getEffectiveVipLevel(fallback),
+      isAdmin: ['ADMIN', 'OWNER', 'SUPER_ADMIN', 'CEO'].includes(String(fallback?.role || '').toUpperCase()),
       lastCourse: activity.lastCourse, lastCode: activity.lastCode, lastVideo: activity.lastVideo,
       loggedIn: Boolean(owner), syncState: 'pending',
     } }));
     const sync = async () => {
-      if (!owner || !account) return;
+      if (!owner || !account || !matchesSession(owner, token)) return;
       const [profile, stats, calendar, summary] = await Promise.all([
         read('user/profile'), read('user/stats'), read('user/learning-stats'), read('user/world-summary'),
       ]);
-      if (disposed) return;
+      if (disposed || !matchesSession(owner, token)) return;
       if ((profile && String(profile.id) !== owner) || (summary && String(summary.userId) !== owner)) {
         setSnapshot({ owner, data: { loggedIn: true, syncState: 'partial' } });
         return;
@@ -191,7 +226,11 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
           ['ADMIN', 'OWNER', 'SUPER_ADMIN', 'CEO'].includes(role));
       }
       if (stats) Object.assign(patch, worldMetrics(stats));
-      if (Array.isArray(calendar?.heatmapData)) Object.assign(patch, worldCalendar(calendar.heatmapData));
+      if (Array.isArray(calendar?.heatmapData)) {
+        const now = new Date();
+        Object.assign(patch, worldCalendar(calendar.heatmapData, now));
+        patch.calendarDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      }
       if (summary) {
         patch.latestNoteTitle = summary.latestNote?.title;
         patch.latestNoteId = summary.latestNote?.id;
@@ -207,7 +246,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
       controller.abort();
       window.clearTimeout(deadline);
     };
-  }, [active, status, owner, account]);
+  }, [active, status, owner, account, refreshVersion]);
 
   // 数据更新或 iframe 就绪后主动同步至浮光屿
   useEffect(() => {
@@ -220,7 +259,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     if (active && sleeping) {
       const focus = new URLSearchParams(window.location.search).get('focus');
       currentFocusRef.current = focus;
-      setIframeSrc('/mansion/index.html?v=20261231c' + (focus ? '&focus=' + encodeURIComponent(focus) : ''));
+      setIframeSrc('/mansion/index.html?v=20261231d' + (focus ? '&focus=' + encodeURIComponent(focus) : ''));
       setSyncData(prev => ({ ...prev, initialFocus: focus || undefined }));
       setSleeping(false);
     }

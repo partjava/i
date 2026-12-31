@@ -21,6 +21,9 @@ public class DatabaseMigrationConfig {
     @Value("${spring.datasource.hikari.read-only:false}")
     private boolean readOnly;
 
+    @Value("${partjava.migration.legacy-vip:false}")
+    private boolean migrateLegacyVip;
+
     @PostConstruct
     public void migrate() {
         if (readOnly) {
@@ -116,19 +119,8 @@ public class DatabaseMigrationConfig {
             }
             log.info("challenges 表字段扩展处理完成");
 
-            // 7. 修复 users.vip 列类型：varchar → int
-            // 先清理非数字旧值（'free'→0），再改列类型
-            try {
-                jdbcTemplate.execute("UPDATE users SET vip = '0' WHERE vip IS NULL OR vip NOT REGEXP '^[0-9]+$'");
-            } catch (Exception e) {
-                log.debug("清理 users.vip 脏数据跳过: {}", e.getMessage());
-            }
-            try {
-                jdbcTemplate.execute("ALTER TABLE users MODIFY COLUMN vip INT DEFAULT 0 COMMENT '是否为VIP: 0=否, 1=是'");
-                log.info("users.vip 列类型修复为 INT 成功");
-            } catch (Exception e) {
-                log.debug("users.vip 列类型可能已为 INT: {}", e.getMessage());
-            }
+            // 旧版字符串 VIP 字段只在显式维护时转换，不在日常启动时清洗会员值。
+            if (migrateLegacyVip) migrateLegacyVipColumn();
 
             // 8. 移除 challenge_submissions 对旧 challenges 表的错误外键约束
             try {
@@ -379,9 +371,7 @@ public class DatabaseMigrationConfig {
                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
             log.info("admin_applications 表迁移成功");
 
-            // 17. 确立唯一官方顶级管理员 (CEO: example@qq.com) 并与普通 VIP 体系剥离
-            ensureSoleCeoAccount();
-
+            // 账号授权由账号管理流程负责。启动迁移不修改已有角色、状态或会员权益。
             // 18. 幂等种子化示范视频课程（数据结构 6 讲 + C++ 4 讲 + 计算机网络 4 讲，归属 example@qq.com）
             seedDefaultVideoCourses();
 
@@ -430,18 +420,23 @@ public class DatabaseMigrationConfig {
         }
     }
 
-    private void ensureSoleCeoAccount() {
-        try {
-            jdbcTemplate.update(
-                    "UPDATE users SET role = 'ADMIN' WHERE role = 'OWNER' AND LOWER(email) <> 'example@qq.com'"
-            );
-            jdbcTemplate.update(
-                    "UPDATE users SET role = 'OWNER', status = 'ACTIVE', vip = 0, vip_level = 0, vip_expire_time = NULL WHERE LOWER(email) = 'example@qq.com'"
-            );
-            log.info("唯一官方顶级管理员 (CEO: example@qq.com) 权限定标完成");
-        } catch (Exception e) {
-            log.warn("ensureSoleCeoAccount 执行跳过: {}", e.getMessage());
+    private void migrateLegacyVipColumn() {
+        Integer legacy = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'users'
+                  AND column_name = 'vip' AND data_type IN ('char', 'varchar')
+                """, Integer.class);
+        if (!Integer.valueOf(1).equals(legacy)) return;
+        Long unknown = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM users
+                WHERE vip IS NOT NULL AND LOWER(TRIM(vip)) NOT IN ('0', '1', 'free')
+                """, Long.class);
+        if (!Long.valueOf(0).equals(unknown)) {
+            log.warn("存在无法识别的会员标记，已跳过旧版 VIP 字段转换");
+            return;
         }
+        jdbcTemplate.update("UPDATE users SET vip = '0' WHERE vip IS NULL OR LOWER(TRIM(vip)) = 'free'");
+        jdbcTemplate.execute("ALTER TABLE users MODIFY COLUMN vip INT DEFAULT 0 COMMENT '是否为VIP: 0=否, 1=是'");
     }
 
     private void seedDefaultVideoCourses() {

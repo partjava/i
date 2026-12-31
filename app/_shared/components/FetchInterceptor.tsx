@@ -21,33 +21,22 @@ export default function FetchInterceptor() {
     isPatched = true;
 
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      // 判断是否是 /api/ 请求（需要注入 token）
-      const url = input instanceof Request ? input.url : String(input);
-      const isApiRequest = url.startsWith('/api/') || url.includes('localhost:8080');
+      const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+      const api = (url.origin === window.location.origin || url.origin === 'http://localhost:8080')
+        && url.pathname.startsWith('/api/');
+      if (!api) return originalFetch(input, init);
+      const token = getToken();
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+      const usesSession = token && headers.get('Authorization') === `Bearer ${token}`;
+      const response = await originalFetch(input, token ? { ...init, headers } : init);
 
-      let finalInit = init ?? {};
-
-      if (isApiRequest) {
-        const token = getToken();
-        if (token) {
-          const headers = new Headers(finalInit.headers);
-          if (!headers.has('Authorization')) {
-            headers.set('Authorization', `Bearer ${token}`);
-          }
-          finalInit = {
-            ...finalInit,
-            headers,
-          };
-        }
+      // 旧会话的响应不得改变当前登录状态，也不能交给新账号的页面处理。
+      if (usesSession && token !== getToken()) {
+        throw new DOMException('登录状态已变更', 'AbortError');
       }
-
-      const response = await originalFetch(input, finalInit);
-
-      // 处理 401：仅当本地持有 token 且已过期/无效时，自动登出并跳转登录页
-      if (response.status === 401 && isApiRequest && getToken()) {
-        // 排除登录/注册接口本身
-        const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
-        if (!isAuthEndpoint) {
+      if (response.status === 401 && usesSession) {
+        if (!['/api/auth/login', '/api/auth/register'].includes(url.pathname)) {
           logout();
           if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/login')) {
             window.location.href = authHref('/auth/login', { expired: 'true' });

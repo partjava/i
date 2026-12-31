@@ -23,3 +23,8 @@ export function worldMetrics(stats: Record<string, any>) {
       : Math.round((stats.learning?.totalStudyTime ?? 0) / 6) / 10 || stats.studyHours || 0,
   };
 }
+
+export function nextLocalDayDelay(now: Date) {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.max(1, next.getTime() - now.getTime());
+}

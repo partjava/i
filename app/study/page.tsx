@@ -73,27 +73,27 @@ export default function StudyPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Link
+                <Link prefetch={false}
                   href="/knowledge-graph?mode=atlas"
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold text-xs bg-brand-primary text-content-inverse hover:bg-brand-hover shadow-sm transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#D4AD72]" />
                   <span>IT 发展演进</span>
                 </Link>
-                <Link
+                <Link prefetch={false}
                   href="/study/manage"
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold text-xs text-white bg-emerald-600/90 hover:bg-emerald-600 shadow-sm transition-all"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>新增课程</span>
                 </Link>
-                <Link
+                <Link prefetch={false}
                   href="/knowledge-graph"
                   className="px-3 py-1.5 rounded-xl font-semibold text-xs text-content-primary bg-white/80 dark:bg-white/10 hover:border-[#D4AD72]/60 border border-line-subtle backdrop-blur-sm transition-all"
                 >
                   全栈知识图谱
                 </Link>
-                <Link
+                <Link prefetch={false}
                   href="/code/editor"
                   className="px-3 py-1.5 rounded-xl font-semibold text-xs text-content-secondary hover:text-content-primary bg-white/80 dark:bg-white/10 hover:border-[#D4AD72]/60 border border-line-subtle backdrop-blur-sm transition-all"
                 >
@@ -108,7 +108,7 @@ export default function StudyPage() {
         {!(category && topic) && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             {ATLAS_SHORTCUTS.map((item) => (
-              <Link
+              <Link prefetch={false}
                 key={item.id}
                 href={`/knowledge-graph?mode=atlas&domain=${item.id}`}
                 className="group px-3 py-2 rounded-xl bg-white/85 dark:bg-[#151921]/85 backdrop-blur-md border border-line-subtle hover:border-[#D4AD72]/65 hover:bg-white dark:hover:bg-[#192234] shadow-xs transition-all flex items-center justify-between gap-2"

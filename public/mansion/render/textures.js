@@ -828,7 +828,7 @@
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '600 19px "Microsoft YaHei UI", sans-serif';
         ctx.fillText('学习热力图', 64, 132);
-        const now = new Date();
+        const now = d.calendarDay ? new Date(d.calendarDay) : new Date();
         const dateLabel = (ago) => {
           const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago);
           return (date.getMonth() + 1) + '/' + date.getDate();

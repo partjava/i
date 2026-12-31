@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { compressAvatar, readProfileResponse, saveProfileAvatar, getAchievementSummary } from './profile-client';
 import styles from './page.module.css';
+import { getToken, matchesSession, setToken } from '@shared/lib/auth-client';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
 import { useUser } from '@shared/providers/UserProvider';
@@ -136,9 +137,7 @@ export default function ProfilePage() {
   const [isGuest, setIsGuest] = useState(false);
 
   const effectiveVipLevel = getEffectiveVipLevel(
-    user ?? {
-      role: session?.user?.role,
-    }
+    user ?? session?.user
   );
 
   const handleExportData = async () => {
@@ -273,7 +272,6 @@ export default function ProfilePage() {
   // 检查登录状态（基于 JWT token）
   const checkSession = async () => {
     if (status === 'unauthenticated') return true;
-    const { getToken } = await import('@shared/lib/auth-client');
     return !!getToken();
   };
 
@@ -693,7 +691,9 @@ export default function ProfilePage() {
   // 从数据库加载真实成就数据
 
   const handleFormSubmit = async (values: ProfileFormData) => {
-    if (uploading || saving) return;
+    if (uploading || saving || !session?.user) return;
+    const token = getToken();
+    if (!matchesSession(session.user.id, token)) return;
     setSaving(true);
     try {
       // 处理技能标签 - 确保是数组格式
@@ -715,8 +715,8 @@ export default function ProfilePage() {
 
       const updatedProfile = await readProfileResponse<{ user?: Partial<ProfileFormData>; token?: string }>(response);
 
+      if (!matchesSession(session.user.id, token)) return;
       if (updatedProfile.token) {
-        const { setToken } = await import('@shared/lib/auth-client');
         setToken(updatedProfile.token);
       }
 
@@ -758,9 +758,17 @@ export default function ProfilePage() {
       message.error('图片大小不能超过5MB');
       return;
     }
+    if (!session?.user) return;
+    const token = getToken();
+    const current = () => matchesSession(session.user.id, token);
+    if (!current()) return;
     setUploading(true);
     try {
-      const image = await saveProfileAvatar(await compressAvatar(file));
+      const image = await saveProfileAvatar(await compressAvatar(file), async (input, init) => {
+        if (!current()) throw new DOMException('登录状态已变更', 'AbortError');
+        return fetch(input, init);
+      });
+      if (!current()) return;
       // 头像独立保存，保留表单中未提交的文字和技能。
       setProfileForm(previous => ({ ...previous, image }));
       form.setFieldValue('image', image);

@@ -1,5 +1,6 @@
 'use client';
 
+import { watchSession } from '@shared/lib/auth-client';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Navbar from './Navbar';
@@ -25,6 +26,8 @@ interface RootLayoutClientProps {
 }
 
 export default function RootLayoutClient({ children }: RootLayoutClientProps) {
+  const [identityVersion, setIdentityVersion] = useState(0);
+  useEffect(() => watchSession(() => setIdentityVersion(version => version + 1)), []);
   const [ambientFlow, setAmbientFlow] = useState(true);
   const [worldMounted, setWorldMounted] = useState(false);
   const pathname = usePathname() || '/';
@@ -156,7 +159,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
     <NextAuthSessionProvider>
       <StudyContentPageProvider>
         <FetchInterceptor />
-        <UserProvider>
+        <UserProvider key={identityVersion}>
           <PWAProvider />
           <VisitorBeacon />
           <DevTools />
