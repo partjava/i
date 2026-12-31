@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import { message } from 'antd';
 import EyePet from '@shared/components/EyePet';
 import BrandLogo from '@shared/components/BrandLogo';
@@ -149,13 +149,13 @@ export default function ForgotPasswordPage() {
         )}
 
         <div className="mt-6 pt-5 border-t border-line-subtle flex items-center justify-between text-xs text-content-secondary">
-          <Link
+          <AuthLink
             href="/auth/login"
             className="inline-flex items-center gap-1.5 text-brand-primary hover:underline font-semibold transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>返回账号登录</span>
-          </Link>
+          </AuthLink>
           <span className="flex items-center gap-1 text-content-muted">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
             <span>SSL 加密传输</span>

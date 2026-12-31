@@ -7,6 +7,7 @@
  * 同时处理 401 响应自动登出并跳转登录页。
  */
 
+import { authHref } from '@shared/lib/auth-return';
 import { useEffect } from 'react';
 import { getToken, logout } from '@shared/lib/auth-client';
 
@@ -49,7 +50,7 @@ export default function FetchInterceptor() {
         if (!isAuthEndpoint) {
           logout();
           if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/login')) {
-            window.location.href = '/auth/login?expired=true';
+            window.location.href = authHref('/auth/login', { expired: 'true' });
           }
         }
       }

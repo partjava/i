@@ -1,7 +1,9 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import {
   ArrowRight,
   Award,
@@ -162,7 +164,7 @@ export default function VipCenterPage() {
   const openApplyModal = (level: number) => {
     if (!session?.user) {
       message.info('请先登录后再提交会员申请');
-      window.location.href = '/auth/login?callbackUrl=/vip';
+      window.location.href = authHref();
       return;
     }
     if (identity.isOfficial) {
@@ -336,13 +338,13 @@ export default function VipCenterPage() {
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               ) : !session?.user ? (
-                <Link
-                  href="/auth/login?callbackUrl=/vip"
+                <AuthLink
+                  href="/auth/login"
                   className="mt-1 w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#D4AD72] text-[#0E1116] text-xs font-bold hover:bg-[#e2be84] transition-colors"
                 >
                   <span>登录后提交会员申请</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+                </AuthLink>
               ) : null}
             </div>
           </div>
@@ -580,12 +582,12 @@ export default function VipCenterPage() {
                   : '当前身份：官方管理员（CEO 特任共享顶级权益 · 撤职收回）'}
               </span>
             ) : !session?.user ? (
-              <Link
-                href="/auth/login?callbackUrl=/vip"
+              <AuthLink
+                href="/auth/login"
                 className="shrink-0 px-4 py-2 rounded-xl bg-surface-muted border border-line-subtle text-xs font-semibold text-content-primary"
               >
                 登录后查看资格
-              </Link>
+              </AuthLink>
             ) : officialEligibility.eligible ? (
               <button
                 type="button"

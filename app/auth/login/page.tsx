@@ -1,8 +1,9 @@
 'use client';
 
+import { loginDestination } from '@shared/lib/auth-return';
 import React, { useState, useEffect, Suspense, useRef, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import AuthLink from '@shared/components/AuthLink';
 import { useAuth } from '@shared/hooks/useAuth';
 import { message, Modal } from 'antd';
 import EyePet from '@shared/components/EyePet';
@@ -39,11 +40,11 @@ function LoginStatusChecker({ onPrefillUsername }: { onPrefillUsername: (u: stri
     }
     const msg = searchParams.get('message');
     if (msg) {
-      message.success({ content: decodeURIComponent(msg), key: 'session_msg' });
+      message.success({ content: msg, key: 'session_msg' });
     }
     const prefill = searchParams.get('username');
     if (prefill) {
-      onPrefillUsername(decodeURIComponent(prefill));
+      onPrefillUsername(prefill);
     }
     if (typeof window !== 'undefined') {
       localStorage.removeItem('user_data');
@@ -67,7 +68,6 @@ function LoginStatusChecker({ onPrefillUsername }: { onPrefillUsername: (u: stri
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const { data: session, status, signIn } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -83,8 +83,11 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (status === 'authenticated' && session?.user) router.push('/');
-  }, [session, status, router]);
+    if (status !== 'authenticated' || !session?.user || loading) return;
+    const target = loginDestination(window.location.search);
+    const timer = window.setTimeout(() => window.location.replace(target), loginSuccess ? 320 : 0);
+    return () => window.clearTimeout(timer);
+  }, [status, session, loading, loginSuccess]);
 
   const executeLogin = async (account: string, password: string) => {
     if (!account || !password) {
@@ -100,10 +103,6 @@ export default function LoginPage() {
       } else if (result?.success) {
         setLoginSuccess(true);
         message.success({ content: '欢迎回来！登录成功', key: 'login_ok' });
-        await new Promise((r) => setTimeout(r, 320));
-        const params = new URLSearchParams(window.location.search);
-        const redirectTarget = params.get('callbackUrl') || params.get('redirect') || '/';
-        window.location.href = redirectTarget.startsWith('/') ? redirectTarget : '/';
       }
     } catch {
       setError('登录失败，请稍后重试');
@@ -261,12 +260,12 @@ export default function LoginPage() {
             </h2>
             <p className="mt-1.5 text-content-secondary text-sm">
               还没有 禾硙 账号？{' '}
-              <Link
+              <AuthLink
                 href="/auth/register"
                 className="text-brand-primary hover:underline transition-colors font-semibold underline-offset-4"
               >
                 立即免费注册 →
-              </Link>
+              </AuthLink>
             </p>
           </div>
 
@@ -361,12 +360,12 @@ export default function LoginPage() {
                   保持登录状态
                 </span>
               </label>
-              <Link
+              <AuthLink
                 href="/auth/forgot-password"
                 className="text-brand-primary hover:underline font-medium transition-colors"
               >
                 忘记密码？
-              </Link>
+              </AuthLink>
             </div>
 
             {/* 主登录按钮 */}

@@ -1,5 +1,6 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -102,7 +103,7 @@ export default function VipModal({
     if (!session?.user) {
       message.info('请先登录后再申请会员');
       onClose();
-      window.location.href = '/auth/login?callbackUrl=/vip';
+      window.location.href = authHref();
       return;
     }
     if (identity.isOfficial) {

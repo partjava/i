@@ -1,5 +1,6 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { compressAvatar, readProfileResponse, saveProfileAvatar, getAchievementSummary } from './profile-client';
@@ -142,7 +143,7 @@ export default function ProfilePage() {
 
   const handleExportData = async () => {
     if (isGuest) {
-      router.push('/auth/login?callbackUrl=/profile');
+      router.push(authHref());
       return;
     }
     if (effectiveVipLevel < 1) {
@@ -557,7 +558,7 @@ export default function ProfilePage() {
           refreshData();
         } else {
           // 会话无效，尝试重新登录
-          router.push('/auth/login');
+          router.push(authHref());
         }
       });
     }
@@ -786,7 +787,7 @@ export default function ProfilePage() {
       // 添加延迟确保消息显示
       setTimeout(() => {
         // 使用window.location而不是router，确保完全刷新
-        window.location.href = '/auth/login?logout=' + new Date().getTime();
+        window.location.href = authHref('/auth/login', { logout: String(Date.now()) });
       }, 1000);
     } catch (error) {
       console.error('退出失败', error);
@@ -794,7 +795,7 @@ export default function ProfilePage() {
       
       // 出错时仍然尝试强制刷新
       setTimeout(() => {
-        window.location.href = '/auth/login?error=logout&time=' + new Date().getTime();
+        window.location.href = authHref('/auth/login', { error: 'logout', time: String(Date.now()) });
       }, 1000);
     }
   };
@@ -879,14 +880,14 @@ export default function ProfilePage() {
             </Link>
             <button
               type="button"
-              onClick={() => router.push('/auth/register')}
+              onClick={() => router.push(authHref('/auth/register'))}
               className="px-4 py-2 rounded-xl border border-line-subtle bg-white dark:bg-white/10 hover:bg-surface-muted text-xs font-semibold text-content-primary transition-[background-color,transform] duration-150 active:scale-[0.97]"
             >
               免费注册
             </button>
             <button
               type="button"
-              onClick={() => router.push('/auth/login?callbackUrl=/profile')}
+              onClick={() => router.push(authHref())}
               className="px-5 py-2 rounded-xl font-semibold text-xs text-white bg-[#1B3B6F] hover:bg-[#234987] border border-[#D4AD72]/40 shadow-sm transition-[background-color,transform] duration-150 active:scale-[0.97]"
             >
               立即登录

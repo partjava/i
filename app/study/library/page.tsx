@@ -1,7 +1,9 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import { useRouter } from 'next/navigation';
 import {
   Library,
@@ -154,7 +156,7 @@ export default function PdfLibraryPage() {
 
   const checkPdfUploadAccess = (incomingCount = 1): boolean => {
     if (status !== 'authenticated') {
-      router.push('/auth/login?callbackUrl=/study/library');
+      router.push(authHref());
       return false;
     }
     if (effectiveVipLevel < 1) {
@@ -177,7 +179,7 @@ export default function PdfLibraryPage() {
 
   const handleFiles = async (fileList: FileList | File[]) => {
     if (status !== 'authenticated') {
-      router.push('/auth/login?callbackUrl=/study/library');
+      router.push(authHref());
       return;
     }
     const files = Array.from(fileList).filter(
@@ -488,13 +490,13 @@ export default function PdfLibraryPage() {
               </button>
             </>
           ) : (
-            <Link
-              href="/auth/login?callbackUrl=/study/library"
+            <AuthLink
+              href="/auth/login"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#192231] text-[#F2EDE4] text-xs font-medium border border-[#D4AD72]/40 hover:bg-[#232E40] transition-colors shadow-sm"
             >
               <LogIn className="w-3.5 h-3.5 text-[#D4AD72]" />
               <span>登录导入私人书籍 & 保存批注</span>
-            </Link>
+            </AuthLink>
           )}
 
           <input
@@ -606,12 +608,12 @@ export default function PdfLibraryPage() {
               当前为试阅浏览模式，下方已为你收录多本开源经典计算机/AI 书籍；登录后还可导入私人 PDF、保存图钉批注与书签。
             </span>
           </div>
-          <Link
-            href="/auth/login?callbackUrl=/study/library"
+          <AuthLink
+            href="/auth/login"
             className="text-xs font-semibold text-[#B45309] dark:text-[#D4AD72] hover:underline shrink-0"
           >
             立即登录 →
-          </Link>
+          </AuthLink>
         </div>
       )}
 

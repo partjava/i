@@ -1,4 +1,5 @@
 'use client';
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, createContext, useContext, useMemo } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
@@ -610,7 +611,7 @@ export default function NoteDetailPage() {
   useEffect(() => {
     // 获取笔记后再检查权限，而不是立即重定向
     if (status === 'unauthenticated' && note && !note.isPublic) {
-      router.push('/auth/login');
+      router.push(authHref());
     }
   }, [status, router, note]);
 
@@ -680,8 +681,7 @@ export default function NoteDetailPage() {
   }
   
   // 未登录用户只能查看公开笔记
-  if (!session && (!note.isPublic)) {
-    router.push('/auth/login');
+  if (!session && !note.isPublic) {
     return null;
   }
 

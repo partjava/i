@@ -57,6 +57,29 @@ public class UserController {
         return user;
     }
 
+    /** 浮光屿只需要最近记录的标题和跳转标识，不返回正文、封面或其他人的阅读记录。 */
+    @GetMapping("/world-summary")
+    public ApiResponse<Map<String, Object>> worldSummary() {
+        Long uid = getCurrentUser().getId();
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("userId", uid);
+        jdbcTemplate.queryForList("""
+                SELECT id, title FROM notes WHERE author_id = ?
+                ORDER BY COALESCE(updated_at, created_at) DESC, id DESC LIMIT 1
+                """, uid).stream().findFirst().ifPresent(note -> summary.put("latestNote", note));
+        jdbcTemplate.queryForList("""
+                SELECT id, title FROM pdf_books WHERE user_id = ?
+                AND (last_read_at IS NOT NULL OR reading_seconds > 0)
+                ORDER BY COALESCE(last_read_at, updated_at) DESC, id DESC LIMIT 1
+                """, uid).stream().findFirst().ifPresent(book -> summary.put("lastBook", book));
+        summary.put("challengePassed", jdbcTemplate.queryForObject("""
+                SELECT COUNT(DISTINCT s.challenge_id) FROM challenge_submissions s
+                JOIN star_challenges c ON c.id = s.challenge_id
+                WHERE s.user_id = ? AND s.status = 'ACCEPTED' AND c.status = 'published'
+                """, Long.class, uid));
+        return ApiResponse.success(summary);
+    }
+
     // 1. 获取学员的 365 天学习打卡与笔记日历热力图数据
     @GetMapping("/learning-stats")
     public ApiResponse<LearningStatsResp> getLearningStats() {

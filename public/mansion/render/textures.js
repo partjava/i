@@ -510,10 +510,10 @@
 
         // Bottom 4 frosted KPI cards
         const kpis = [
-          ['课程章节', String(d.chaptersCount || 518), '#6DB89C'],
-          ['算法演示', String(d.algosCount || 54), '#78B6D9'],
-          ['星图关卡', `${d.challengesCount || 215}+`, '#D4AD72'],
-          ['学习伙伴', `${d.platformUsers || 100}+`, '#A99AE0'],
+          ['课程章节', String(d.chaptersCount || '—'), '#6DB89C'],
+          ['算法演示', String(d.algosCount ?? '—'), '#78B6D9'],
+          ['星图关卡', `${d.challengesCount ?? '—'}`, '#D4AD72'],
+          ['学习伙伴', `${d.platformUsers ?? '—'}`, '#A99AE0'],
         ];
         kpis.forEach(([label, val, col], idx) => {
           const x = 68 + idx * 290;
@@ -819,7 +819,8 @@
         drawRoundRect(ctx, w - 216, 38, 168, 38, 19); ctx.fill();
         ctx.fillStyle = d.loggedIn ? '#6EE7B7' : '#F3D7A5';
         ctx.font = '600 17px "Microsoft YaHei UI", sans-serif';
-        ctx.fillText(d.loggedIn ? '● 实时同步' : '○ 访客预览', w - 184, 63);
+        ctx.fillText(!d.loggedIn ? '○ 访客预览' : d.syncState === 'ready' ? '● 已同步'
+          : d.syncState === 'partial' ? '○ 部分未同步' : '○ 同步中', w - 184, 63);
 
         // Top-left card: 26×7 rounded GitHub heatmap
         ctx.fillStyle = 'rgba(255,255,255,0.04)';
@@ -827,23 +828,22 @@
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '600 19px "Microsoft YaHei UI", sans-serif';
         ctx.fillText('学习热力图', 64, 132);
-        const months = ['7月', '8月', '9月', '10月', '11月', '12月'];
+        const now = new Date();
+        const dateLabel = (ago) => {
+          const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago);
+          return (date.getMonth() + 1) + '/' + date.getDate();
+        };
         ctx.fillStyle = '#64748B';
         ctx.font = '400 14px "Microsoft YaHei UI", sans-serif';
-        months.forEach((m, i) => ctx.fillText(m, 64 + i * 96, 158));
+        for (let col = 0; col < 26; col += 5) {
+          ctx.fillText(dateLabel(181 - col * 7), 64 + col * 22, 158);
+        }
 
-        const palette = ['#1E293B', '#0F4C4C', '#147A6E', '#10B981', '#5EEAD4', '#E5C38A'];
+        const palette = ['#1E293B', '#0F4C4C', '#147A6E', '#10B981', '#5EEAD4'];
         const heat = Array.isArray(d.heatmap) ? d.heatmap : [];
         for (let r = 0; r < 7; r++) {
           for (let col = 0; col < 26; col++) {
-            const idx = r * 26 + col;
-            let lv;
-            if (heat.length > 0) {
-              lv = Math.min(5, Math.max(0, Number(heat[idx % heat.length]) || 0));
-            } else {
-              const hval = Math.abs(Math.sin(r * 12.9898 + col * 78.233 + 1.7) * 43758.5453) % 1;
-              lv = hval < 0.24 ? 0 : hval < 0.48 ? 1 : hval < 0.70 ? 2 : hval < 0.86 ? 3 : hval < 0.95 ? 4 : 5;
-            }
+            const lv = Math.min(4, Math.max(0, Math.trunc(heat[col * 7 + r] || 0)));
             ctx.fillStyle = palette[lv];
             drawRoundRect(ctx, 64 + col * 22, 172 + r * 22, 17, 17, 4);
             ctx.fill();
@@ -855,10 +855,12 @@
         drawRoundRect(ctx, 678, 96, 306, 250, 18); ctx.fill();
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '600 19px "Microsoft YaHei UI", sans-serif';
-        ctx.fillText('五维能力分布', 704, 130);
+        ctx.fillText('学习足迹 · 累计', 704, 130);
         const rcx = 831, rcy = 242, rr = 62;
-        const labels = ['算法', '系统', 'AI', '工程', '实战'];
-        const vals = [0.78, 0.66, 0.85, 0.72, 0.80];
+        const counts = [d.studyHours, d.notesCount, d.badgesCount, d.challengePassed, d.streakDays];
+        const labels = ['小时', '笔记', '徽章', '通关', '连续天数'];
+        // 各维度独立使用饱和曲线，标签显示原始数值。
+        const vals = counts.map(value => (value || 0) / ((value || 0) + 10));
         ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.2;
         [0.4, 0.7, 1.0].forEach((sc) => {
           ctx.beginPath();
@@ -887,7 +889,7 @@
           ctx.fillStyle = '#CBD5E1';
           ctx.font = '500 14px "Microsoft YaHei UI", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(lb, rcx + Math.cos(a) * (rr + 22), rcy + Math.sin(a) * (rr + 20) + 5);
+          ctx.fillText(lb + " " + (counts[i] ?? 0), rcx + Math.cos(a) * (rr + 25), rcy + Math.sin(a) * (rr + 20) + 5);
         });
         ctx.textAlign = 'left';
 
@@ -897,8 +899,10 @@
         ctx.fillStyle = '#CBD5E1';
         ctx.font = '600 19px "Microsoft YaHei UI", sans-serif';
         ctx.fillText('近七日专注曲线', 64, 404);
-        const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-        const pts = [528, 494, 510, 466, 478, 444, 456];
+        const days = Array.from({ length: 7 }, (_, i) => dateLabel(6 - i));
+        const seconds = days.map((_, i) => d.weekSeconds?.[i] || 0);
+        const peak = Math.max(60, ...seconds);
+        const pts = seconds.map(value => 578 - 128 * value / peak);
         const areaG = ctx.createLinearGradient(0, 430, 0, 580);
         areaG.addColorStop(0, 'rgba(52,211,153,0.34)');
         areaG.addColorStop(1, 'rgba(52,211,153,0.0)');
@@ -923,6 +927,10 @@
           ctx.font = '400 14px "Microsoft YaHei UI", sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(dy, px, 608);
+          if (seconds[i]) {
+            ctx.fillStyle = '#CBD5E1';
+            ctx.fillText(seconds[i] < 60 ? '<1分' : Math.round(seconds[i] / 60) + '分', px, pts[i] - 14);
+          }
         });
         ctx.textAlign = 'left';
 
@@ -1065,9 +1073,9 @@
       return createLiveScreen('challengeMirror', 512, 1024, (ctx, w, h, data) => {
         const d = data || {};
         const passed = Number(d.challengePassed ?? 0);
-        const total = Number(d.challengesCount ?? 215);
+        const total = d.challengesCount ?? '—';
         const stage = Math.min(11, Math.max(1, Number(d.challengeStage ?? (Math.floor(passed / 18) + 1))));
-        const ratio = Math.min(1, Math.max(0.08, total > 0 ? passed / total : 0.12));
+        const ratio = Math.min(1, Math.max(0, total > 0 ? passed / total : 0));
 
         const g = ctx.createLinearGradient(0, 0, 0, h);
         g.addColorStop(0, '#0D1B32');
@@ -1197,8 +1205,8 @@
 
         // Bottom 3 quick glass tiles
         const tiles = [
-          [`书院 ${d.chaptersCount || 518} 节`, '随时继续阅读', '#7DD3FC'],
-          [`${d.algosCount || 54} 项算法`, '立体动态演练', '#E5C38A'],
+          [`书院 ${d.chaptersCount || '—'} 节`, '随时继续阅读', '#7DD3FC'],
+          [`${d.algosCount ?? '—'} 项算法`, '立体动态演练', '#E5C38A'],
           ['禾硙在线', '点击随时问答', '#6EE7B7'],
         ];
         tiles.forEach(([t1, t2, col], i) => {
@@ -1235,7 +1243,7 @@
         ctx.fillText('星海知识图谱', 48, 66);
         ctx.fillStyle = '#E5C38A';
         ctx.font = '500 18px "Microsoft YaHei UI", sans-serif';
-        ctx.fillText(`${d.chaptersCount || 518} 节点  ·  ${d.algosCount || 54} 算法演示`, w - 270, 64);
+        ctx.fillText(`${d.chaptersCount || '—'} 节点  ·  ${d.algosCount ?? '—'} 算法演示`, w - 270, 64);
 
         // Left constellation map
         const cx = 316, cy = 276;

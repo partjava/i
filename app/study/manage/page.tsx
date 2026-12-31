@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import {
   ArrowLeft,
   BookOpen,
@@ -581,13 +582,13 @@ export default function CourseManagePage() {
               内置 467 节默认系统课程保持稳定运行；登录后即可在此自由添加新学科、零代码新增课程与章节，并全部保存到 MySQL 数据库中。
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <Link
-                href="/auth/login?callbackUrl=/study/manage"
+              <AuthLink
+                href="/auth/login"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-primary hover:bg-brand-hover text-content-inverse text-xs font-semibold shadow-sm transition"
               >
                 <LogIn className="w-4 h-4" />
                 <span>登录后开始新增学科与课程</span>
-              </Link>
+              </AuthLink>
               <Link
                 href="/study"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-muted text-content-primary border border-line-subtle text-xs font-medium hover:bg-brand-soft transition"

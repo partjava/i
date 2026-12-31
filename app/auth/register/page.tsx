@@ -1,8 +1,9 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import { Modal } from 'antd';
 import EyePet from '@shared/components/EyePet';
 import BrandLogo from '@shared/components/BrandLogo';
@@ -111,7 +112,7 @@ export default function RegisterPage() {
       if (res.ok && data?.success !== false) {
         setRegSuccess(true);
         router.push(
-          `/auth/login?message=${encodeURIComponent('注册成功，请登录')}&username=${encodeURIComponent(cleanUsername)}`
+          authHref('/auth/login', { message: '注册成功，请登录', username: cleanUsername })
         );
       } else {
         setError(data?.message || data?.error || '注册失败，请检查填写信息后重试');
@@ -246,12 +247,12 @@ export default function RegisterPage() {
             </h2>
             <p className="mt-1 text-content-secondary text-sm">
               已有 禾硙 账号？{' '}
-              <Link
+              <AuthLink
                 href="/auth/login"
                 className="text-brand-primary hover:underline transition-colors font-semibold underline-offset-4"
               >
                 直接登录 →
-              </Link>
+              </AuthLink>
             </p>
           </div>
 

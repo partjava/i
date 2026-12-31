@@ -1,5 +1,6 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -105,7 +106,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     const user = getStoredUser();
     if (!user || (user.role !== 'ADMIN' && user.role !== 'OWNER')) {
-      router.replace('/auth/login?expired=true');
+      router.replace(user ? '/' : authHref('/auth/login', { expired: 'true' }));
       return;
     }
     setCurrentUser(user);

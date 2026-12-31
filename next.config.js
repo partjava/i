@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 基础开发与性能配置
+  env: { NEXT_PUBLIC_COURSE_PAGES: String(require('./app/_shared/data/rag-index.json').docCount) },
   reactStrictMode: true,       // 开发环境下启用React严格模式，帮助发现问题
   swcMinify: true,             // 生产环境使用SWC压缩，提升构建速度
   

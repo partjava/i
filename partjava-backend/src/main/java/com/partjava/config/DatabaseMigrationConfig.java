@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -17,8 +18,15 @@ public class DatabaseMigrationConfig {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Value("${spring.datasource.hikari.read-only:false}")
+    private boolean readOnly;
+
     @PostConstruct
     public void migrate() {
+        if (readOnly) {
+            log.info("只读数据源，跳过数据库自动迁移和初始数据写入");
+            return;
+        }
         log.info("开始执行数据库 DDL 自动迁移...");
         try {
             // 1. 创建 challenge_quizzes 表

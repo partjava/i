@@ -1,5 +1,6 @@
 'use client';
 
+import { authHref } from '@shared/lib/auth-return';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -733,7 +734,7 @@ export default function AIAssistantPage() {
   const handleSaveAsNote = async () => {
     if (!targetArtifactMsg?.content) return;
     if (!isAuthenticated) {
-      router.push('/auth/login?callbackUrl=/tools/ai-assistant');
+      router.push(authHref());
       return;
     }
     if (effectiveVipLevel < 2) {

@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest';
+import { worldCalendar, worldMetrics } from './world-learning';
+
+it('aligns sparse days across a year boundary without repeating data', () => {
+  const cal = worldCalendar([
+    { date: '2026-01-01', level: 4, duration: 120 },
+    { date: '2025-12-29', level: 3, duration: 20 },
+    { date: '2025-12-31', level: 1, duration: 80 },
+  ], new Date(2026, 0, 1));
+  expect(cal.heatmap).toHaveLength(182);
+  expect(cal.heatmap.slice(-4)).toEqual([3, 0, 1, 4]);
+  expect(cal.weekSeconds).toEqual([0, 0, 0, 20, 0, 80, 120]);
+  expect(cal.streakDays).toBe(2);
+  expect(cal.todayStudyMinutes).toBe(2);
+  expect(worldCalendar([]).heatmap.every(n => n === 0)).toBe(true);
+});
+
+it('uses earned badges and seconds before rounded minutes', () => {
+  expect(worldMetrics({ notes: { total: 9 }, achievements: { total: 12, earned: 2 },
+    learning: { totalStudyTimeSeconds: 5400, totalStudyTime: 89 } }))
+    .toEqual({ notesCount: 9, badgesCount: 2, studyHours: 1.5 });
+  expect(worldMetrics({ learning: { totalStudyTime: 120 } }).studyHours).toBe(2);
+});

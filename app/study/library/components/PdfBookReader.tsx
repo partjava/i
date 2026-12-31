@@ -9,6 +9,7 @@ import {
   useMemo,
 } from 'react';
 import Link from 'next/link';
+import AuthLink from '@shared/components/AuthLink';
 import {
   ArrowLeft,
   Bookmark,
@@ -1078,9 +1079,9 @@ export default function PdfBookReader({ bookId }: { bookId: number }) {
           <div className="mb-3 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
             <span>{authNotice}</span>
             <div className="flex items-center gap-2">
-              <Link href={`/auth/login?callbackUrl=/study/library/${bookId}`} className="underline font-semibold">
+              <AuthLink href="/auth/login" className="underline font-semibold">
                 去登录
-              </Link>
+              </AuthLink>
               <button type="button" onClick={() => setAuthNotice(null)} className="opacity-70 hover:opacity-100">
                 关闭
               </button>

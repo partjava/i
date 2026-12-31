@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { useUser } from '../providers/UserProvider';
+import { worldCalendar, worldMetrics } from '../lib/world-learning';
 import { getEffectiveVipLevel } from '../lib/vip-tiers';
 import { readWorldActivity } from '../lib/world-activity';
 import { ALGORITHM_REGISTRY } from './visualizer/registry';
@@ -22,7 +22,9 @@ interface MansionSyncPayload {
   defaultWorldHome: boolean;
   initialFocus?: string;
   platformUsers?: number;
-  challengesCount: number;
+  challengesCount?: number;
+  weekSeconds?: number[];
+  syncState?: 'pending' | 'partial' | 'ready';
   algosCount: number;
   chaptersCount: number;
   studyHours: number;
@@ -44,6 +46,7 @@ interface MansionSyncPayload {
 function unwrapData(raw: unknown): Record<string, any> | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, any>;
+  if (obj.success === false) return null;
   if (obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)) {
     return obj.data as Record<string, any>;
   }
@@ -57,9 +60,8 @@ const DEFAULT_SYNC_PAYLOAD: MansionSyncPayload = {
   vipLevel: 0,
   isAdmin: false,
   defaultWorldHome: false,
-  challengesCount: 215,
   algosCount: ALGORITHM_REGISTRY.length,
-  chaptersCount: 518,
+  chaptersCount: Number(process.env.NEXT_PUBLIC_COURSE_PAGES),
   studyHours: 0,
   todayStudyMinutes: 0,
   notesCount: 0,
@@ -74,7 +76,7 @@ const LOAD_TIMEOUT_MS = 35000;
 export default function MansionWorldHost({ active }: { active: boolean }) {
   const router = useRouter();
   const { data: session, status } = useAuth();
-  const { user } = useUser();
+  const account = status === 'authenticated' ? session?.user : undefined;
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const readyRef = useRef(false);
@@ -90,8 +92,8 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   const currentFocusRef = useRef<string | null>(initialFocusRef.current);
   const [iframeSrc, setIframeSrc] = useState(() =>
     initialFocusRef.current
-      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261231b`
-      : '/mansion/index.html?v=20261231b'
+      ? `/mansion/index.html?focus=${encodeURIComponent(initialFocusRef.current)}&v=20261231c`
+      : '/mansion/index.html?v=20261231c'
   );
   const [sleeping, setSleeping] = useState(false);
   const savedView = useRef<string | null>(null);
@@ -105,7 +107,17 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
   const [showSanctuary, setShowSanctuary] = useState(false);
   const [sanctuaryLoaded, setSanctuaryLoaded] = useState(false);
 
-  const [syncData, setSyncData] = useState<MansionSyncPayload>(DEFAULT_SYNC_PAYLOAD);
+  const [settings, setSyncData] = useState<MansionSyncPayload>(DEFAULT_SYNC_PAYLOAD);
+  const [platform, setPlatform] = useState<Partial<MansionSyncPayload>>({});
+  const [snapshot, setSnapshot] = useState<{
+    owner: string;
+    data: Partial<MansionSyncPayload>;
+  }>();
+  const owner = account?.id ? String(account.id) : '';
+  const syncData = useMemo(() => ({
+    ...settings, ...platform,
+    ...(snapshot?.owner === owner ? snapshot.data : {}),
+  }), [settings, platform, snapshot, owner]);
   const syncDataRef = useRef(syncData);
   syncDataRef.current = syncData;
 
@@ -130,206 +142,72 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     }));
   }, []);
 
-  // 并发拉取平台统计与当前登录用户的真实学习数据（按账号隔离，游客零伪造数据）
-  const refreshLearningData = useCallback(async (signal: AbortSignal) => {
-    const nextPatch: Partial<MansionSyncPayload> = {};
-    try {
-      const platRes = await fetch('/api/stats/platform', { cache: 'no-store', signal: typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal });
-      if (platRes.ok) {
-        const d = unwrapData(await platRes.json().catch(() => null));
-        if (d) {
-          if (typeof d.users === 'number') nextPatch.platformUsers = d.users;
-          if (typeof d.challenges === 'number' && d.challenges > 0) {
-            nextPatch.challengesCount = d.challenges;
-          }
-        }
-      }
-    } catch {}
-
-    if (signal.aborted) return;
-    const isLoggedIn = status === 'authenticated' || Boolean(session?.user || user);
-    nextPatch.loggedIn = isLoggedIn;
-
-    if (!isLoggedIn) {
-      const guestActivity = readWorldActivity(null);
-      nextPatch.nickname = '';
-      nextPatch.vipLevel = 0;
-      nextPatch.isAdmin = false;
-      nextPatch.studyHours = 0;
-      nextPatch.todayStudyMinutes = 0;
-      nextPatch.notesCount = 0;
-      nextPatch.badgesCount = 0;
-      nextPatch.streakDays = 0;
-      nextPatch.challengePassed = 0;
-      nextPatch.challengeStage = 1;
-      nextPatch.heatmap = undefined;
-      nextPatch.latestNoteTitle = undefined;
-      nextPatch.latestNoteId = undefined;
-      nextPatch.lastBook = undefined;
-      nextPatch.lastCourse = guestActivity.lastCourse
-        ? { title: guestActivity.lastCourse.title, route: guestActivity.lastCourse.route }
-        : undefined;
-      nextPatch.lastCode = guestActivity.lastCode
-        ? { fileName: guestActivity.lastCode.fileName, language: guestActivity.lastCode.language }
-        : undefined;
-      nextPatch.lastVideo = guestActivity.lastVideo
-        ? {
-            courseTitle: guestActivity.lastVideo.courseTitle,
-            lessonTitle: guestActivity.lastVideo.lessonTitle,
-            route: guestActivity.lastVideo.route,
-          }
-        : undefined;
-      if (!signal.aborted) setSyncData((prev) => ({ ...prev, ...nextPatch }));
+  useEffect(() => {
+    if (!active || status === 'loading') {
+      setSnapshot(prev => prev?.owner === owner ? prev : undefined);
       return;
     }
-
-    const userId = user?.id ?? (session?.user as any)?.id ?? null;
-    const nickname =
-      user?.name ||
-      session?.user?.name ||
-      user?.email?.split('@')[0] ||
-      session?.user?.email?.split('@')[0] ||
-      '';
-    if (nickname) nextPatch.nickname = nickname;
-
-    const activity = readWorldActivity(userId);
-    nextPatch.lastCourse = activity.lastCourse
-      ? { title: activity.lastCourse.title, route: activity.lastCourse.route }
-      : undefined;
-    nextPatch.lastCode = activity.lastCode
-      ? { fileName: activity.lastCode.fileName, language: activity.lastCode.language }
-      : undefined;
-    nextPatch.lastVideo = activity.lastVideo
-      ? {
-          courseTitle: activity.lastVideo.courseTitle,
-          lessonTitle: activity.lastVideo.lessonTitle,
-          route: activity.lastVideo.route,
-        }
-      : undefined;
-
-    const results = await Promise.allSettled([
-      fetch('/api/user/profile', { cache: 'no-store', signal }),
-      fetch('/api/user/stats', { cache: 'no-store', signal }),
-      fetch('/api/user/learning-stats', { cache: 'no-store', signal }),
-      fetch('/api/notes?page=1&limit=1', { cache: 'no-store', signal }),
-      fetch('/api/study/stats', { cache: 'no-store', signal }),
-      fetch('/api/pdf-books', { cache: 'no-store', signal }),
-    ]);
-
-    if (signal.aborted) return;
-    if (results[0].status === 'fulfilled' && results[0].value.ok) {
-      const p = unwrapData(await results[0].value.json().catch(() => null));
-      if (p) {
-        if (p.nickname || p.name) nextPatch.nickname = String(p.nickname || p.name);
-        nextPatch.vipLevel = getEffectiveVipLevel(p as any);
-        const role = String(p.role || p.userRole || '').toUpperCase();
-        nextPatch.isAdmin = Boolean(
-          p.isAdmin ||
-            p.isCeo ||
-            role === 'ADMIN' ||
-            role === 'OWNER' ||
-            role === 'SUPER_ADMIN' ||
-            role === 'CEO'
-        );
-      }
-    }
-
-    if (results[1].status === 'fulfilled' && results[1].value.ok) {
-      const st = unwrapData(await results[1].value.json().catch(() => null));
-      if (st) {
-        if (typeof st.totalNotes === 'number') nextPatch.notesCount = st.totalNotes;
-        if (typeof st.notes === 'number') nextPatch.notesCount = st.notes;
-        if (typeof st.studyHours === 'number') nextPatch.studyHours = st.studyHours;
-        if (typeof st.totalStudyTime === 'number') {
-          nextPatch.studyHours = Math.round((st.totalStudyTime / 3600) * 10) / 10;
-        }
-        if (typeof st.achievements === 'number') nextPatch.badgesCount = st.achievements;
-        if (typeof st.unlockedAchievements === 'number') {
-          nextPatch.badgesCount = st.unlockedAchievements;
-        }
-        if (typeof st.streakDays === 'number') nextPatch.streakDays = st.streakDays;
-        if (typeof st.challengePassed === 'number') {
-          nextPatch.challengePassed = st.challengePassed;
-          nextPatch.challengeStage = Math.min(11, Math.floor(st.challengePassed / 18) + 1);
-        }
-      }
-    }
-
-    if (results[2].status === 'fulfilled' && results[2].value.ok) {
-      const ls = unwrapData(await results[2].value.json().catch(() => null));
-      if (ls) {
-        if (typeof ls.streak === 'number') nextPatch.streakDays = ls.streak;
-        if (typeof ls.streakDays === 'number') nextPatch.streakDays = ls.streakDays;
-        if (typeof ls.totalStudyTime === 'number') {
-          nextPatch.studyHours = Math.round((ls.totalStudyTime / 3600) * 10) / 10;
-        }
-        if (Array.isArray(ls.heatmap)) {
-          nextPatch.heatmap = ls.heatmap.map((item: any) =>
-            typeof item === 'number' ? item : Number(item?.count ?? item?.value ?? 0)
-          );
-        }
-      }
-    }
-
-    if (results[3].status === 'fulfilled' && results[3].value.ok) {
-      const rawNotes = await results[3].value.json().catch(() => null);
-      const list = Array.isArray(rawNotes?.data?.items)
-        ? rawNotes.data.items
-        : Array.isArray(rawNotes?.data?.records)
-          ? rawNotes.data.records
-          : Array.isArray(rawNotes?.data)
-            ? rawNotes.data
-            : [];
-      if (list[0]?.title) {
-        nextPatch.latestNoteTitle = String(list[0].title);
-        if (typeof list[0].id === 'number') nextPatch.latestNoteId = list[0].id;
-      }
-    }
-
-    if (results[4].status === 'fulfilled' && results[4].value.ok) {
-      const ss = unwrapData(await results[4].value.json().catch(() => null));
-      if (ss) {
-        if (typeof ss.todayStudyTime === 'number') {
-          nextPatch.todayStudyMinutes = Math.max(0, Math.round(ss.todayStudyTime / 60));
-        }
-        if (typeof ss.streak === 'number' && ss.streak > 0) {
-          nextPatch.streakDays = ss.streak;
-        }
-      }
-    }
-
-    if (results[5].status === 'fulfilled' && results[5].value.ok) {
-      const rawBooks = await results[5].value.json().catch(() => null);
-      const books = Array.isArray(rawBooks?.data)
-        ? rawBooks.data
-        : Array.isArray(rawBooks?.data?.books)
-          ? rawBooks.data.books
-          : [];
-      const readBooks = books
-        .filter((b: any) => b && b.title && (b.lastReadAt || b.readingSeconds > 0))
-        .sort((a: any, b: any) => {
-          const ta = a.lastReadAt ? Date.parse(a.lastReadAt) : 0;
-          const tb = b.lastReadAt ? Date.parse(b.lastReadAt) : 0;
-          return tb - ta;
-        });
-      if (readBooks[0]?.title && readBooks[0]?.id) {
-        nextPatch.lastBook = { title: String(readBooks[0].title), id: Number(readBooks[0].id) };
-      }
-    }
-
-    if (!signal.aborted) setSyncData((prev) => ({ ...prev, ...nextPatch }));
-  }, [session, status, user]);
-
-  useEffect(() => {
-    if (!active) return;
     const controller = new AbortController();
-    const deadline = window.setTimeout(() => controller.abort(), 20000);
-    void refreshLearningData(controller.signal).finally(() => window.clearTimeout(deadline));
-    return () => {
-      window.clearTimeout(deadline);
-      controller.abort();
+    const { signal } = controller;
+    const deadline = window.setTimeout(() => controller.abort(), 10000);
+    const read = async (path: string) => {
+      try {
+        const res = await fetch('/api/' + path, { cache: 'no-store', signal });
+        if (res.ok) return unwrapData(await res.json());
+      } catch { /* 网络失败时保留当前账号已成功同步的部分 */ }
+      return null;
     };
-  }, [active, refreshLearningData]);
+    let disposed = false;
+    const platformTask = read('stats/platform').then(data => {
+      if (!disposed && data) setPlatform({
+        platformUsers: data.users, challengesCount: data.challenges,
+      });
+    });
+
+    const activity = readWorldActivity(owner || null);
+    setSnapshot(prev => ({ owner, data: {
+      ...(prev?.owner === owner ? prev.data : {}),
+      lastCourse: activity.lastCourse, lastCode: activity.lastCode, lastVideo: activity.lastVideo,
+      loggedIn: Boolean(owner), syncState: 'pending',
+    } }));
+    const sync = async () => {
+      if (!owner || !account) return;
+      const [profile, stats, calendar, summary] = await Promise.all([
+        read('user/profile'), read('user/stats'), read('user/learning-stats'), read('user/world-summary'),
+      ]);
+      if (disposed) return;
+      if ((profile && String(profile.id) !== owner) || (summary && String(summary.userId) !== owner)) {
+        setSnapshot({ owner, data: { loggedIn: true, syncState: 'partial' } });
+        return;
+      }
+      const patch: Partial<MansionSyncPayload> = {
+        syncState: profile && stats && Array.isArray(calendar?.heatmapData) && summary ? 'ready' : 'partial',
+      };
+      if (profile) {
+        patch.nickname = profile.nickname || profile.name || account.name || account.email?.split('@')[0] || '';
+        patch.vipLevel = getEffectiveVipLevel(profile);
+        const role = String(profile.role || profile.userRole || '').toUpperCase();
+        patch.isAdmin = Boolean(profile.isAdmin || profile.isCeo ||
+          ['ADMIN', 'OWNER', 'SUPER_ADMIN', 'CEO'].includes(role));
+      }
+      if (stats) Object.assign(patch, worldMetrics(stats));
+      if (Array.isArray(calendar?.heatmapData)) Object.assign(patch, worldCalendar(calendar.heatmapData));
+      if (summary) {
+        patch.latestNoteTitle = summary.latestNote?.title;
+        patch.latestNoteId = summary.latestNote?.id;
+        patch.lastBook = summary.lastBook;
+        patch.challengePassed = summary.challengePassed;
+        patch.challengeStage = Math.min(11, Math.floor(summary.challengePassed / 18) + 1);
+      }
+      setSnapshot(prev => prev?.owner === owner ? { owner, data: { ...prev.data, ...patch } } : prev);
+    };
+    void Promise.all([platformTask, sync()]).finally(() => window.clearTimeout(deadline));
+    return () => {
+      disposed = true;
+      controller.abort();
+      window.clearTimeout(deadline);
+    };
+  }, [active, status, owner, account]);
 
   // 数据更新或 iframe 就绪后主动同步至浮光屿
   useEffect(() => {
@@ -342,7 +220,7 @@ export default function MansionWorldHost({ active }: { active: boolean }) {
     if (active && sleeping) {
       const focus = new URLSearchParams(window.location.search).get('focus');
       currentFocusRef.current = focus;
-      setIframeSrc('/mansion/index.html?v=20261231b' + (focus ? '&focus=' + encodeURIComponent(focus) : ''));
+      setIframeSrc('/mansion/index.html?v=20261231c' + (focus ? '&focus=' + encodeURIComponent(focus) : ''));
       setSyncData(prev => ({ ...prev, initialFocus: focus || undefined }));
       setSleeping(false);
     }

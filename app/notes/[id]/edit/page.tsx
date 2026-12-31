@@ -1,4 +1,5 @@
 'use client';
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter, useParams } from 'next/navigation';
@@ -74,7 +75,7 @@ export default function EditNotePage() {
   // 检查登录状态
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/auth/login');
+      router.push(authHref());
     }
   }, [status, router]);
 

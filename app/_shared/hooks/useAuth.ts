@@ -14,6 +14,7 @@
  *   signOut() → void
  */
 
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useCallback } from 'react';
 import {
   getStoredUser,
@@ -133,7 +134,7 @@ export function useAuth(): UseAuthReturn {
     
     const shouldRedirect = options?.redirect !== false;
     if (shouldRedirect && typeof window !== 'undefined') {
-      const url = options?.callbackUrl || '/auth/login';
+      const url = options?.callbackUrl || authHref();
       window.location.href = url;
     }
   }, []);

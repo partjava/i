@@ -1,4 +1,5 @@
 'use client';
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -396,11 +397,11 @@ export default function Navbar() {
     try {
       signOut({ redirect: false });
       setTimeout(() => {
-        window.location.replace('/auth/login');
+        window.location.replace(authHref());
       }, 100);
     } catch (error) {
       console.error('退出失败', error);
-      window.location.replace('/auth/login?error=true');
+      window.location.replace(authHref('/auth/login', { error: 'true' }));
     }
   };
 
@@ -921,13 +922,13 @@ export default function Navbar() {
           ) : (
             <div className="flex items-center space-x-1.5">
               <button
-                onClick={() => router.push('/auth/login')}
+                onClick={() => router.push(authHref())}
                 className="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-content-primary hover:text-brand-primary hover:bg-white/35 transition-[transform,color,background-color] duration-150 active:scale-[0.96]"
               >
                 {t.login}
               </button>
               <button
-                onClick={() => router.push('/auth/register')}
+                onClick={() => router.push(authHref('/auth/register'))}
                 className="px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-content-inverse bg-brand-primary hover:bg-brand-hover shadow-sm transition-[transform,background-color] duration-150 active:scale-[0.96]"
               >
                 {t.register}

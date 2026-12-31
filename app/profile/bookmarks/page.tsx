@@ -1,4 +1,5 @@
 'use client';
+import { authHref } from '@shared/lib/auth-return';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@shared/hooks/useAuth';
 import { useRouter } from 'next/navigation';
@@ -144,7 +145,7 @@ export default function BookmarksAndLikesCenterPage() {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/auth/login');
+      router.push(authHref());
       return;
     }
     if (status === 'authenticated') {
