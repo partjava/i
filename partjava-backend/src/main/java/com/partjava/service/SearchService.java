@@ -26,6 +26,8 @@ public interface SearchService {
      */
     void clearSearchHistory(Integer userId);
 
+    void removeHistoryItem(Integer userId, String query);
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

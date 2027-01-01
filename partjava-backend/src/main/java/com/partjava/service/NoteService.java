@@ -9,7 +9,12 @@ public interface NoteService {
      * 条件筛选列表获取笔记
      */
     Map<String, Object> listPage(Long userId, String category, String technology, Boolean isPublic,
-                                 int page, int limit, List<Long> ids, boolean catalog);
+                                 int page, int limit, List<Long> ids, boolean catalog, Map<String,String> filters);
+
+    default Map<String, Object> listPage(Long userId, String category, String technology, Boolean isPublic,
+            int page, int limit, List<Long> ids, boolean catalog) {
+        return listPage(userId, category, technology, isPublic, page, limit, ids, catalog, Map.of());
+    }
 
     List<Note> listNotes(Long userId, String category, String technology, Boolean isPublic);
 

@@ -50,6 +50,13 @@
   transform: translate3d(0, 0, 0);
 }
 
+/* 聊天界面使用原有渐变和运动轨迹，避免滚动时反复采样大半径模糊。 */
+.ambientLayer[data-chat-surface='true'] .ambientOrb {
+  filter: none;
+  opacity: 0.78;
+  border-radius: 0;
+}
+
 .ambientSheen {
   position: absolute;
   inset: 0;

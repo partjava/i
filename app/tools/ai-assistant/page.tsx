@@ -118,6 +118,50 @@ function createWelcomeMessage(): ChatMsg {
   };
 }
 
+// 复用已测量的消息高度，只在视口附近挂载 Markdown 和代码编辑组件。
+function MessageWindow({ root, pinned, children }: {
+  root: { readonly current: HTMLDivElement | null };
+  pinned: boolean;
+  children: () => React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+  const height = useRef(0);
+  const [focused, setFocused] = useState(false);
+  const mounted = visible || pinned || focused;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || pinned || !root.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      if (!entry.isIntersecting) {
+        const measured = node.getBoundingClientRect().height;
+        if (!measured) return;
+        height.current = measured;
+      }
+      setVisible(entry.isIntersecting);
+    }, { root: root.current, rootMargin: '900px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [pinned, root]);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !mounted || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (node.offsetHeight) height.current = node.getBoundingClientRect().height;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [mounted]);
+  return (
+    <div ref={ref} style={mounted ? undefined : { height: height.current }}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+      {mounted ? children() : null}
+    </div>
+  );
+}
+
 const subscribeHydration = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
@@ -1034,7 +1078,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
     <div className="flex flex-col h-[calc(100dvh-64px-76px-env(safe-area-inset-bottom,0px))] lg:h-[calc(100dvh-70px)] bg-transparent text-content-primary overflow-hidden">
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* 左栏：会话与场景控制 */}
-        <aside className="hidden md:flex w-64 shrink-0 flex-col bg-white/[0.86] dark:bg-[#151921]/85 backdrop-blur-md border-r border-line-subtle">
+        <aside className="hidden md:flex w-64 shrink-0 flex-col bg-white/[0.86] dark:bg-[#151921]/85 border-r border-line-subtle">
           {historyListContent}
         </aside>
 
@@ -1063,7 +1107,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
 
         {/* 中栏：可审计 Agent 执行流与对话区 */}
         <div className="flex-1 min-w-0 flex flex-col">
-          <header className="shrink-0 bg-white/[0.86] dark:bg-[#151921]/85 backdrop-blur-md border-b border-line-subtle px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+          <header className="shrink-0 bg-white/[0.86] dark:bg-[#151921]/85 border-b border-line-subtle px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1142,7 +1186,10 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
                 <button type="button" className="block mx-auto text-sm text-brand-primary" disabled={loading}
                   onClick={() => loadConversation(conversationId, messages[0].id)}>加载更早消息</button>
               )}
-              {messages.map((msg) => {
+              {messages.map((msg, index) => (
+                <MessageWindow key={msg.id} root={scrollRef}
+                  pinned={messages.length <= 40 || streamingId === msg.id || index >= messages.length - 3}>
+                  {() => {
                 const isUser = msg.role === 'user';
                 const isStreamingThis = streamingId === msg.id;
                 const steps = msg.steps || [];
@@ -1150,8 +1197,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
                 const msgCodeCount = !isUser ? extractCodeBlocks(msg.content).length : 0;
 
                 return (
-                  <div key={msg.id} style={messages.length > 80 && !isStreamingThis
-                    ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 160px' } : undefined} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                     <div
                       className={`max-w-[94%] sm:max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${
                         isUser
@@ -1327,7 +1373,9 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
                     </div>
                   </div>
                 );
-              })}
+                  }}
+                </MessageWindow>
+              ))}
             </div>
           </div>
 
@@ -1361,7 +1409,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
           )}
 
           {/* 输入区 + 常驻一键停止按钮 */}
-          <div className="shrink-0 bg-white/[0.86] dark:bg-[#151921]/85 backdrop-blur-md border-t border-line-subtle px-3 sm:px-6 py-2.5 sm:py-3">
+          <div className="shrink-0 bg-white/[0.86] dark:bg-[#151921]/85 border-t border-line-subtle px-3 sm:px-6 py-2.5 sm:py-3">
             <div className="max-w-3xl mx-auto flex items-end gap-2">
               <textarea
                 rows={1}
@@ -1399,7 +1447,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
 
         {/* 右栏：实时产物与操作工作台 */}
         {artifactOpen && (
-          <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col bg-white/85 dark:bg-[#151921]/90 backdrop-blur-md border-l border-line-subtle">
+          <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col bg-white/85 dark:bg-[#151921]/90 border-l border-line-subtle">
             <div className="px-4 py-3 border-b border-line-subtle flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-content-primary">
                 <Terminal className="w-4 h-4 text-[#D4AD72]" />

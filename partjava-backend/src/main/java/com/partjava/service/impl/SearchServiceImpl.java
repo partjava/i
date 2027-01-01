@@ -90,6 +90,13 @@ public class SearchServiceImpl implements SearchService {
 
     @Override
     @Transactional
+    public void removeHistoryItem(Integer userId, String query) {
+        searchHistoryMapper.delete(new LambdaQueryWrapper<SearchHistory>()
+                .eq(SearchHistory::getUserId, userId).eq(SearchHistory::getQuery, query));
+    }
+
+    @Override
+    @Transactional
     public void clearSearchHistory(Integer userId) {
         searchHistoryMapper.delete(
                 new LambdaQueryWrapper<SearchHistory>()

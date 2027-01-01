@@ -4,17 +4,18 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import SiteFooter from '@shared/components/SiteFooter';
-import { Input, Card, Button, Tabs, Tag, Empty, Spin, Radio, Select } from 'antd';
+import { Input, Card, Tabs, Tag, Empty, Spin, Radio, Select } from 'antd';
 import {
   SearchOutlined,
   BookOutlined,
   ToolOutlined,
   FileTextOutlined,
   LinkOutlined,
-  FilterOutlined,
-  ClockCircleOutlined
+  FilterOutlined
 } from '@ant-design/icons';
 import { navigationItems } from '@shared/data/navigation';
+
+import { useAuth } from '@shared/hooks/useAuth';
 
 const { Search } = Input;
 
@@ -29,49 +30,21 @@ interface SearchResult {
   score: number;
 }
 
-interface SearchResponse {
-  success: boolean;
-  results: SearchResult[];
-  total: number;
-  query: string;
-  suggestions: string[];
-  message?: string;
+interface NoteHit {
+  id: number | string;
+  title?: string;
+  content?: string;
+  category?: string;
 }
 
-function SearchContent() {
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [currentQuery, setCurrentQuery] = useState('');
-  const [selectedType, setSelectedType] = useState('all');
-  const [selectedCategory, setSelectedCategory] = useState('');
+interface ChallengeHit {
+  id: number | string;
+  title?: string;
+  topicName?: string;
+  difficulty?: string;
+}
 
-  const searchParams = useSearchParams();
-  const router = useRouter();
-
-  const initialQuery = searchParams.get('query') || '';
-
-  useEffect(() => {
-    if (initialQuery) {
-      setCurrentQuery(initialQuery);
-      performSearch(initialQuery, selectedType, selectedCategory);
-    }
-  }, [initialQuery, selectedType, selectedCategory]);
-
-  const searchSerial = useRef(0);
-  const [nextPage, setNextPage] = useState(0);
-  const accumulated = useRef<SearchResult[]>([]);
-  const performSearch = async (query: string, type: string = 'all', category: string = '', page = 1) => {
-    const serial = ++searchSerial.current;
-    if (page === 1) { setNextPage(0); accumulated.current = []; setLoading(false); }
-    if (!query || query.length < 2) {
-      setSearchResults([]);
-      setTotal(0);
-      setSuggestions([]);
-      return;
-    }
-
+function localResults(query: string): SearchResult[] {
     const q = query.toLowerCase();
     const results: SearchResult[] = [];
     const seen = new Set<string>();
@@ -165,10 +138,74 @@ function SearchContent() {
       });
     });
 
+  return results;
+}
+
+// 课程与工具来自静态导航，仅在模块加载时展开一次。
+const localIndex = localResults('').map(item => ({
+  item, text: [item.title, item.description, item.category].join(' ').toLowerCase(),
+}));
+
+function SearchContent() {
+  const { data: session, status } = useAuth();
+  const [allResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [currentQuery, setCurrentQuery] = useState('');
+  const [selectedType, setSelectedType] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const searchResults = allResults.filter(item => (selectedType === 'all' || item.type === selectedType)
+    && (!selectedCategory || item.category === selectedCategory));
+
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  const initialQuery = searchParams.get('query') || '';
+
+  const inflight = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setSearchResults([]);
+    setNextPage(0);
+    if (status === 'loading') return;
+    setCurrentQuery(initialQuery);
+    const submit = () => {
+      setCurrentQuery(initialQuery);
+      void performSearch(initialQuery);
+    };
+    window.addEventListener('global-search-repeat', submit);
+    const timer = window.setTimeout(submit, 0);
+    return () => {
+      window.removeEventListener('global-search-repeat', submit);
+      clearTimeout(timer);
+      inflight.current?.abort();
+      searchSerial.current++;
+    };
+  }, [initialQuery, status, session?.user?.id]);
+
+  const searchSerial = useRef(0);
+  const [nextPage, setNextPage] = useState(0);
+  const accumulated = useRef<SearchResult[]>([]);
+  const performSearch = async (query: string, page = 1) => {
+    inflight.current?.abort();
+    const serial = ++searchSerial.current;
+    if (page === 1) { setNextPage(0); accumulated.current = []; setLoading(false); }
+    if (!query || query.length < 2) {
+      setSearchResults([]);
+
+      setSuggestions([]);
+      return;
+    }
+
+    const needle = query.toLowerCase();
+    const results = page === 1 ? localIndex.filter(entry => entry.text.includes(needle)).map(entry => entry.item) : [];
+    const seen = new Set(accumulated.current.map(item => item.id));
+    const controller = new AbortController();
+    inflight.current = controller;
     // 2. 从后端搜索笔记和挑战
     setLoading(true);
     try {
-      const response = await fetch(`/api/search/global?page=${page}&query=${encodeURIComponent(query)}`);
+      const response = await fetch(`/api/search/global?page=${page}&query=${encodeURIComponent(query)}`, { signal: controller.signal });
       const json = await response.json();
 
       if (json.success && json.data) {
@@ -178,7 +215,7 @@ function SearchContent() {
         const stripMarkdown = (text: string) =>
           text.replace(/[#*`\[\]()>|_-]/g, ' ').replace(/\s+/g, ' ').trim();
 
-        notes.forEach((note: any) => {
+        notes.forEach((note: NoteHit) => {
           const raw = note.content || '';
           const plain = stripMarkdown(raw).slice(0, 160);
           const nk = `note-${note.id}`;
@@ -195,7 +232,7 @@ function SearchContent() {
           });
         });
 
-        challenges.forEach((ch: any) => {
+        challenges.forEach((ch: ChallengeHit) => {
           const ck = `ch-${ch.id}`;
           if (seen.has(ck)) return;
           seen.add(ck);
@@ -211,7 +248,7 @@ function SearchContent() {
         });
       }
     } catch (error) {
-      console.error('后端搜索失败:', error);
+      if (!controller.signal.aborted) console.error('后端搜索失败:', error);
     } finally {
       if (serial === searchSerial.current) setLoading(false);
     }
@@ -219,10 +256,9 @@ function SearchContent() {
     const merged = new Map(accumulated.current.map(item => [item.id, item]));
     results.forEach(item => merged.set(item.id, item));
     accumulated.current = Array.from(merged.values());
-    results.splice(0, results.length, ...accumulated.current);
-    const filtered = type !== 'all' ? results.filter(r => r.type === type) : results;
-    setSearchResults(category ? filtered.filter(r => r.category === category) : filtered);
-    setTotal(results.length);
+
+    setSearchResults(accumulated.current);
+
     setSuggestions([]);
   };
 
@@ -234,7 +270,7 @@ function SearchContent() {
     const newUrl = trimmedValue ? `/tools/search?query=${encodeURIComponent(trimmedValue)}` : '/tools/search';
     router.push(newUrl, { scroll: false });
 
-    performSearch(trimmedValue, selectedType, selectedCategory);
+    if (trimmedValue === initialQuery) void performSearch(trimmedValue);
   };
 
   const handleSuggestionClick = (suggestion: string) => {
@@ -243,16 +279,12 @@ function SearchContent() {
 
   const handleTypeChange = (type: string) => {
     setSelectedType(type);
-    if (currentQuery) {
-      performSearch(currentQuery, type, selectedCategory);
-    }
+
   };
 
   const handleCategoryChange = (category: string) => {
     setSelectedCategory(category);
-    if (currentQuery) {
-      performSearch(currentQuery, selectedType, category);
-    }
+
   };
 
   const getResultIcon = (type: string) => {
@@ -289,7 +321,7 @@ function SearchContent() {
   };
 
 
-  const categories = Array.from(new Set(searchResults.map(r => r.category))).filter(Boolean);
+  const categories = Array.from(new Set(allResults.map(r => r.category))).filter(Boolean);
 
   return (
     <div className="min-h-[calc(100vh-70px)] bg-transparent flex flex-col">
@@ -381,16 +413,16 @@ function SearchContent() {
           {!loading && currentQuery && (
             <div className="mb-4">
               <p className="text-sm text-content-secondary">
-                找到 <span className="font-semibold text-content-secondary">{total}</span> 条结果，
-                关键词 "<span className="font-semibold">{currentQuery}</span>"
+                找到 <span className="font-semibold text-content-secondary">{searchResults.length}</span> 条已加载结果，
+                关键词 “<span className="font-semibold">{currentQuery}</span>”
               </p>
             </div>
           )}
 
           {nextPage > 0 && <button type="button" disabled={loading}
             className="my-3 text-sm text-brand"
-            onClick={() => performSearch(currentQuery, selectedType, selectedCategory, nextPage)}>加载更多搜索结果</button>}
-          {!loading && searchResults.length === 0 && currentQuery && (
+            onClick={() => performSearch(initialQuery, nextPage)}>加载更多搜索结果</button>}
+          {!loading && !nextPage && searchResults.length === 0 && currentQuery && (
             <Empty
               description="没有找到相关结果"
               image={Empty.PRESENTED_IMAGE_SIMPLE}

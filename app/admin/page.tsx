@@ -464,6 +464,25 @@ export default function AdminDashboard() {
                   onNavigateTab={setActiveTab}
                 />
               )}
+              {activeTab === 'dashboard' && stats?.studyActivity && (
+                <section className="mt-5 rounded-xl border border-line-subtle bg-surface-raised p-4 text-sm text-content-secondary">
+                  <h3 className="font-semibold text-content-primary">学习时段存储</h3>
+                  {stats.studyActivity.sampled && (
+                    <>
+                      <div className="my-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <span>记录数 {Number(stats.studyActivity.count).toLocaleString()}</span>
+                        <span>最早记录 {stats.studyActivity.oldest}</span>
+                        <span>估算占用 {(stats.studyActivity.bytes / 1048576).toFixed(2)} MiB</span>
+                        <span>近 7 天 {stats.studyActivity.recent} 条 · 前 7 天 {stats.studyActivity.previous} 条</span>
+                      </div>
+                      <p className="text-xs text-content-muted">统计截至 {String(stats.studyActivity.sampled).replace('T', ' ')}（北京时间） · 周期对比不含当天</p>
+                    </>
+                  )}
+                  {stats.studyActivity.state === 'pending' && <p>正在等待首次统计</p>}
+                  {stats.studyActivity.state === 'missing' && <p>当前数据库尚未提供学习活动表，暂时无法统计容量。</p>}
+                  {stats.studyActivity.state === 'unavailable' && <p>本次统计暂不可用，将在下一轮重试。</p>}
+                </section>
+              )}
               {activeTab === 'officials' && (
                 <OfficialAdminTab
                   onLogAdd={handleLogAdd}

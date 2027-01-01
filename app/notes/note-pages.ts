@@ -38,6 +38,7 @@ export async function readBodies(mode: 'my' | 'public', notes: Note[], signal?: 
 
 export type Facet = { name: string; amount: number };
 export type CatalogPage = {
+  wordsReady?: boolean;
   notes: Note[];
   pagination: { total: number; hasNext: boolean };
   summary?: { total: number; published: number; collections: number };
@@ -45,8 +46,9 @@ export type CatalogPage = {
   tags?: Facet[];
 };
 
-export async function catalogPage(mode: 'my' | 'public', page: number, signal: AbortSignal): Promise<CatalogPage> {
+export async function catalogPage(mode: 'my' | 'public', page: number, signal: AbortSignal, filters = ''): Promise<CatalogPage> {
   const params = new URLSearchParams({ catalog: 'true', page: String(page), limit: '60' });
+  new URLSearchParams(filters).forEach((value, key) => params.set(key, value));
   if (mode === 'public') params.set('isPublic', 'true');
   const response = await fetch('/api/notes?' + params, { credentials: 'include', cache: 'no-store', signal });
   if (!response.ok) throw new Error('目录读取失败');

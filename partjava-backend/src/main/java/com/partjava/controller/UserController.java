@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -167,115 +168,103 @@ public class UserController {
 
         // 使用 BCrypt 加密新密码并更新落库
         user.setPasswordHash(passwordEncoder.encode(newPlainPassword));
-        userMapper.updateById(user);
+        userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                    .eq(User::getId, user.getId())
+                    .set(User::getPasswordHash, user.getPasswordHash()));
 
         return ApiResponse.success(Map.of("success", true, "message", "密码修改成功"));
     }
 
     // 3. 一键打包并导出用户学习数据 JSON
     @GetMapping("/export-data")
-    public ResponseEntity<byte[]> exportData() {
-        try {
-            User user = getCurrentUser();
-            if (VipAccessUtils.getEffectiveVipLevel(user) < 1) {
-                byte[] denied = objectMapper.writeValueAsBytes(
-                        Map.of("success", false, "message", "全量导出个人学习数据需要开通【体验 VIP】及以上会员")
-                );
-                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(denied);
-            }
-            Long userId = user.getId();
-
-            // 分步从各个表中抓取全部学员数据
-            Map<String, Object> exportMap = new HashMap<>();
-            exportMap.put("exportDate", Instant.now().toString());
-
-            // (1) 学员基本信息
-            Map<String, Object> userInfo = new HashMap<>();
-            userInfo.put("id", user.getId());
-            userInfo.put("name", user.getUsername());
-            userInfo.put("email", user.getEmail());
-            userInfo.put("created_at", user.getCreatedAt() != null ? user.getCreatedAt().toString() : "");
-            exportMap.put("user", userInfo);
-
-            // (2) 扩展属性档案
-            Map<String, Object> userProfile = jdbcTemplate.queryForList("SELECT * FROM user_profiles WHERE user_id = ?", userId)
-                    .stream().findFirst().orElse(new HashMap<>());
-            exportMap.put("profile", userProfile);
-
-            // (3) 随堂笔记列表
-            List<Map<String, Object>> notes = jdbcTemplate.queryForList(
-                    "SELECT id, title, content, category, technology, is_public, created_at, updated_at FROM notes WHERE author_id = ?",
-                    userId
-            );
-            exportMap.put("notes", notes);
-
-            // (4) 学习习惯日历
-            List<Map<String, Object>> learningStats = jdbcTemplate.queryForList(
-                    "SELECT * FROM learning_stats WHERE user_id = ?",
-                    userId
-            );
-            exportMap.put("learningStats", learningStats);
-
-            // (5) 打卡记录
-            List<Map<String, Object>> studySessions = jdbcTemplate.queryForList(
-                    "SELECT * FROM study_sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
-                    userId
-            );
-            exportMap.put("studySessions", studySessions);
-
-            // (6) 星图挑战通关记录
-            List<Map<String, Object>> challengeRecords = Collections.emptyList();
-            try {
-                challengeRecords = jdbcTemplate.queryForList(
-                        "SELECT challenge_id, code_passed, thinking_score, completed_at FROM star_challenge_records WHERE user_id = ? ORDER BY completed_at DESC",
-                        userId
-                );
-            } catch (Exception ex) {
-                log.debug("导出挑战记录跳过: {}", ex.getMessage());
-            }
-            exportMap.put("challengeRecords", challengeRecords);
-
-            // (7) 成就记录
-            List<Map<String, Object>> achievements = Collections.emptyList();
-            try {
-                achievements = jdbcTemplate.queryForList(
-                        "SELECT achievement_id, title, description, earned_at FROM user_achievements WHERE user_id = ? ORDER BY earned_at DESC",
-                        userId
-                );
-            } catch (Exception ex) {
-                log.debug("导出成就记录跳过: {}", ex.getMessage());
-            }
-            exportMap.put("achievements", achievements);
-
-            // (8) 数据统计汇总
-            long completedChallenges = challengeRecords.stream()
-                    .filter(r -> Boolean.TRUE.equals(r.get("code_passed")) || Integer.valueOf(1).equals(r.get("code_passed")))
-                    .count();
-            Map<String, Object> summary = new HashMap<>();
-            summary.put("totalNotes", notes.size());
-            summary.put("publicNotes", notes.stream().filter(n -> Boolean.TRUE.equals(n.get("is_public")) || Integer.valueOf(1).equals(n.get("is_public"))).count());
-            summary.put("privateNotes", notes.stream().filter(n -> Boolean.FALSE.equals(n.get("is_public")) || Integer.valueOf(0).equals(n.get("is_public"))).count());
-            summary.put("totalStudySessions", studySessions.size());
-            summary.put("completedChallenges", completedChallenges);
-            summary.put("unlockedAchievements", achievements.size());
-            exportMap.put("summary", summary);
-
-            // 格式化输出为规范的 JSON 排版
-            byte[] jsonBytes = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(exportMap);
-
-            String filename = "partjava-data-" + Instant.now().toString().substring(0, 10) + ".json";
-
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(jsonBytes);
-
-        } catch (Exception e) {
-            log.error("导出学员数据时发生异常", e);
-            return ResponseEntity.internalServerError().build();
+    public ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> exportData() {
+        User user = getCurrentUser();
+        if (VipAccessUtils.getEffectiveVipLevel(user) < 1) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON)
+                    .body(out -> objectMapper.writeValue(out, Map.of("success", false,
+                            "message", "全量导出个人学习数据需要开通【体验 VIP】及以上会员")));
         }
+        String name = "partjava-data-" + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")) + ".json";
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + name)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Accel-Buffering", "no")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(out -> streamArchive(user, out));
+    }
+
+    private void streamArchive(User user, java.io.OutputStream out) throws java.io.IOException {
+        Long userId = user.getId();
+        Map<String,Object> identity = new LinkedHashMap<>();
+        identity.put("id", userId);
+        identity.put("name", user.getUsername());
+        identity.put("email", user.getEmail());
+        identity.put("created_at", user.getCreatedAt() == null ? "" : user.getCreatedAt().toString());
+        try (var json = objectMapper.getFactory().createGenerator(out)) {
+            json.disable(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_JSON_CONTENT);
+            json.disable(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+            json.writeStartObject();
+            json.writeStringField("exportDate", Instant.now().toString());
+            json.writeObjectField("user", identity);
+            json.writeObjectField("profile", jdbcTemplate.queryForList(
+                    "SELECT * FROM user_profiles WHERE user_id=? LIMIT 1", userId).stream().findFirst().orElseGet(HashMap::new));
+            long total = 0, published = 0, personal = 0, cursor = 0;
+            json.writeArrayFieldStart("notes");
+            while (true) {
+                var rows = jdbcTemplate.queryForList("""
+                        SELECT id,title,content,category,technology,is_public,created_at,updated_at
+                        FROM notes WHERE author_id=? AND id>? ORDER BY id LIMIT 32
+                        """, userId, cursor);
+                for (var row : rows) {
+                    cursor = ((Number) row.get("id")).longValue();
+                    total++;
+                    Object flag = row.get("is_public");
+                    if (Boolean.TRUE.equals(flag) || flag instanceof Number n && n.intValue() == 1) published++;
+                    if (Boolean.FALSE.equals(flag) || flag instanceof Number n && n.intValue() == 0) personal++;
+                    json.writeObject(row);
+                }
+                json.flush();
+                if (rows.size() < 32) break;
+            }
+            json.writeEndArray();
+            exportRows(json, "learningStats", "SELECT * FROM learning_stats WHERE user_id=? ORDER BY id", userId, false);
+            var sessions = jdbcTemplate.queryForList(
+                    "SELECT * FROM study_sessions WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100", userId);
+            json.writeObjectField("studySessions", sessions);
+            long completed = exportRows(json, "challengeRecords",
+                    "SELECT challenge_id,code_passed,thinking_score,completed_at FROM star_challenge_records WHERE user_id=? ORDER BY completed_at DESC,challenge_id", userId, true);
+            long awards = exportRows(json, "achievements",
+                    "SELECT achievement_id,title,description,earned_at FROM user_achievements WHERE user_id=? ORDER BY earned_at DESC,achievement_id", userId, true);
+            json.writeObjectField("summary", Map.of("totalNotes", total, "publicNotes", published,
+                    "privateNotes", personal, "totalStudySessions", sessions.size(),
+                    "completedChallenges", completed, "unlockedAchievements", awards));
+            json.writeEndObject();
+        }
+    }
+
+    private long exportRows(com.fasterxml.jackson.core.JsonGenerator json, String field, String sql,
+                            Long userId, boolean optional) throws java.io.IOException {
+        json.writeArrayFieldStart(field);
+        long count = 0;
+        for (int offset = 0; ; offset += 200) {
+            List<Map<String,Object>> rows;
+            try {
+                rows = jdbcTemplate.queryForList(sql + " LIMIT 200 OFFSET ?", userId, offset);
+            } catch (org.springframework.jdbc.BadSqlGrammarException ex) {
+                if (!optional || offset != 0) throw ex;
+                log.warn("导出时缺少可选字段或数据表 {}", field);
+                break;
+            }
+            for (var row : rows) {
+                json.writeObject(row);
+                Object passed = row.get("code_passed");
+                if (!field.equals("challengeRecords") || Boolean.TRUE.equals(passed)
+                        || passed instanceof Number n && n.intValue() == 1) count++;
+            }
+            json.flush();
+            if (rows.size() < 200) break;
+        }
+        json.writeEndArray();
+        return count;
     }
 
     // 4. VIP 激活接口（已升级为官方申请审批制，禁止自助直通激活）
@@ -293,6 +282,7 @@ public class UserController {
                         .ne(User::getRole, "OWNER")
                         .eq(User::getVip, 1)
                         .eq(User::getVipLevel, 3)
+                        .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, java.time.LocalDateTime.now()))
                         .orderByDesc(User::getUpdatedAt)
                         .last("LIMIT 24")
         );

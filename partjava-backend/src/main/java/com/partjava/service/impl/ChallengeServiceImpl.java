@@ -257,14 +257,49 @@ public class ChallengeServiceImpl implements ChallengeService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public JudgementResult submitCode(Integer userId, Integer challengeId, String code) {
         JudgementResult result = evaluateChallenge(challengeId, code, false);
-        if (userId != null) {
-            // 1. 记录提交历史记录
-            if (submissionMapper != null) {
+        if (userId == null || result == null) return result;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (settlement == null) {
+                    saveVerdict(userId, challengeId, code, result);
+                } else {
+                    settlement.executeWithoutResult(tx -> saveVerdict(userId, challengeId, code, result));
+                }
+                result.setSettlementSaved(true);
+                return result;
+            } catch (RuntimeException failure) {
+                // 仅重试已回滚的锁竞争，不重复评测，也不重放结果未知的提交。
+                if (attempt == 3 || !(failure instanceof org.springframework.dao.PessimisticLockingFailureException)) {
+                    log.error("挑战结算失败 userId={} challengeId={} attempts={}", userId, challengeId, attempt, failure);
+                    break;
+                }
                 try {
-                    ChallengeSubmission submission = ChallengeSubmission.builder()
+                    Thread.sleep(40L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        result.setSettlementSaved(false);
+        result.setMessage(java.util.Objects.toString(result.getMessage(), "") + "\n评测已完成，提交记录或进度未确认保存，请刷新后核对。");
+        return result;
+    }
+
+    private org.springframework.transaction.support.TransactionTemplate settlement;
+
+    @Autowired
+    void configureSettlement(org.springframework.transaction.PlatformTransactionManager manager) {
+        settlement = new org.springframework.transaction.support.TransactionTemplate(manager);
+        settlement.setTimeout(8);
+    }
+
+    private void saveVerdict(Integer userId, Integer challengeId, String code, JudgementResult result) {
+        if (submissionMapper != null) {
+            ChallengeSubmission submission = ChallengeSubmission.builder()
                             .challengeId(challengeId)
                             .userId(userId)
                             .code(code)
@@ -275,45 +310,32 @@ public class ChallengeServiceImpl implements ChallengeService {
                             .errorMessage("ACCEPTED".equals(result.getStatus()) ? null : result.getMessage())
                             .submittedAt(LocalDateTime.now())
                             .build();
-                    submissionMapper.insert(submission);
-                } catch (Exception e) {
-                    log.warn("保存挑战提交历史记录失败: {}", e.getMessage());
-                }
-            }
-
-            // 2. 仅当拿到明确评测结论（通过/答案错误/编译或运行异常/超时/超输出）时，才更新用户代码进度；
-            //    无测试用例(EXECUTED)或服务/系统异常(SERVICE_UNAVAILABLE/SYSTEM_ERROR/SYSTEM_BUSY)时不写入进度记录
-            String status = result != null ? result.getStatus() : null;
-            boolean isValidVerdict = status != null && Set.of(
-                    "ACCEPTED", "WRONG_ANSWER", "COMPILE_ERROR",
-                    "RUNTIME_ERROR", "TIME_LIMIT_EXCEEDED", "OUTPUT_LIMIT_EXCEEDED"
-            ).contains(status);
-
-            if (isValidVerdict) {
-                try {
-                    // Serialize only settlement; the remote evaluation has already finished.
-                    recordMapper.lockProgressOwner(userId);
-                    UserChallengeRecord record = recordMapper.selectOne(new LambdaQueryWrapper<UserChallengeRecord>()
-                            .eq(UserChallengeRecord::getUserId, userId).eq(UserChallengeRecord::getChallengeId, challengeId).last("FOR UPDATE"));
-                    boolean isNew = record == null;
-                    if (isNew) record = UserChallengeRecord.builder().userId(userId).challengeId(challengeId).completed(false).build();
-                    record.setLastCode(code);
-                    if ("ACCEPTED".equals(status)) {
-                        boolean firstCompletion = !Boolean.TRUE.equals(record.getCompleted());
-                        record.setCompleted(true);
-                        record.setBestCode(code);
-                        if (firstCompletion) record.setCompletedAt(LocalDateTime.now());
-                        if (isNew) recordMapper.insert(record); else recordMapper.updateById(record);
-                        if (firstCompletion) eventPublisher.publishEvent(new UserActionEvent(this, userId, "COMPLETE_CHALLENGE", 1));
-                    } else {
-                        if (isNew) recordMapper.insert(record); else recordMapper.updateById(record);
-                    }
-                } catch (Exception e) {
-                    log.warn("更新挑战用户代码记录失败: {}", e.getMessage());
-                }
-            }
+            submissionMapper.insert(submission);
         }
-        return result;
+        String status = result.getStatus();
+        if (status == null || !Set.of("ACCEPTED", "WRONG_ANSWER", "COMPILE_ERROR", "RUNTIME_ERROR",
+                "TIME_LIMIT_EXCEEDED", "OUTPUT_LIMIT_EXCEEDED").contains(status)) return;
+        recordMapper.lockProgressOwner(userId);
+        UserChallengeRecord record = recordMapper.selectOne(new LambdaQueryWrapper<UserChallengeRecord>()
+                .eq(UserChallengeRecord::getUserId, userId).eq(UserChallengeRecord::getChallengeId, challengeId).last("FOR UPDATE"));
+        boolean isNew = record == null;
+        if (isNew) record = UserChallengeRecord.builder().userId(userId).challengeId(challengeId).completed(false).build();
+        record.setLastCode(code);
+        if ("ACCEPTED".equals(status)) {
+            boolean firstCompletion = !Boolean.TRUE.equals(record.getCompleted());
+            record.setCompleted(true);
+            record.setBestCode(code);
+            if (firstCompletion) record.setCompletedAt(LocalDateTime.now());
+            persistRecord(record, isNew);
+            if (firstCompletion) eventPublisher.publishEvent(new UserActionEvent(this, userId, "COMPLETE_CHALLENGE", 1));
+        } else {
+            persistRecord(record, isNew);
+        }
+    }
+
+    private void persistRecord(UserChallengeRecord record, boolean isNew) {
+        int rows = isNew ? recordMapper.insert(record) : recordMapper.updateById(record);
+        if (settlement != null && rows != 1) throw new IllegalStateException("通关进度未写入");
     }
 
     @Override

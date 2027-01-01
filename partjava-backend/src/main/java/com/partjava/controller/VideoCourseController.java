@@ -112,6 +112,7 @@ public class VideoCourseController {
     }
 
     @PostMapping("/api/video-courses")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> createPublicCourseByVip3OrOfficial(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Map<String, Object> body) {
@@ -123,6 +124,7 @@ public class VideoCourseController {
     }
 
     @PostMapping("/api/video-courses/{courseId}/lessons/batch")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> batchAddPublicLessonsByVip3OrOfficial(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable Long courseId,
@@ -163,6 +165,7 @@ public class VideoCourseController {
 
     @PostMapping("/api/admin/video-courses")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> createCourse(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Map<String, Object> body) {
@@ -288,10 +291,13 @@ public class VideoCourseController {
 
     @DeleteMapping("/api/admin/video-courses/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Void> deleteCourse(@PathVariable Long id) {
         Map<String, Object> existing = findCourseByIdOrThrow(id);
         jdbcTemplate.update("DELETE FROM video_lessons WHERE course_id = ?", id);
-        jdbcTemplate.update("DELETE FROM video_courses WHERE id = ?", id);
+        if (jdbcTemplate.update("DELETE FROM video_courses WHERE id = ?", id) != 1) {
+            throw new IllegalStateException("课程已变更，请刷新列表");
+        }
         if (adminStatsController != null) {
             adminStatsController.recordAuditLog("WARN", "删除视频课程 #" + id + "《" + existing.get("title") + "》");
         }
@@ -300,6 +306,7 @@ public class VideoCourseController {
 
     @PostMapping("/api/admin/video-courses/{courseId}/lessons")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> addSingleLesson(
             @PathVariable Long courseId,
             @RequestBody Map<String, Object> body) {
@@ -316,6 +323,7 @@ public class VideoCourseController {
 
     @PostMapping("/api/admin/video-courses/{courseId}/lessons/batch")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> batchAddLessons(
             @PathVariable Long courseId,
             @RequestBody Map<String, Object> body) {
@@ -353,6 +361,7 @@ public class VideoCourseController {
 
     @PutMapping("/api/admin/video-courses/lessons/{lessonId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> updateLesson(
             @PathVariable Long lessonId,
             @RequestBody Map<String, Object> body) {
@@ -413,6 +422,7 @@ public class VideoCourseController {
 
     @DeleteMapping("/api/admin/video-courses/lessons/{lessonId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Void> deleteLesson(@PathVariable Long lessonId) {
         Map<String, Object> existing = queryLessonById(lessonId);
         if (existing == null) {
@@ -492,7 +502,7 @@ public class VideoCourseController {
         List<Map<String, Object>> found = jdbcTemplate.queryForList(
                 "SELECT id, slug, title, subtitle, category, cover_url AS coverUrl, description, sort_order AS sortOrder, " +
                         "is_published AS isPublished, author_id AS authorId, author_email AS authorEmail, author_name AS authorName, " +
-                        "created_at AS createdAt, updated_at AS updatedAt FROM video_courses WHERE id = ? LIMIT 1",
+                        "created_at AS createdAt, updated_at AS updatedAt FROM video_courses WHERE id = ? LIMIT 1 FOR UPDATE",
                 id
         );
         if (found.isEmpty()) {
@@ -526,9 +536,27 @@ public class VideoCourseController {
 
     private void attachLessonSummaries(List<Map<String, Object>> courses, boolean includeAllLessons) {
         if (courses.isEmpty()) return;
+        Map<Long, List<Map<String, Object>>> grouped = new HashMap<>();
+        // 保留封面、时长、前三节预览及管理端完整课时，限制单次 IN 参数量。
+        for (int offset = 0; offset < courses.size(); offset += 500) {
+            Object[] ids = courses.subList(offset, Math.min(offset + 500, courses.size()))
+                    .stream().map(c -> c.get("id")).toArray();
+            String marks = String.join(",", Collections.nCopies(ids.length, "?"));
+            var rows = jdbcTemplate.queryForList("""
+                    SELECT id, course_id AS courseId, lesson_order AS lessonOrder, title, raw_title AS rawTitle,
+                           source_type AS sourceType, bvid, page_num AS pageNum, source_url AS sourceUrl,
+                           cover_url AS coverUrl, duration_text AS durationText, linked_path AS linkedPath,
+                           summary, created_at AS createdAt, updated_at AS updatedAt
+                    FROM video_lessons WHERE course_id IN (
+                    """ + marks + ") ORDER BY course_id, lesson_order, id", ids);
+            for (var lesson : rows) {
+                long id = ((Number) lesson.get("courseId")).longValue();
+                grouped.computeIfAbsent(id, key -> new ArrayList<>()).add(lesson);
+            }
+        }
         for (Map<String, Object> course : courses) {
             long courseId = ((Number) course.get("id")).longValue();
-            List<Map<String, Object>> lessons = queryCourseLessons(courseId);
+            List<Map<String, Object>> lessons = grouped.getOrDefault(courseId, List.of());
             course.put("lessonCount", lessons.size());
             course.put("totalDurationText", formatTotalDuration(lessons));
             if (trimToEmpty(course.get("coverUrl")).isEmpty() && !lessons.isEmpty()) {

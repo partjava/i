@@ -67,14 +67,15 @@ public class AdminUserController {
                 case "FREE" -> query.eq(User::getRole, "USER")
                         .and(q -> q.isNull(User::getVip)
                         .or().eq(User::getVip, 0)
-                        .or().lt(User::getVipExpireTime, now));
+                        .or().le(User::getVipExpireTime, now));
                 case "VIP1" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 1)
                         .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
                 case "VIP2" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 2)
                         .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
-                case "VIP3" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 3);
+                case "VIP3" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1).eq(User::getVipLevel, 3)
+                        .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now));
                 case "EXPIRING_SOON" -> query.ne(User::getRole, "OWNER").eq(User::getVip, 1)
-                        .in(User::getVipLevel, 1, 2)
+                        .in(User::getVipLevel, 1, 2, 3)
                         .gt(User::getVipExpireTime, now)
                         .le(User::getVipExpireTime, now.plusDays(7));
                 default -> {}
@@ -158,23 +159,25 @@ public class AdminUserController {
                 .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now)));
         long vip3 = userMapper.selectCount(new LambdaQueryWrapper<User>()
                 .ne(User::getRole, "OWNER")
-                .eq(User::getVip, 1).eq(User::getVipLevel, 3));
+                .eq(User::getVip, 1).eq(User::getVipLevel, 3)
+                .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now)));
         long expiringSoon = userMapper.selectCount(new LambdaQueryWrapper<User>()
                 .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
-                .in(User::getVipLevel, 1, 2)
+                .in(User::getVipLevel, 1, 2, 3)
                 .gt(User::getVipExpireTime, now)
                 .le(User::getVipExpireTime, soon));
         long expired = userMapper.selectCount(new LambdaQueryWrapper<User>()
                 .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
-                .in(User::getVipLevel, 1, 2)
+                .in(User::getVipLevel, 1, 2, 3)
                 .le(User::getVipExpireTime, now));
 
         List<User> founderUsers = userMapper.selectList(new LambdaQueryWrapper<User>()
                 .ne(User::getRole, "OWNER")
                 .eq(User::getVip, 1)
                 .eq(User::getVipLevel, 3)
+                .and(q -> q.isNull(User::getVipExpireTime).or().gt(User::getVipExpireTime, now))
                 .orderByDesc(User::getUpdatedAt));
         List<Map<String, Object>> founders = new ArrayList<>();
         for (User u : founderUsers) {

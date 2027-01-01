@@ -141,7 +141,11 @@ export default function ProfilePage() {
     user ?? session?.user
   );
 
+  const exporting = useRef<AbortController | null>(null);
+  const [exportProgress, setExportProgress] = useState('');
+  useEffect(() => () => exporting.current?.abort(), []);
   const handleExportData = async () => {
+    if (exporting.current) { exporting.current.abort(); return; }
     if (isGuest) {
       router.push(authHref());
       return;
@@ -150,9 +154,17 @@ export default function ProfilePage() {
       openVipModal('全量导出个人学习记录、笔记与挑战档案 JSON（体验 VIP 及以上专属）');
       return;
     }
+    const controller = new AbortController();
+    exporting.current = controller;
+    setExportProgress('准备中');
     try {
-      message.loading({ content: '正在打包导出学习档案...', key: 'export_data' });
-      const res = await fetch('/api/user/export-data', { cache: 'no-store' });
+      const filename = 'partjava-data-' + studyDay() + '.json';
+      type Picker = (options: { suggestedName: string }) => Promise<{
+        createWritable(): Promise<WritableStream<Uint8Array>>;
+      }>;
+      const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker;
+      const target = picker ? await picker.call(window, { suggestedName: filename }) : null;
+      const res = await fetch('/api/user/export-data', { cache: 'no-store', signal: controller.signal });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
         if (res.status === 403) {
@@ -162,21 +174,43 @@ export default function ProfilePage() {
         }
         throw new Error(errJson?.message || '导出失败');
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `partjava-data-${studyDay()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      if (!res.body) throw new Error('没有收到导出数据');
+      let received = 0;
+      let notified = 0;
+      const stream = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, sink) {
+          received += chunk.byteLength;
+          if (received - notified >= 262144) {
+            setExportProgress((received / 1048576).toFixed(1) + ' MiB');
+            notified = received;
+          }
+          sink.enqueue(chunk);
+        },
+      }));
+      if (target) {
+        await stream.pipeTo(await target.createWritable(), { signal: controller.signal });
+      } else {
+        const blob = await new Response(stream, { headers: { 'Content-Type': 'application/json' } }).blob();
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
       message.success({ content: '学习档案已导出为 JSON 文件', key: 'export_data' });
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return;
       message.error({
         content: err instanceof Error ? err.message : '导出失败，请稍后重试',
         key: 'export_data',
       });
+    } finally {
+      exporting.current = null;
+      setExportProgress('');
     }
   };
   const [showAllAch, setShowAllAch] = useState(false);
@@ -1109,7 +1143,7 @@ export default function ProfilePage() {
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 hover:bg-white/18 text-[#F7F4EE] border border-white/20 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                     >
                       <Download className="w-3.5 h-3.5 text-[#D4AD72]" />
-                      <span>导出学习档案 JSON</span>
+                      <span>{exportProgress ? '取消导出 · ' + exportProgress : '导出学习档案 JSON'}</span>
                     </button>
                     <button
                       type="button"

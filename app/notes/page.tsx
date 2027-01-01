@@ -172,6 +172,40 @@ export default function NotesPage() {
     });
   };
 
+  const filters = useMemo(() => {
+    const params = new URLSearchParams({ sort: sortBy, quick: quickFilter });
+    if (selectedTag !== 'all') params.set('tag', selectedTag);
+    if (selectedCategory !== 'all') params.set('category', selectedCategory);
+    if (viewScope === 'collections') params.set('collections', 'true');
+    return params.toString();
+  }, [selectedTag, selectedCategory, viewScope, sortBy, quickFilter]);
+  const filterRef = useRef(filters);
+  const [parentSearch, setParentSearch] = useState('');
+  const [parentOptions, setParentOptions] = useState<Note[]>([]);
+  const [parentPage, setParentPage] = useState(1);
+  const [moreParents, setMoreParents] = useState(false);
+  useEffect(() => {
+    if (!moveTargetNote) {
+      setParentSearch('');
+      setParentPage(1);
+      setParentOptions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const delay = window.setTimeout(async () => {
+      try {
+        const data = await catalogPage(viewMode, parentPage, controller.signal,
+          new URLSearchParams({ parentTitle: parentSearch }).toString());
+        if (controller.signal.aborted) return;
+        setParentOptions(prev => parentPage === 1 ? data.notes : [...prev, ...data.notes]);
+        setMoreParents(data.pagination.hasNext);
+      } catch {
+        if (!controller.signal.aborted) message.error('合集列表读取失败');
+      }
+    }, 200);
+    return () => { controller.abort(); clearTimeout(delay); };
+  }, [moveTargetNote, parentPage, parentSearch, viewMode, owner]);
+
   const fetchNotesWithMode = useCallback(async (mode: 'my' | 'public', page = 1) => {
     catalogRequest.current?.abort();
     const controller = new AbortController();
@@ -181,6 +215,7 @@ export default function NotesPage() {
     setCatalogFailed(false);
     setCatalogBusy(false);
     const key = 'notes_cache_' + mode;
+    const applied = filterRef.current;
     setLoading(true);
     setNotes([]);
     setBodies(new Map());
@@ -188,16 +223,16 @@ export default function NotesPage() {
     setPagination({ page: Math.max(1, page || 1) });
     try {
       const cached = JSON.parse(noteStorage.getItem(key) || 'null');
-      if (cached?.owner === owner && Array.isArray(cached.catalog)) setNotes(cached.catalog);
+      if (cached?.owner === owner && cached.filters === applied && Array.isArray(cached.catalog)) setNotes(cached.catalog);
     } catch { noteStorage.removeItem(key); }
     try {
-      const first = await catalogPage(mode, 1, controller.signal);
+      const first = await catalogPage(mode, 1, controller.signal, applied);
       if (controller.signal.aborted) return;
       setFacets(first);
       setNextCatalog(first.pagination.hasNext ? 2 : 0);
       const catalog = first.notes;
       setNotes(catalog);
-      try { noteStorage.setItem(key, JSON.stringify({ owner, catalog })); } catch { /* 可选缓存 */ }
+      try { noteStorage.setItem(key, JSON.stringify({ owner, catalog, filters: applied })); } catch { /* 可选缓存 */ }
     } catch {
       if (!controller.signal.aborted) message.error('笔记目录读取失败，请稍后重试');
     } finally {
@@ -225,6 +260,12 @@ export default function NotesPage() {
     void fetchNotesWithMode(mode, Number(take('page')) || 1);
     return () => catalogRequest.current?.abort();
   }, [status, fetchNotesWithMode]);
+
+  useEffect(() => {
+    if (filters === filterRef.current) return;
+    filterRef.current = filters;
+    if (status !== 'loading') void fetchNotesWithMode(viewMode);
+  }, [filters, viewMode, fetchNotesWithMode, status]);
 
   const rememberListPosition = useCallback(
     (noteId?: string | number) => {
@@ -653,7 +694,7 @@ export default function NotesPage() {
   const collectionsCount = facets?.summary?.collections ?? localCollections;
   const [wordCounts, setWordCounts] = useState(new Map<string, number>());
   useEffect(() => {
-    if (sortBy !== 'words' || searchQuery.trim() || loading || nextCatalog) return;
+    if (facets?.wordsReady || sortBy !== 'words' || searchQuery.trim() || loading || nextCatalog) return;
     const controller = new AbortController();
     async function count() {
       const counts = new Map<string, number>();
@@ -665,10 +706,11 @@ export default function NotesPage() {
     }
     void count().catch(() => { if (!controller.signal.aborted) message.error('字数统计读取失败'); });
     return () => controller.abort();
-  }, [sortBy, topLevelNotes, searchQuery, loading, viewMode, nextCatalog]);
+  }, [sortBy, topLevelNotes, searchQuery, loading, viewMode, nextCatalog, facets?.wordsReady]);
 
   // 应用视图过滤 + 分类 + 标签 + 排序
   const displayNotes = useMemo(() => {
+    if (!searchQuery.trim() && (sortBy !== 'words' || facets?.wordsReady)) return topLevelNotes;
     let list = [...topLevelNotes];
 
     if (viewScope === 'collections') {
@@ -712,19 +754,19 @@ export default function NotesPage() {
     });
 
     return list;
-  }, [topLevelNotes, viewScope, selectedCategory, selectedTag, quickFilter, sortBy, wordCounts]);
+  }, [topLevelNotes, viewScope, selectedCategory, selectedTag, quickFilter, sortBy, wordCounts, searchQuery, facets?.wordsReady]);
 
   // 默认排序按服务器顺序逐页筛选，收齐当前屏所需条目后停止。
   // 全局重排或者移动时才需要全部候选目录。
-  const fullCatalog = !!moveTargetNote || sortBy !== 'updated';
+  const fullCatalog = sortBy === 'words' && !facets?.wordsReady;
   const filteredCatalog = viewScope === 'collections' || quickFilter !== 'all' ||
     selectedCategory !== 'all' || selectedTag !== 'all';
   const needCatalog = fullCatalog || pagination.page * pageSize > displayNotes.length;
   useEffect(() => {
-    if (!nextCatalog || !needCatalog || loading || catalogFailed || searchQuery.trim() && !moveTargetNote) return;
+    if (!nextCatalog || !needCatalog || loading || catalogFailed || searchQuery.trim()) return;
     const controller = new AbortController();
     setCatalogBusy(true);
-    void catalogPage(viewMode, nextCatalog, controller.signal).then(data => {
+    void catalogPage(viewMode, nextCatalog, controller.signal, filters).then(data => {
       if (controller.signal.aborted) return;
       setNotes(previous => {
         const byId = new Map(previous.map(note => [String(note.id ?? note._id), note]));
@@ -736,7 +778,7 @@ export default function NotesPage() {
       if (!controller.signal.aborted) setCatalogFailed(true);
     }).finally(() => { if (!controller.signal.aborted) setCatalogBusy(false); });
     return () => { controller.abort(); setCatalogBusy(false); };
-  }, [viewMode, nextCatalog, needCatalog, loading, catalogFailed, searchQuery, moveTargetNote, owner]);
+  }, [viewMode, nextCatalog, needCatalog, loading, catalogFailed, searchQuery, filters, owner]);
 
   const visible = useMemo(() => displayNotes.slice(0, pagination.page * pageSize), [displayNotes, pagination.page]);
   useEffect(() => {
@@ -1416,14 +1458,20 @@ export default function NotesPage() {
               <label className="block text-xs font-semibold text-content-secondary mb-1.5">
                 归属父级笔记（成为其子章节）
               </label>
+              <input type="search" aria-label="搜索目标合集" placeholder="按标题搜索合集"
+                className="mb-2 w-full rounded-xl border border-line-strong bg-surface-page px-3 py-2 text-sm"
+                value={parentSearch} onChange={event => {
+                  setParentSearch(event.target.value); setParentPage(1); setMoreParents(false);
+                }} />
               <select
                 value={moveParentId}
                 onChange={(e) => setMoveParentId(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-line-strong bg-surface-page text-sm text-content-primary focus:outline-none focus:border-[#D4AD72]"
               >
                 <option value="">独立顶层笔记（不隶属任何合集）</option>
-                {catalogBusy && <option disabled>正在加载更多合集…</option>}
-                {notes
+                {moveParentId && !parentOptions.some(n => String(n.id) === moveParentId) &&
+                  <option value={moveParentId}>已选合集 #{moveParentId}</option>}
+                {parentOptions
                   .filter(
                     (n) =>
                       String(n.id || n._id) !== String(moveTargetNote.id || moveTargetNote._id) &&
@@ -1436,6 +1484,8 @@ export default function NotesPage() {
                     </option>
                   ))}
               </select>
+              {moreParents && <button type="button" className="text-sm text-brand-primary"
+                onClick={() => { setMoreParents(false); setParentPage(p => p + 1); }}>更多合集</button>}
             </div>
 
             <div>

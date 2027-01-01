@@ -25,6 +25,9 @@ public class Note {
 
     private String title;
     private String content;
+    @TableField(select = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Integer wordCount;
     private String category;
     private String technology;
     private String subcategory;

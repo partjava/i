@@ -206,6 +206,19 @@ class MultiAgentSupervisor:
             if metrics and isinstance(count, int):
                 print(json.dumps({"event": "ai.usage", "id": request_id[:36], "tokens": count}))
 
+        # 规划和工具共享前 150 秒，给最终文本生成预留至少 80 秒。
+        loop = asyncio.get_running_loop()
+        planning_end = loop.time() + 150
+
+        async def run_tool(name, arguments):
+            remaining = planning_end - loop.time()
+            if remaining <= 0:
+                return {"error": "工具时间预算已用完，请基于已有信息回答。"}
+            try:
+                return await asyncio.wait_for(executor.execute(name, arguments), min(50, remaining))
+            except asyncio.TimeoutError:
+                return {"error": "工具执行超时，未确认执行结果，请勿重复执行。"}
+
         completed = False
         streamed_any = False
         try:
@@ -241,7 +254,7 @@ class MultiAgentSupervisor:
                                 "status": "running",
                             },
                         )
-                        result = await executor.execute(fname, fargs)
+                        result = await run_tool(fname, fargs)
                         current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
                         self._badge_tool(fname, active_agents)
                         push_meta()
@@ -253,7 +266,7 @@ class MultiAgentSupervisor:
                                 "phase": "observe",
                                 "tool": fname,
                                 "label": meta["label"],
-                                "detail": summarize_tool_result(fname, result),
+                                "detail": result.get("error") or summarize_tool_result(fname, result),
                                 "status": "done",
                             },
                         )
@@ -271,6 +284,8 @@ class MultiAgentSupervisor:
                 run_planning_loop = _might_need_tools(message, enable_web_search, explicit_agent) and not forced_calls
                 tools_enabled = True
                 for _step in range(self.MAX_TOOL_STEPS if run_planning_loop else 0):
+                    if loop.time() >= planning_end:
+                        break
                     payload: Dict[str, Any] = {
                         "model": settings.DEEPSEEK_MODEL_FLASH,
                         "messages": llm_messages,
@@ -284,11 +299,14 @@ class MultiAgentSupervisor:
                         ]
                         payload["tool_choice"] = "auto"
 
-                    resp = await client.post(
-                        f"{settings.DEEPSEEK_BASE_URL}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                    )
+                    try:
+                        resp = await asyncio.wait_for(client.post(
+                            f"{settings.DEEPSEEK_BASE_URL}/chat/completions",
+                            headers=headers,
+                            json=payload,
+                        ), timeout=max(0.01, min(45, planning_end - loop.time())))
+                    except asyncio.TimeoutError:
+                        break
                     if resp.status_code != 200:
                         if tools_enabled:
                             # 可能是不支持 function calling 的模型/网关，去掉 tools 重试一次
@@ -332,7 +350,7 @@ class MultiAgentSupervisor:
                                 "status": "running",
                             },
                         )
-                        result = await executor.execute(fname, fargs)
+                        result = await run_tool(fname, fargs)
                         current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
                         self._badge_tool(fname, active_agents)
                         push_meta()
@@ -344,7 +362,7 @@ class MultiAgentSupervisor:
                                 "phase": "observe",
                                 "tool": fname,
                                 "label": meta["label"],
-                                "detail": summarize_tool_result(fname, result),
+                                "detail": result.get("error") or summarize_tool_result(fname, result),
                                 "status": "done",
                             },
                         )

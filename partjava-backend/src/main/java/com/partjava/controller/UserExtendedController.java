@@ -70,17 +70,19 @@ public class UserExtendedController {
         this.noteService = noteService;
     }
 
-    private Integer getUserIdOrFallback(Integer userId) {
-        return userId == null ? 1 : userId;
+    private Integer requireAccount(Integer userId) {
+        if (userId == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+        return userId;
     }
 
-    private Long getLongUserIdOrFallback(Integer userId) {
-        return Long.valueOf(getUserIdOrFallback(userId));
+    private Long requireAccountId(Integer userId) {
+        return Long.valueOf(requireAccount(userId));
     }
 
     @GetMapping("/bookmarks")
     public ApiResponse<List<Note>> getUserBookmarks(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Long activeUserId = getLongUserIdOrFallback(userId);
+        Long activeUserId = requireAccountId(userId);
         List<NoteBookmark> bookmarks = noteBookmarkMapper.selectList(
                 new LambdaQueryWrapper<NoteBookmark>()
                         .eq(NoteBookmark::getUserId, activeUserId)
@@ -96,7 +98,7 @@ public class UserExtendedController {
 
     @GetMapping("/likes")
     public ApiResponse<List<Note>> getUserLikes(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Long activeUserId = getLongUserIdOrFallback(userId);
+        Long activeUserId = requireAccountId(userId);
         List<NoteLike> likes = noteLikeMapper.selectList(
                 new LambdaQueryWrapper<NoteLike>()
                         .eq(NoteLike::getUserId, activeUserId)
@@ -112,7 +114,7 @@ public class UserExtendedController {
 
     @GetMapping("/likes-received")
     public ApiResponse<Map<String, Object>> getUserLikesReceived(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Long activeUserId = getLongUserIdOrFallback(userId);
+        Long activeUserId = requireAccountId(userId);
         List<Note> myNotes = noteMapper.selectList(
                 new LambdaQueryWrapper<Note>().eq(Note::getAuthorId, activeUserId)
         );
@@ -218,7 +220,7 @@ public class UserExtendedController {
     @PostMapping("/avatar")
     public ApiResponse<User> updateAvatar(@RequestAttribute(value = "userId", required = false) Integer userId,
                                           @RequestBody AvatarReq req) {
-        User user = userMapper.selectById(getLongUserIdOrFallback(userId));
+        User user = userMapper.selectById(requireAccountId(userId));
         if (user == null) {
             throw new IllegalArgumentException("User not found");
         }
@@ -227,7 +229,9 @@ public class UserExtendedController {
             avatar = req.getUrl();
         }
         user.setAvatar(avatar);
-        userMapper.updateById(user);
+        userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                    .eq(User::getId, user.getId())
+                    .set(User::getAvatar, user.getAvatar()));
         user.setPasswordHash(null);
         return ApiResponse.success(user);
     }
@@ -285,7 +289,10 @@ public class UserExtendedController {
         if (req != null && req.getPublicProfile() != null) {
             user.setPublicProfile(Boolean.TRUE.equals(req.getPublicProfile()) ? 1 : 0);
             user.setUpdatedAt(LocalDateTime.now());
-            userMapper.updateById(user);
+            userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                    .eq(User::getId, user.getId())
+                    .set(User::getPublicProfile, user.getPublicProfile())
+                    .set(User::getUpdatedAt, user.getUpdatedAt()));
         }
         Map<String, Object> settings = new HashMap<>();
         settings.put("publicProfile", user.getPublicProfile() == null || user.getPublicProfile() != 0);
@@ -296,7 +303,7 @@ public class UserExtendedController {
 
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> getUserStats(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         Long uid = Long.valueOf(activeUserId);
 
         long totalNotes = noteMapper.selectCount(new LambdaQueryWrapper<Note>().eq(Note::getAuthorId, uid));
@@ -467,7 +474,7 @@ public class UserExtendedController {
 
     @GetMapping("/achievements")
     public ApiResponse<Map<String, Object>> getAchievements(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         List<Achievement> achievements = achievementMapper.selectList(new LambdaQueryWrapper<Achievement>().orderByAsc(Achievement::getSortOrder));
         List<UserAchievement> userAchievements = userAchievementMapper.selectList(
                 new LambdaQueryWrapper<UserAchievement>().eq(UserAchievement::getUserId, activeUserId)
@@ -490,14 +497,14 @@ public class UserExtendedController {
 
     @PostMapping("/sync-notes-count")
     public ApiResponse<Map<String, Object>> syncNotesCount(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         Long count = noteMapper.selectCount(new LambdaQueryWrapper<Note>().eq(Note::getAuthorId, Long.valueOf(activeUserId)));
         return ApiResponse.success(Map.of("notesCount", count));
     }
 
     @GetMapping("/debug/stats")
     public ApiResponse<Map<String, Object>> debugStats(@RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         Long uid = Long.valueOf(activeUserId);
         Map<String, Object> raw = new HashMap<>();
         try {

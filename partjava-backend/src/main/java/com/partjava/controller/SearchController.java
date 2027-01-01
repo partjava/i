@@ -24,10 +24,11 @@ public class SearchController {
     public ApiResponse<SearchService.SearchResultResp> searchGlobal(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestParam("query") String query,
-            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean preview) {
         Integer activeUserId = userId;
         SearchService.SearchResultResp result = searchService.searchGlobal(activeUserId, query, page, size);
-        if (userId != null && page == 1) {
+        if (userId != null && page == 1 && !preview) {
             try { searchService.remember(userId, query); }
             catch (RuntimeException ignored) { /* 历史不可写不影响搜索 */ }
         }
@@ -53,6 +54,16 @@ public class SearchController {
             @RequestAttribute(value = "userId", required = false) Integer userId) {
         Integer activeUserId = userId;
         if (userId != null) searchService.clearSearchHistory(activeUserId);
+        return ApiResponse.success(null);
+    }
+
+    @DeleteMapping("/history/item")
+    public ApiResponse<Void> removeHistoryItem(
+            @RequestAttribute(value = "userId", required = false) Integer userId,
+            @RequestParam String query) {
+        if (userId == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+        searchService.removeHistoryItem(userId, query);
         return ApiResponse.success(null);
     }
 }

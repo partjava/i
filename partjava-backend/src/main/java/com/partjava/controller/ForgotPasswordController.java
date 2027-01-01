@@ -107,7 +107,9 @@ public class ForgotPasswordController {
         }
 
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
-        userMapper.updateById(user);
+        userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                    .eq(User::getId, user.getId())
+                    .set(User::getPasswordHash, user.getPasswordHash()));
 
         // 3. 清理 Redis
         redisTemplate.delete(redisKey);

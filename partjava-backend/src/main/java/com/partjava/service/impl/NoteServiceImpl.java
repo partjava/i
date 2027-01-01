@@ -43,6 +43,23 @@ public class NoteServiceImpl implements NoteService {
     private final UserMapper userMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final JdbcTemplate jdbcTemplate;
+    private volatile boolean wordCountAvailable;
+
+    private boolean hasWordCountColumn() {
+        if (wordCountAvailable) return true;
+        Integer found = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+                AND table_name='notes' AND column_name='word_count'
+                """, Integer.class);
+        if (Integer.valueOf(1).equals(found)) wordCountAvailable = true;
+        return wordCountAvailable;
+    }
+
+    private void prepareWordCount(Note note) {
+        note.setWordCount(hasWordCountColumn()
+                ? com.partjava.service.NoteWordCounts.count(note.getContent()) : null);
+    }
+
 
     @Autowired
     public NoteServiceImpl(NoteMapper noteMapper,
@@ -100,7 +117,7 @@ public class NoteServiceImpl implements NoteService {
 
     @Override
     public Map<String, Object> listPage(Long userId, String category, String technology, Boolean isPublic,
-                                         int page, int limit, List<Long> ids, boolean catalog) {
+                                         int page, int limit, List<Long> ids, boolean catalog, Map<String,String> filters) {
         if (page < 1 || limit < 1 || limit > 100 || (ids != null && (ids.isEmpty() || ids.size() > 100)))
             throw new IllegalArgumentException("笔记分页参数无效");
         var query = scope(userId, category, technology, isPublic);
@@ -115,21 +132,55 @@ public class NoteServiceImpl implements NoteService {
                 query.notExists("SELECT 1 FROM notes p WHERE p.id=notes.parent_id AND p.author_id={0}", userId);
             }
         }
-        // MyBatis-Plus 会把已选字段拼进 COUNT，必须先统计再投影目录字段。
+        String sort = filters.getOrDefault("sort", "updated");
+        if (catalog) {
+            String tag = filters.getOrDefault("tag", "");
+            String keyword = filters.getOrDefault("parentTitle", "").trim();
+            if (!tag.isEmpty()) query.apply("JSON_CONTAINS(tags, JSON_QUOTE({0}))", tag);
+            if (filters.containsKey("parentTitle")) {
+                query.isNull(Note::getParentId);
+                if (!keyword.isEmpty()) query.like(Note::getTitle, keyword);
+            }
+            String quick = filters.getOrDefault("quick", "");
+            if ("pinned".equals(quick)) query.eq(Note::getIsPinned, true);
+            if ("private".equals(quick)) query.eq(Note::getIsPublic, false);
+            if ("public".equals(quick)) query.eq(Note::getIsPublic, true);
+            if ("collections".equals(quick) || "true".equals(filters.get("collections"))) {
+                query.exists("SELECT 1 FROM notes c WHERE c.parent_id=notes.id AND (c.is_public=1 OR c.author_id={0})",
+                        userId == null ? -1L : userId);
+            }
+        }
         long total = noteMapper.selectCount(query);
-        if (catalog) query.select(Note.class, field -> !"content".equals(field.getProperty()));
-        query.orderByDesc(Note::getIsPinned);
-        if (!catalog) query.orderByAsc(Note::getSortOrder);
-        query.orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId)
-                .last("LIMIT " + limit + " OFFSET " + ((page - 1L) * limit));
+        String limitSql = " LIMIT " + limit + " OFFSET " + ((page - 1L) * limit);
+        boolean wordsReady = false;
+        if (catalog) {
+            if ("words".equals(sort)) {
+                wordsReady = hasWordCountColumn()
+                        && jdbcTemplate.queryForList("SELECT 1 FROM notes WHERE word_count IS NULL LIMIT 1").isEmpty();
+            }
+            query.select(Note.class, field -> !Set.of("content", "wordCount").contains(field.getProperty()));
+            // 只拼接固定排序表达式，所有输入值经参数绑定。
+            String order = switch (sort) {
+                case "likes" -> "(SELECT COUNT(*) FROM note_likes l WHERE l.note_id=notes.id) DESC, ";
+                case "bookmarks" -> "(SELECT COUNT(*) FROM note_bookmarks b WHERE b.note_id=notes.id) DESC, ";
+                case "title" -> "CONVERT(title USING utf8mb4) COLLATE utf8mb4_zh_0900_as_cs ASC, ";
+                case "words" -> wordsReady ? "word_count DESC, " : "";
+                default -> "";
+            };
+            query.last("ORDER BY is_pinned DESC, " + order + "updated_at DESC,id DESC" + limitSql);
+        } else {
+            query.orderByDesc(Note::getIsPinned).orderByAsc(Note::getSortOrder)
+                    .orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId).last(limitSql);
+        }
         List<Note> rows = noteMapper.selectList(query);
-        enrichNotes(rows, userId);
+        if (!filters.containsKey("parentTitle") || !catalog) enrichNotes(rows, userId);
         long pages = (total + limit - 1) / limit;
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("notes", rows);
+        result.put("wordsReady", wordsReady);
         result.put("pagination", Map.of("page", page, "limit", limit,
                 "total", total, "totalPages", pages, "hasNext", page < pages, "hasPrev", page > 1));
-        if (catalog && page == 1 && category == null && technology == null && ids == null
+        if (catalog && page == 1 && !filters.containsKey("parentTitle") && technology == null && ids == null
                 && !Boolean.FALSE.equals(isPublic)) {
             boolean own = userId != null && isPublic == null;
             String scope = own ? "n.author_id=?" : "n.is_public=1";
@@ -362,6 +413,7 @@ public class NoteServiceImpl implements NoteService {
         }
         note.setCreatedAt(LocalDateTime.now());
         note.setUpdatedAt(LocalDateTime.now());
+        prepareWordCount(note);
         noteMapper.insert(note);
         
         // 发布“创建笔记”行为事件
@@ -406,6 +458,7 @@ public class NoteServiceImpl implements NoteService {
         }
         existing.setUpdatedAt(LocalDateTime.now());
         
+        prepareWordCount(existing);
         noteMapper.updateById(existing);
         
         // 如果笔记状态由私有更新为公开，分发分享事件
@@ -708,6 +761,7 @@ public class NoteServiceImpl implements NoteService {
                 .updatedAt(LocalDateTime.now())
                 .build();
 
+        prepareWordCount(cloned);
         noteMapper.insert(cloned);
         return cloned;
     }

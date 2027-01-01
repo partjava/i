@@ -13,6 +13,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class UserProfileServiceTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void initializeTableMetadata() {
+        var assistant = new org.apache.ibatis.builder.MapperBuilderAssistant(
+                new com.baomidou.mybatisplus.core.MybatisConfiguration(), "test");
+        assistant.setCurrentNamespace(UserProfileServiceTest.class.getName());
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(assistant, User.class);
+    }
+
     @Test
     void textEditWithStoredLargeAvatarUpdatesBothRecords() {
         var users = mock(UserMapper.class);
@@ -27,11 +35,18 @@ class UserProfileServiceTest {
         service.updateUserProfile(7L, UserProfileResp.builder()
                 .name("Updated name").bio("Updated bio").image(image).build());
 
-        verify(users).updateById(user);
+        var patch = org.mockito.ArgumentCaptor.forClass(
+                com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class);
+        verify(users).update(isNull(), patch.capture());
+        verify(users, never()).updateById(any(User.class));
+        var sql = patch.getValue().getSqlSet();
+        assertTrue(sql.contains("name=") && sql.contains("bio=") && sql.contains("image="));
+        assertFalse(sql.contains("vip") || sql.contains("role") || sql.contains("password"));
+        assertTrue(patch.getValue().getSqlSegment().contains("id"));
         verify(profiles).updateById(profile);
-        assertEquals("Updated name", user.getNickname());
-        assertEquals("Updated bio", user.getBio());
-        assertEquals(image, user.getAvatar());
+        assertTrue(patch.getValue().getParamNameValuePairs().containsValue("Updated name"));
+        assertTrue(patch.getValue().getParamNameValuePairs().containsValue("Updated bio"));
+        assertTrue(patch.getValue().getParamNameValuePairs().containsValue(image));
         assertEquals(image, profile.getAvatar());
         assertEquals("Updated name", profile.getName());
     }

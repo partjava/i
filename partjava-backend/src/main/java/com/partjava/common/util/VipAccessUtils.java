@@ -38,7 +38,7 @@ public final class VipAccessUtils {
             return 0;
         }
         LocalDateTime expireTime = user.getVipExpireTime();
-        if (expireTime != null && expireTime.isBefore(LocalDateTime.now())) {
+        if (expireTime != null && !expireTime.isAfter(LocalDateTime.now())) {
             return 0;
         }
         return user.getVipLevel() != null ? user.getVipLevel() : 0;

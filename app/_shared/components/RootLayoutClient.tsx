@@ -170,6 +170,7 @@ export default function RootLayoutClient({ children }: RootLayoutClientProps) {
                 <div
                   data-ambient-light
                   data-ambient-scene={ambientScene}
+                  data-chat-surface={pathname === '/tools/ai-assistant' ? 'true' : undefined}
                   data-ambient-enabled={ambientFlow ? 'true' : 'false'}
                   className={chromeTheme.ambientLayer}
                   aria-hidden="true"

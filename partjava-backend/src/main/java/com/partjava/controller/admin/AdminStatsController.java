@@ -18,6 +18,9 @@ import java.util.*;
 @RequestMapping("/api/admin")
 public class AdminStatsController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.partjava.config.StudyActivityMetrics activityMetrics;
+
     private static final int MAX_AUDIT_LOGS = 100;
     private static final java.util.Deque<Map<String, String>> AUDIT_LOGS = new java.util.concurrent.ConcurrentLinkedDeque<>();
 
@@ -107,6 +110,7 @@ public class AdminStatsController {
         long publicNoteCount = noteMapper.selectCount(new LambdaQueryWrapper<Note>().eq(Note::getIsPublic, true));
 
         data.put("users", userCount);
+        if (activityMetrics != null) data.put("studyActivity", activityMetrics.snapshot());
         data.put("notes", noteCount);
         data.put("challenges", challengeCount);
         data.put("admins", adminCount);

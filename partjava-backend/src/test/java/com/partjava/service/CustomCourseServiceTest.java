@@ -21,6 +21,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class CustomCourseServiceTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void initializeTableMetadata() {
+        var assistant = new org.apache.ibatis.builder.MapperBuilderAssistant(
+                new com.baomidou.mybatisplus.core.MybatisConfiguration(), "test");
+        assistant.setCurrentNamespace(CustomCourseServiceTest.class.getName());
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(assistant, CustomCourseChapter.class);
+    }
+
 
     @Test
     void createCourseGeneratesSlugAndInitialChaptersAndAutoRegistersCustomDiscipline() {

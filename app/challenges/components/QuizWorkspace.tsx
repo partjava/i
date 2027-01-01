@@ -197,7 +197,7 @@ export const QuizWorkspace: React.FC<QuizWorkspaceProps> = ({
         const resultStatus = normalizeExecutionStatus(result.status);
         setExecutionStatus(resultStatus);
         setTestResults(`[评测结果] ${challengeResultLabel(execution.mode, resultStatus)}\n耗时: ${result.runtimeMs ?? '未知'}ms\n${'-'.repeat(36)}\n${result.message || ''}`);
-        if (status === 'authenticated' && shouldRecordChallengePass(execution.mode, resultStatus)) {
+        if (status === 'authenticated' && result.settlementSaved !== false && shouldRecordChallengePass(execution.mode, resultStatus)) {
           setLevels(prev => prev.map(level => level.id === challengeId
             ? { ...level, completed: true, userRecord: { ...level.userRecord, codePassed: true, isPassed: true } } : level));
           onChallengePassed?.();

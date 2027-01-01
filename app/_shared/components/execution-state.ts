@@ -45,7 +45,7 @@ export class ExecutionResponseError extends Error {
 interface ExecutionEnvelope {
   success?: boolean; status?: unknown; output?: string; error?: string;
   time?: number; memory?: number; message?: string;
-  data?: { status?: unknown; runtimeMs?: number; message?: string };
+  data?: { settlementSaved?: boolean; status?: unknown; runtimeMs?: number; message?: string };
 }
 export async function readExecutionResponse(response: Response): Promise<ExecutionEnvelope> {
   try {

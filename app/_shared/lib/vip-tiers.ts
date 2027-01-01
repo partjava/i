@@ -228,7 +228,8 @@ export function isAdminRole(role?: string | null): boolean {
 export function hasOwnPermanentVip(user?: VipUserLike | null): boolean {
   if (!user || isCeoRole(user.role)) return false;
   const activeFlag = user.vip === true || user.vip === 1;
-  return activeFlag && Number(user.vipLevel || 0) >= 3;
+  return activeFlag && Number(user.vipLevel || 0) >= 3 &&
+    (!user.vipExpireTime || Date.parse(user.vipExpireTime) > Date.now());
 }
 
 export function getAccountIdentityBadge(user?: VipUserLike | null): {
@@ -287,7 +288,7 @@ export function getEffectiveVipLevel(user?: VipUserLike | null): VipLevel {
   if (!activeFlag) return 0;
   if (user.vipExpireTime) {
     const exp = new Date(user.vipExpireTime).getTime();
-    if (!Number.isNaN(exp) && exp < Date.now()) {
+    if (!Number.isNaN(exp) && exp <= Date.now()) {
       return 0;
     }
   }

@@ -45,10 +45,9 @@ public class ChallengeController {
         this.userMapper = userMapper;
     }
 
-    private Integer getUserIdOrFallback(Integer userId) {
-        if (userId == null) {
-            return 1; // 本地测试免登录降级，默认使用测试账号用户 1
-        }
+    private Integer requireAccount(Integer userId) {
+        if (userId == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
         return userId;
     }
 
@@ -119,7 +118,7 @@ public class ChallengeController {
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Integer challengeId,
             @RequestBody ChallengeSubmitReq req) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         JudgementResult result = challengeService.submitCode(activeUserId, challengeId, req.getCode());
         return ApiResponse.success(result);
     }
@@ -130,7 +129,7 @@ public class ChallengeController {
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Integer challengeId,
             @RequestBody ChallengeSubmitReq req) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         return ApiResponse.success(challengeService.runSampleCode(activeUserId, challengeId, req.getCode()));
     }
 
@@ -142,7 +141,7 @@ public class ChallengeController {
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Integer challengeId,
             @RequestBody ThinkingEvaluateReq req) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         ThinkingEvaluateResp response = challengeService.evaluateThinkingQuestion(activeUserId, challengeId, req.getAnswer());
         return ApiResponse.success(response);
     }
@@ -155,7 +154,7 @@ public class ChallengeController {
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Integer challengeId,
             @RequestBody Map<String, Integer> answers) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         boolean passed = challengeService.submitQuizzes(activeUserId, challengeId, answers);
         return ApiResponse.success(Map.of("passed", passed));
     }
@@ -178,8 +177,7 @@ public class ChallengeController {
     public ApiResponse<List<com.partjava.entity.ChallengeSubmission>> getSubmissions(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Integer challengeId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
-        List<com.partjava.entity.ChallengeSubmission> list = challengeService.getUserSubmissions(activeUserId, challengeId);
+        List<com.partjava.entity.ChallengeSubmission> list = challengeService.getUserSubmissions(userId, challengeId);
         return ApiResponse.success(list);
     }
 
@@ -275,7 +273,7 @@ public class ChallengeController {
             @PathVariable("subtopicName") String subtopicName,
             @RequestAttribute(value = "userId", required = false) Integer userId) {
         List<ChallengeDetailResp> levels = challengeService.getChallengesBySubtopic(userId, subtopicName);
-        
+
         Map<String, Object> res = new HashMap<>();
         res.put("success", true);
         res.put("levels", levels);
@@ -296,12 +294,13 @@ public class ChallengeController {
         if (!(submitted instanceof String code) || code.isBlank()) {
             throw new IllegalArgumentException("请提交实际代码，不能使用客户端 passed 标记记录通关");
         }
-        JudgementResult result = challengeService.submitCode(userId, challengeId, code);
-        
+        JudgementResult result = challengeService.submitCode(requireAccount(userId), challengeId, code);
+
         Map<String, Object> res = new HashMap<>();
         res.put("success", true);
         res.put("status", result.getStatus());
-        res.put("passed", "ACCEPTED".equals(result.getStatus()));
+        res.put("passed", "ACCEPTED".equals(result.getStatus()) && !Boolean.FALSE.equals(result.getSettlementSaved()));
+        res.put("settlementSaved", result.getSettlementSaved());
         res.put("runtimeMs", result.getRuntimeMs());
         res.put("message", result.getMessage());
         return res;
@@ -314,11 +313,11 @@ public class ChallengeController {
     public Map<String, Object> submitQuizCompat(
             @RequestBody Map<String, Object> body,
             @RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         Integer challengeId = Integer.parseInt(body.get("challengeId").toString());
         Map<String, Integer> answers = (Map<String, Integer>) body.get("answers");
         boolean passed = challengeService.submitQuizzes(activeUserId, challengeId, answers);
-        
+
         Map<String, Object> res = new HashMap<>();
         res.put("success", true);
         res.put("passed", passed);
@@ -332,11 +331,11 @@ public class ChallengeController {
     public Map<String, Object> submitThinkingCompat(
             @RequestBody Map<String, Object> body,
             @RequestAttribute(value = "userId", required = false) Integer userId) {
-        Integer activeUserId = getUserIdOrFallback(userId);
+        Integer activeUserId = requireAccount(userId);
         Integer challengeId = Integer.parseInt(body.get("challengeId").toString());
         String answer = body.get("answer").toString();
         ThinkingEvaluateResp resp = challengeService.evaluateThinkingQuestion(activeUserId, challengeId, answer);
-        
+
         Map<String, Object> res = new HashMap<>();
         res.put("success", true);
         res.put("score", resp.getScore());

@@ -177,6 +177,8 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
 
         // 4. 同时同步更新 users 主表数据以配合全局会话拉取
+        var patch = new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId);
         if (data.getUsername() != null && !data.getUsername().trim().isEmpty()) {
             String newUsername = data.getUsername().trim();
             if (!newUsername.matches("^[a-zA-Z0-9_]{5,16}$")) {
@@ -190,17 +192,17 @@ public class UserProfileServiceImpl implements UserProfileService {
             if (existingUser != null) {
                 throw new IllegalArgumentException("该用户名已被其他账号占用");
             }
-            user.setUsername(newUsername);
+            patch.set(User::getUsername, newUsername);
         }
         if (data.getName() != null && !data.getName().trim().isEmpty()) {
-            user.setNickname(data.getName().trim());
+            patch.set(User::getNickname, data.getName().trim());
         }
-        user.setBio(data.getBio());
-        user.setLocation(data.getLocation());
-        user.setGithub(data.getGithub());
-        user.setWebsite(data.getWebsite());
-        user.setAvatar(data.getImage());
-        user.setUpdatedAt(LocalDateTime.now());
-        userMapper.updateById(user);
+        patch.set(data.getBio() != null, User::getBio, data.getBio())
+                .set(data.getLocation() != null, User::getLocation, data.getLocation())
+                .set(data.getGithub() != null, User::getGithub, data.getGithub())
+                .set(data.getWebsite() != null, User::getWebsite, data.getWebsite())
+                .set(data.getImage() != null, User::getAvatar, data.getImage())
+                .set(User::getUpdatedAt, LocalDateTime.now());
+        userMapper.update(null, patch);
     }
 }

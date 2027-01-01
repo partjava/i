@@ -50,6 +50,20 @@ public class DatabaseMigrationConfig {
                     ) ENGINE=InnoDB
                     """);
 
+            try {
+                Integer needsWords = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM information_schema.tables t
+                        WHERE t.table_schema=DATABASE() AND t.table_name='notes'
+                          AND NOT EXISTS (SELECT 1 FROM information_schema.columns c
+                              WHERE c.table_schema=DATABASE() AND c.table_name='notes' AND c.column_name='word_count')
+                        """, Integer.class);
+                if (Integer.valueOf(1).equals(needsWords)) {
+                    jdbcTemplate.execute("ALTER TABLE notes ADD COLUMN word_count INT NULL, ADD INDEX idx_note_words(word_count,id)");
+                }
+            } catch (org.springframework.dao.DataAccessException ex) {
+                log.warn("笔记字数索引初始化未完成，其他迁移继续", ex);
+            }
+
             // 1. 创建 challenge_quizzes 表
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS challenge_quizzes (\n" +
                     "  id INT AUTO_INCREMENT PRIMARY KEY,\n" +

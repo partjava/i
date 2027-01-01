@@ -171,7 +171,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
 
         List<Long> courseIds = courses.stream().map(CustomCourse::getId).toList();
         List<CustomCourseChapter> allChapters = chapterMapper.selectList(
-                new LambdaQueryWrapper<CustomCourseChapter>()
+                chapterDirectory()
                         .in(CustomCourseChapter::getCourseId, courseIds)
                         .orderByAsc(CustomCourseChapter::getSortOrder)
                         .orderByAsc(CustomCourseChapter::getId)
@@ -219,7 +219,10 @@ public class CustomCourseServiceImpl implements CustomCourseService {
             throw new IllegalArgumentException("未找到对应课程章节");
         }
 
-        CustomCourseChapter current = chapters.get(targetIdx);
+        CustomCourseChapter current = chapterMapper.selectById(chapters.get(targetIdx).getId());
+        if (current == null || !Objects.equals(current.getCourseId(), course.getId())) {
+            throw new IllegalArgumentException("章节已发生变化，请刷新");
+        }
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("course", toCourseMap(course, chapters.stream().map(this::toChapterSummary).toList()));
         resp.put("chapter", toChapterDetail(current));
@@ -496,9 +499,15 @@ public class CustomCourseServiceImpl implements CustomCourseService {
         return course;
     }
 
+    private LambdaQueryWrapper<CustomCourseChapter> chapterDirectory() {
+        return new LambdaQueryWrapper<CustomCourseChapter>().select(
+                CustomCourseChapter::getId, CustomCourseChapter::getCourseId, CustomCourseChapter::getSlug,
+                CustomCourseChapter::getTitle, CustomCourseChapter::getDescription, CustomCourseChapter::getSortOrder);
+    }
+
     private List<CustomCourseChapter> listOrderedChapters(Long courseId) {
         List<CustomCourseChapter> list = chapterMapper.selectList(
-                new LambdaQueryWrapper<CustomCourseChapter>()
+                chapterDirectory()
                         .eq(CustomCourseChapter::getCourseId, courseId)
                         .orderByAsc(CustomCourseChapter::getSortOrder)
                         .orderByAsc(CustomCourseChapter::getId)

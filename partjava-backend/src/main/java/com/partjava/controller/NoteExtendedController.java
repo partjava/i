@@ -44,8 +44,10 @@ public class NoteExtendedController {
         this.noteLikeMapper = noteLikeMapper;
     }
 
-    private Long getUserIdOrFallback(Integer userId) {
-        return userId == null ? 1L : Long.valueOf(userId);
+    private Long requireNoteUser(Integer userId) {
+        if (userId == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+        return userId.longValue();
     }
 
     @GetMapping("/api/notes/public")
@@ -90,7 +92,7 @@ public class NoteExtendedController {
     public ApiResponse<Note> moveNote(@RequestAttribute(value = "userId", required = false) Integer userId,
                                       @PathVariable("id") Long noteId,
                                       @RequestBody(required = false) MoveNoteReq req) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         MoveNoteReq body = req != null ? req : new MoveNoteReq();
         Note moved = noteService.moveNote(
                 activeUserId,
@@ -106,7 +108,7 @@ public class NoteExtendedController {
     @PutMapping("/api/notes/reorder")
     public ApiResponse<Void> reorderChapters(@RequestAttribute(value = "userId", required = false) Integer userId,
                                              @RequestBody ReorderReq req) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         noteService.reorderChapters(activeUserId, req.getParentId(), req.getOrderedIds());
         return ApiResponse.success(null);
     }
@@ -114,7 +116,7 @@ public class NoteExtendedController {
     @PostMapping("/api/notes/{id}/pin")
     public ApiResponse<Note> togglePin(@RequestAttribute(value = "userId", required = false) Integer userId,
                                        @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         return ApiResponse.success(noteService.togglePin(activeUserId, noteId));
     }
 
@@ -135,7 +137,7 @@ public class NoteExtendedController {
     @PostMapping("/api/notes/batch-delete")
     public ApiResponse<Map<String, Object>> batchDeleteNotes(@RequestAttribute(value = "userId", required = false) Integer userId,
                                                             @RequestBody BatchDeleteReq req) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         int deleted = 0;
         if (req.getIds() != null) {
             for (Long id : req.getIds()) {
@@ -153,7 +155,7 @@ public class NoteExtendedController {
     public ApiResponse<Void> unlikeNote(@RequestAttribute(value = "userId", required = false) Integer userId,
                                         @PathVariable("id") Long noteId) {
         noteLikeMapper.delete(new LambdaQueryWrapper<NoteLike>()
-                .eq(NoteLike::getUserId, getUserIdOrFallback(userId))
+                .eq(NoteLike::getUserId, requireNoteUser(userId))
                 .eq(NoteLike::getNoteId, noteId));
         return ApiResponse.success(null);
     }
@@ -162,7 +164,7 @@ public class NoteExtendedController {
     public ApiResponse<Void> removeBookmark(@RequestAttribute(value = "userId", required = false) Integer userId,
                                             @PathVariable("id") Long noteId) {
         noteBookmarkMapper.delete(new LambdaQueryWrapper<NoteBookmark>()
-                .eq(NoteBookmark::getUserId, getUserIdOrFallback(userId))
+                .eq(NoteBookmark::getUserId, requireNoteUser(userId))
                 .eq(NoteBookmark::getNoteId, noteId));
         return ApiResponse.success(null);
     }
@@ -182,7 +184,7 @@ public class NoteExtendedController {
     @PostMapping("/api/notes/{id}/favorite")
     public ApiResponse<Map<String, Object>> toggleFavorite(@RequestAttribute(value = "userId", required = false) Integer userId,
                                                           @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         NoteBookmark existing = noteBookmarkMapper.selectOne(new LambdaQueryWrapper<NoteBookmark>()
                 .eq(NoteBookmark::getUserId, activeUserId)
                 .eq(NoteBookmark::getNoteId, noteId));

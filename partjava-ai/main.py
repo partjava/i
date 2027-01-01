@@ -8,6 +8,7 @@
 """
 
 import os
+import asyncio
 from secrets import compare_digest
 from typing import List, Dict, Any, Optional
 
@@ -17,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from config import settings
 from agents.http_pool import lifespan
-from agents.router import supervisor
+from agents.router import supervisor, format_sse
 from agents.navigator import navigator
 from agents.notewriter import note_writer
 from agents.websearch import web_search
@@ -120,10 +121,23 @@ async def agent_stream(req: AgentStreamRequest, request: Request) -> StreamingRe
         explicit_agent=req.explicitAgent,
     )
     async def events():
+        # 网关总预算 240 秒，预留结尾事件与释放连接的时间。
+        deadline = asyncio.get_running_loop().time() + 230
         try:
-            async for event in generator:
+            while True:
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    raise asyncio.TimeoutError
+                try:
+                    async with asyncio.timeout(remaining):
+                        event = await anext(generator)
+                except StopAsyncIteration:
+                    break
                 if can_search or not event.startswith("event: agent_step\n"):
                     yield event
+        except asyncio.TimeoutError:
+            yield format_sse("error", {"message": "本轮处理超时，请缩小问题范围后重试。"})
+            yield format_sse("done", {"ok": False, "interrupted": True})
         finally:
             await generator.aclose()
 

@@ -18,11 +18,10 @@ public class NoteController {
         this.noteService = noteService;
     }
 
-    private Long getUserIdOrFallback(Integer userId) {
-        if (userId == null) {
-            return 1L; // 默认测试降级用户 id = 1
-        }
-        return Long.valueOf(userId);
+    private Long requireNoteUser(Integer userId) {
+        if (userId == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+        return userId.longValue();
     }
 
     /**
@@ -37,9 +36,9 @@ public class NoteController {
             @RequestParam int page,
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(required = false) List<Long> ids,
-            @RequestParam(defaultValue = "false") boolean catalog) {
+            @RequestParam(defaultValue = "false") boolean catalog, @RequestParam Map<String,String> filters) {
         return ApiResponse.success(noteService.listPage(userId == null ? null : userId.longValue(),
-                category, technology, isPublic, page, limit, ids, catalog));
+                category, technology, isPublic, page, limit, ids, catalog, filters));
     }
 
     @GetMapping(params = "!page")
@@ -71,7 +70,7 @@ public class NoteController {
     public ApiResponse<Note> createNote(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @RequestBody Note note) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         Note created = noteService.createNote(activeUserId, note);
         return ApiResponse.success(created);
     }
@@ -84,7 +83,7 @@ public class NoteController {
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long noteId,
             @RequestBody Note note) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         Note updated = noteService.updateNote(activeUserId, noteId, note);
         return ApiResponse.success(updated);
     }
@@ -96,7 +95,7 @@ public class NoteController {
     public ApiResponse<Void> deleteNote(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         noteService.deleteNote(activeUserId, noteId);
         return ApiResponse.success(null);
     }
@@ -108,7 +107,7 @@ public class NoteController {
     public ApiResponse<Void> toggleLike(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         noteService.toggleLikeNote(activeUserId, noteId);
         return ApiResponse.success(null);
     }
@@ -120,7 +119,7 @@ public class NoteController {
     public ApiResponse<Void> toggleBookmark(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         noteService.toggleBookmarkNote(activeUserId, noteId);
         return ApiResponse.success(null);
     }
@@ -132,7 +131,7 @@ public class NoteController {
     public ApiResponse<Note> cloneNote(
             @RequestAttribute(value = "userId", required = false) Integer userId,
             @PathVariable("id") Long noteId) {
-        Long activeUserId = getUserIdOrFallback(userId);
+        Long activeUserId = requireNoteUser(userId);
         Note cloned = noteService.cloneNote(activeUserId, noteId);
         return ApiResponse.success(cloned);
     }

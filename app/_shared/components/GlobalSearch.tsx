@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@shared/hooks/useAuth';
 import { Input, Dropdown, Tag, Spin, Empty, Button, message } from 'antd';
@@ -72,7 +72,8 @@ export default function GlobalSearch({
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   
-  const { data: session } = useAuth();
+  const { data: session, status } = useAuth();
+  const owner = session?.user?.id;
   const router = useRouter();
   const searchRef = useRef<InputRef | null>(null);
   const debounceRef = useRef<NodeJS.Timeout>();
@@ -100,94 +101,46 @@ export default function GlobalSearch({
     };
   }, []);
 
-  // 加载服务器端搜索历史
-  const loadSearchHistory = useCallback(async () => {
-    if (!session?.user?.email) return;
-    
-    setHistoryLoading(true);
-    try {
-      const response = await fetch('/api/search/history');
-      const json = await response.json();
-
-      if (json.success && json.data) {
-        setSearchHistory(json.data);
-      } else if (response.status === 401) {
-        // 未登录，使用本地历史
-        const localHistory = localStorage.getItem('search_history');
-        if (localHistory) {
-          const historyArray = JSON.parse(localHistory);
-          const formatted = historyArray.map((item: string, index: number) => ({
-            id: `local_${index}`,
-            query: item,
-            searchType: 'all',
-            category: '',
-            resultCount: 0,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }));
-          setSearchHistory(formatted);
-        }
-      }
-    } catch (error) {
-      console.error('加载搜索历史失败:', error);
-      // 错误时尝试加载本地历史
-      try {
-        const localHistory = localStorage.getItem('search_history');
-        if (localHistory) {
-          const historyArray = JSON.parse(localHistory);
-          const formatted = historyArray.map((item: string, index: number) => ({
-            id: `local_${index}`,
-            query: item,
-            searchType: 'all',
-            category: '',
-            resultCount: 0,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }));
-          setSearchHistory(formatted);
-        }
-      } catch (localError) {
-        console.error('加载本地历史失败:', localError);
-      }
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [session?.user?.email]);
-
+  const historyVersion = useRef(0);
   useEffect(() => {
-    if (session?.user?.email) {
-      loadSearchHistory();
-    } else {
-      // 未登录用户使用本地存储
-      const localHistory = localStorage.getItem('search_history');
-      if (localHistory) {
-        try {
-          const parsed = JSON.parse(localHistory);
-          const formatted = parsed.map((item: string, index: number) => ({
-            id: `local_${index}`,
-            query: item,
-            searchType: 'all',
-            category: '',
-            resultCount: 0,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }));
-          setSearchHistory(formatted);
-        } catch (error) {
-          console.error('加载本地搜索历史失败:', error);
-        }
-      }
+    const version = ++historyVersion.current;
+    setSearchHistory([]);
+    setResults([]);
+    setQuery('');
+    setLoading(false);
+    setHistoryLoading(false);
+    if (status === 'loading') return;
+    if (!owner) {
+      try {
+        const entries: unknown = JSON.parse(localStorage.getItem('search_history') || '[]');
+        if (Array.isArray(entries)) setSearchHistory(entries.filter(q => typeof q === 'string').slice(0, 10)
+          .map((query, i) => ({ id: 'local_' + i, query, searchType: 'all', category: '',
+            resultCount: 0, createdAt: '', updatedAt: '' })));
+      } catch {}
+      return;
     }
-  }, [session?.user?.email, loadSearchHistory]);
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    fetch('/api/search/history', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.json())
+      .then(json => {
+        if (version === historyVersion.current && json.success && Array.isArray(json.data))
+          setSearchHistory(json.data);
+      })
+      .catch(() => {})
+      .finally(() => { if (version === historyVersion.current) setHistoryLoading(false); });
+    return () => { controller.abort(); historyVersion.current++; };
+  }, [owner, status]);
 
   // 保存搜索历史
   const saveToHistory = async (searchQuery: string, resultCount: number = 0) => {
     if (!searchQuery.trim()) return;
     
-    // 暂时只使用本地存储，不调用服务器API
+    historyVersion.current++;
+    setHistoryLoading(false);
     const localHistory = searchHistory.map(h => h.query);
     const newHistory = [searchQuery, ...localHistory.filter(h => h !== searchQuery)].slice(0, 10);
-    localStorage.setItem('search_history', JSON.stringify(newHistory));
+    if (!owner) localStorage.setItem('search_history', JSON.stringify(newHistory));
     
     const formatted = newHistory.map((item, index) => ({
       id: `local_${index}`,
@@ -201,21 +154,25 @@ export default function GlobalSearch({
     setSearchHistory(formatted);
   };
 
-  // 删除搜索历史项
-  const deleteHistoryItem = async (historyId: string, query: string) => {
-    // 暂时只使用本地删除
-    const newHistory = searchHistory.filter(h => h.query !== query);
-    setSearchHistory(newHistory);
-    localStorage.setItem('search_history', JSON.stringify(newHistory.map(h => h.query)));
-    message.success('已删除搜索历史');
-  };
-
-  // 清空所有搜索历史
-  const clearAllHistory = async () => {
-    // 暂时只使用本地清空
-    setSearchHistory([]);
-    localStorage.removeItem('search_history');
-    message.success('已清空所有搜索历史');
+  const removeHistory = async (term?: string) => {
+    const version = historyVersion.current;
+    if (owner) {
+      try {
+        const url = term === undefined ? '/api/search/history' : '/api/search/history/item?query=' + encodeURIComponent(term);
+        const response = await fetch(url, { method: 'DELETE' });
+        if (!response.ok || !(await response.json()).success) throw new Error();
+      } catch {
+        if (version === historyVersion.current) message.error('搜索历史删除失败，请重试');
+        return;
+      }
+    }
+    if (version !== historyVersion.current) return;
+    if (!owner) {
+      const remaining = term === undefined ? [] : searchHistory.filter(h => h.query !== term);
+      localStorage.setItem('search_history', JSON.stringify(remaining.map(h => h.query)));
+    }
+    setSearchHistory(items => term === undefined ? [] : items.filter(h => h.query !== term));
+    message.success(term === undefined ? '已清空所有搜索历史' : '已删除搜索历史');
   };
 
   // 防抖搜索
@@ -223,7 +180,7 @@ export default function GlobalSearch({
   useEffect(() => () => {
     searchRequest.current?.abort();
     if (debounceRef.current) clearTimeout(debounceRef.current);
-  }, []);
+  }, [owner]);
   const performSearch = async (searchQuery: string) => {
     searchRequest.current?.abort();
     const controller = new AbortController();
@@ -236,7 +193,7 @@ export default function GlobalSearch({
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/search/global?size=6&query=${encodeURIComponent(searchQuery)}`, { signal: controller.signal });
+      const response = await fetch(`/api/search/global?preview=true&size=6&query=${encodeURIComponent(searchQuery)}`, { signal: controller.signal });
       const json = await response.json();
       if (controller.signal.aborted) return;
 
@@ -279,16 +236,33 @@ export default function GlobalSearch({
     const trimmedQuery = searchQuery.trim();
     if (!trimmedQuery) return;
 
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    searchRequest.current?.abort();
+    setLoading(false);
     saveToHistory(trimmedQuery, results.length);
     setShowDropdown(false);
     setQuery('');
     
+    if (window.location.pathname === '/tools/search'
+        && new URLSearchParams(window.location.search).get('query') === trimmedQuery) {
+      window.dispatchEvent(new Event('global-search-repeat'));
+      return;
+    }
     // 跳转到搜索结果页面
     router.push(`/tools/search?query=${encodeURIComponent(trimmedQuery)}`);
   };
 
   const handleResultClick = (result: SearchResult) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    searchRequest.current?.abort();
+    setLoading(false);
     saveToHistory(query, results.length);
+    if (owner && query.trim()) {
+      void fetch('/api/search/history', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query.trim() }), keepalive: true,
+      }).catch(() => {});
+    }
     setShowDropdown(false);
     setQuery('');
     
@@ -434,7 +408,7 @@ export default function GlobalSearch({
                   type="text"
                   size="small"
                   icon={<ClearOutlined />}
-                  onClick={clearAllHistory}
+                  onClick={() => void removeHistory()}
                   className="text-xs text-gray-400 hover:text-red-500"
                 >
                   清空
@@ -462,7 +436,7 @@ export default function GlobalSearch({
                       icon={<DeleteOutlined />}
                       onClick={(e) => {
                         e.stopPropagation();
-                        deleteHistoryItem(historyItem.id, historyItem.query);
+                        void removeHistory(historyItem.query);
                       }}
                       className="opacity-0 group-hover:opacity-100 text-xs text-gray-400 hover:text-red-500"
                     />
