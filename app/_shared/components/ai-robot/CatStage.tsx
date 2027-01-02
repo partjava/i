@@ -1,18 +1,20 @@
 'use client';
 
+import { openRoom, closeRoom } from './catRoom';
+import { loadCat } from './catAssets';
+import { disposeStage } from './disposeStage';
 import { renderLoop } from '@shared/lib/render-loop';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { buildSpaceCapsuleRoom } from '../SpaceCapsuleRoom3D';
 import {
   SITTING_CAT_PROFILE,
   UPRIGHT_CAT_PROFILE,
   CatFaceTuning,
   CatEyeStyle
 } from '../cat/catProfiles';
-import { buildRiggedCatFromGLB, RiggedCatController } from '../cat/catShaderAndRig';
+import { buildRiggedCatFromGLB, normalizeAndExtractGeometry, rigPreparedCat, RiggedCatController } from '../cat/catShaderAndRig';
 import styles from '../AI3DRobot.module.css';
 import type { CatPosture, StageMood, ThoughtBubbleState } from './types';
 
@@ -30,9 +32,11 @@ export interface CatStageProps {
     custom?: RiggedCatController;
   }>;
   activeCatRef: React.MutableRefObject<RiggedCatController | undefined>;
-  activatePostureModel: (p: CatPosture) => void;
+  pendingPose: React.RefObject<CatPosture | null>;
+  activatePostureModel: (p: CatPosture, automatic?: boolean) => void;
 
   // 状态驱动（注意力 / 灯光 / 思维气泡 / 灵气）
+  showBubble: boolean;
   isLoading: boolean;
   loadingProgress: number;
   isTyping: boolean;
@@ -46,6 +50,7 @@ export interface CatStageProps {
   onPetRegion: (region: 'head' | 'body') => void;
   /** GLB 加载进度（0-88）与就绪回调（父组件据此结束加载态） */
   onProgress?: (pct: number) => void;
+  onFailure: () => void;
   onModelReady?: () => void;
 
   // 毛色五官微调面板
@@ -81,7 +86,7 @@ const MOOD_PRESETS: Record<StageMood, { c1: number; c2: number; i1: number; i2: 
  * - B8 灯光情绪（双侧轮廓光 + 曝光随 stageMood 平滑过渡）
  */
 export default function CatStage(props: CatStageProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const thoughtRef = useRef<HTMLDivElement>(null);
 
@@ -126,51 +131,20 @@ export default function CatStage(props: CatStageProps) {
     const { width, height } = getContainerSize();
 
     // ============ 1. 场景、相机与渲染器 ============
-    const scene = new THREE.Scene();
+    let room: ReturnType<typeof openRoom>;
+    try { room = openRoom(width, height); }
+    catch { livePropsRef.current.onFailure(); return; }
+    const {renderer, scene, warmStudyRoom, rimSpotL, rimSpotR} = room;
+    const canvas = renderer.domElement;
+    canvas.className = 'w-full h-full block';
+    canvasRef.current.appendChild(canvas);
+    const ratio = Math.min(window.devicePixelRatio, 1.5);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    const currentSize = renderer.getSize(new THREE.Vector2());
+    if (width !== currentSize.x || height !== currentSize.y) renderer.setSize(width, height, false);
+    warmStudyRoom.virtualPropsGroup.visible = true;
     const camera = new THREE.PerspectiveCamera(width < 760 ? 45 : 34, width / height, 0.1, 80);
     camera.position.set(0, 3.08, 12.2);
-
-    const renderer = new THREE.WebGLRenderer({
-      canvas: canvasRef.current,
-      antialias: true,
-      powerPreference: 'high-performance'
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.setSize(width, height, false);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    // 注入海景书房舱实时 IBL 环境反射贴图（PMREM），赋予奶牛猫丝绒、琥珀/琉璃瞳孔清漆层与暖金饰件真实海湾光影
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#131d2e');
-    const envPanels: { pos: [number, number, number]; size: [number, number, number]; color: string; intensity: number }[] = [
-      { pos: [0, 4.2, -9.5], size: [12, 5.5, 1], color: '#a8d8ff', intensity: 2.6 },
-      { pos: [5.5, 6.2, 3.2], size: [7, 0.8, 7], color: '#ffe5bc', intensity: 2.1 },
-      { pos: [-7.5, 3.8, -2.5], size: [1, 6, 8], color: '#d4ad72', intensity: 1.6 },
-      { pos: [0, -4.5, 0], size: [14, 0.6, 14], color: '#8c735b', intensity: 1.05 },
-    ];
-    const envDisposables: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
-    for (const p of envPanels) {
-      const geo = new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
-      const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(p.color).multiplyScalar(p.intensity),
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
-      envScene.add(mesh);
-      envDisposables.push({ geo, mat });
-    }
-    const envRenderTarget = pmremGenerator.fromScene(envScene, 0.04);
-    scene.environment = envRenderTarget.texture;
-    scene.environmentIntensity = 0.72;
-    for (const item of envDisposables) {
-      item.geo.dispose();
-      item.mat.dispose();
-    }
 
     const orbit = new OrbitControls(camera, renderer.domElement);
     orbit.target.set(0, 1.55, -2.0);
@@ -185,22 +159,9 @@ export default function CatStage(props: CatStageProps) {
     orbit.maxAzimuthAngle = 0.26;
     orbit.update();
 
-    // 温暖书房 + 环绕虚拟配饰
-    const warmStudyRoom = buildSpaceCapsuleRoom(scene);
     props.robotAnchorRef.current = warmStudyRoom.robotAnchor;
     props.virtualPropsRef.current = warmStudyRoom.virtualPropsGroup;
     (window as any).robotAnchor = warmStudyRoom.robotAnchor;
-
-    // 双侧背光轮廓聚光灯（灯光情绪的执行器）
-    const rimSpotL = new THREE.SpotLight(0xeef6ff, 9, 8.5, Math.PI / 3, 0.65, 1.6);
-    rimSpotL.position.set(-1.6, 3.4, -3.2);
-    rimSpotL.target.position.set(0, 1.1, -1.55);
-    scene.add(rimSpotL, rimSpotL.target);
-
-    const rimSpotR = new THREE.SpotLight(0xfff2e2, 8, 8.5, Math.PI / 3, 0.65, 1.6);
-    rimSpotR.position.set(1.6, 3.4, -3.2);
-    rimSpotR.target.position.set(0, 1.1, -1.55);
-    scene.add(rimSpotR, rimSpotR.target);
 
     // 灯光当前值（向预设平滑插值）
     const lightState = {
@@ -214,6 +175,17 @@ export default function CatStage(props: CatStageProps) {
     // ============ 2. 指针交互（眼神跟随 / 点击雀跃 / 悬停摸猫） ============
     const raycaster = new THREE.Raycaster();
     const pointerVec = new THREE.Vector2();
+    let hoverDirty = true;
+    const previousCamera = new THREE.Matrix4();
+    const previousProjection = new THREE.Matrix4();
+    const catWorldY = new THREE.Vector3();
+    const hits: THREE.Intersection[] = [];
+    const hitCat = () => {
+      hits.length = 0;
+      raycaster.setFromCamera(pointerVec, camera);
+      raycaster.intersectObjects(warmStudyRoom.robotAnchor.children, true, hits);
+      return hits[0];
+    };
     let pointerDownPos = { x: 0, y: 0 };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -222,6 +194,7 @@ export default function CatStage(props: CatStageProps) {
       const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
       mouseNDCRef.current = { x: nx, y: ny };
+      hoverDirty = true;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
     };
     const markActivity = () => {
@@ -245,9 +218,7 @@ export default function CatStage(props: CatStageProps) {
       const rect = container.getBoundingClientRect();
       pointerVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerVec.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-      raycaster.setFromCamera(pointerVec, camera);
-      const hits = raycaster.intersectObjects(warmStudyRoom.robotAnchor.children, true);
-      if (hits.length > 0) {
+      if (hitCat()) {
         props.activeCatRef.current?.triggerHappyJump();
         livePropsRef.current.onCatClick();
       }
@@ -261,52 +232,62 @@ export default function CatStage(props: CatStageProps) {
 
     // ============ 3. 加载双形态猫模型 ============
     const loader = new GLTFLoader();
-    let standingReady = false;
-    const updateProgress = (prog: number) => {
-      // 经由回调上抛进度
-      if (!disposed) livePropsRef.current.onProgress?.(prog);
-    };
-
-    loader.load(
-      '/models/cat-standing.glb',
-      gltf => {
-        if (disposed) return;
-        const rigged = buildRiggedCatFromGLB(gltf.scene, SITTING_CAT_PROFILE, 2.18);
-        props.riggedCatsRef.current.standing = rigged;
-        standingReady = true;
-        props.activatePostureModel('standing');
-        livePropsRef.current.onModelReady?.();
-      },
-      xhr => {
-        if (xhr.total > 0) updateProgress((xhr.loaded / xhr.total) * 88);
-      },
-      err => {
-        if (disposed) return;
-        console.error('加载坐姿奶牛猫 GLB 失败:', err);
-        livePropsRef.current.onModelReady?.();
-      }
-    );
-    loader.load(
-      '/models/cat-crouching.glb',
-      gltf => {
-        if (disposed) return;
-        const rigged = buildRiggedCatFromGLB(gltf.scene, UPRIGHT_CAT_PROFILE, 2.18);
-        props.riggedCatsRef.current.crouching = rigged;
-        if (!standingReady) {
-          props.activatePostureModel('crouching');
+    let failures = 0;
+    const prepare = (pose: 'standing' | 'crouching') => {
+      const profile = pose === 'standing' ? SITTING_CAT_PROFILE : UPRIGHT_CAT_PROFILE;
+      const cached = room.cats[pose];
+      if (cached) {
+        cached.setTalking(false);
+        cached.updateFaceTuning(profile.face);
+        props.riggedCatsRef.current[pose] = cached;
+        if (pose === 'standing' || !props.activeCatRef.current || props.pendingPose.current === pose) {
+          props.activatePostureModel(pose, true);
           livePropsRef.current.onModelReady?.();
         }
-      },
-      undefined,
-      err => console.error('加载站起奶牛猫 GLB 失败:', err)
-    );
+        return () => {};
+      }
+      const asset = loadCat(pose, async bytes => {
+        const gltf = await new GLTFLoader().parseAsync(bytes, '/models/');
+        try {
+          return normalizeAndExtractGeometry(gltf.scene, profile.whisker);
+        } finally {
+          disposeStage(gltf.scene);
+        }
+      }, percent => {
+        if (!disposed && livePropsRef.current.isLoading) livePropsRef.current.onProgress?.(percent);
+      });
+      void asset.ready.then(prepared => {
+        if (disposed) return;
+        const rigged = rigPreparedCat({
+          ...prepared,
+          meshList: prepared.meshList.map(mesh => mesh.clone(false)),
+        }, profile);
+        room.cats[pose] = rigged;
+        props.riggedCatsRef.current[pose] = rigged;
+        if (pose === 'standing' || !props.activeCatRef.current || props.pendingPose.current === pose) {
+          if (!props.activeCatRef.current || props.pendingPose.current === pose ||
+              (!props.pendingPose.current && !props.riggedCatsRef.current.custom)) {
+            props.activatePostureModel(pose, true);
+          }
+          livePropsRef.current.onModelReady?.();
+        }
+      }).catch(() => {
+        if (!disposed && ++failures === 2) livePropsRef.current.onFailure();
+      });
+      return asset.release;
+    };
+    const releaseStanding = prepare('standing');
+    const releaseCrouching = prepare('crouching');
 
-    (window as any).loadRobotFromURL = (url: string) => {
+    let urlVersion = 0;
+    const loadFromUrl = (url: string) => {
+      const version = ++urlVersion;
       loader.load(
         url,
         g => {
-          if (disposed) return;
+          if (disposed || version !== urlVersion) { disposeStage(g.scene); return; }
           const rigged = buildRiggedCatFromGLB(g.scene, undefined, 2.18);
+          disposeStage(props.riggedCatsRef.current.custom?.root);
           props.riggedCatsRef.current.custom = rigged;
           props.activatePostureModel('custom');
         },
@@ -316,9 +297,19 @@ export default function CatStage(props: CatStageProps) {
     };
 
     // ============ 4. 渲染主循环（含注意力/灵气/灯光/全息引线/思维气泡） ============
+    (window as any).loadRobotFromURL = loadFromUrl;
+    let moodTimer: number | undefined;
+    // Only the cat root and the hologram pedestal can change the depth map.
+    // Fur displacement uses the colour shader, not a custom depth shader.
+    renderer.shadowMap.autoUpdate = false;
+    let shadowCat: RiggedCatController | undefined;
+    const shadowTransform = new THREE.Matrix4();
+    let pedestalVisible: boolean | undefined;
     const clock = new THREE.Clock();
     const tmpColor = new THREE.Color();
 
+    let shiftX = 0, shiftY = 0;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const animate = () => {
       if (disposed) return;
       const dt = Math.min(clock.getDelta(), 0.05);
@@ -326,12 +317,28 @@ export default function CatStage(props: CatStageProps) {
       const live = livePropsRef.current;
       const cat = props.activeCatRef.current;
 
+      // The loading screen is opaque. Render the room once for shader warm-up.
+      if (!cat && pedestalVisible !== undefined && live.isLoading) return;
+      const panel = live.bubbleBoxRef.current;
+      const w = container.clientWidth, h = container.clientHeight;
+      const open = panel && panel.dataset.mode !== 'focus' && !panel.hidden;
+      const drawer = window.innerWidth <= 767 && window.innerHeight > 490;
+      const x = open && !drawer ? Math.min(w * .23, panel.offsetWidth * .44) * (live.bubbleSide === 'right' ? 1 : -1) : 0;
+      const y = open && drawer ? Math.min(h * .32, (h - panel.offsetTop) * .48) : 0;
+      const ease = reduced.matches ? 1 : 1 - Math.exp(-dt * 9);
+      shiftX += (x - shiftX) * ease;
+      shiftY += (y - shiftY) * ease;
+      if (w && h && (camera.view?.offsetX !== Math.round(shiftX) || camera.view?.offsetY !== Math.round(shiftY)
+        || camera.view?.fullWidth !== w || camera.view?.fullHeight !== h)) {
+        camera.setViewOffset(w, h, Math.round(shiftX), Math.round(shiftY), w, h);
+      }
       orbit.update();
       warmStudyRoom.update(elapsed);
 
       // ---- A2 注意力状态机：决定本帧眼神/头部的目标 NDC ----
       let target: { x: number; y: number } | null = null;
       let followSpeed = 0.12;
+      if (live.userTyping || live.micListening || live.isTyping) dozingRef.current = false;
       if (dozingRef.current) {
         target = { x: 0.12, y: -0.82 }; // 打瞌睡：头垂下
         followSpeed = 0.012;
@@ -341,6 +348,9 @@ export default function CatStage(props: CatStageProps) {
       } else if (live.userTyping && !live.isTyping) {
         target = { x: 0.0, y: -0.74 }; // 看着输入框等你说完
         followSpeed = 0.04;
+      } else if (live.stageMood === 'searching' || live.stageMood === 'thinking') {
+        target = { x: live.stageMood === 'searching' ? Math.sin(elapsed * 1.6) * .32 : .2, y: .3 };
+        followSpeed = .035;
       } else if (Date.now() < glanceUntilRef.current) {
         target = attentionTargetRef.current; // 空闲张望
         followSpeed = 0.03;
@@ -357,21 +367,37 @@ export default function CatStage(props: CatStageProps) {
 
       if (cat) {
         cat.update(dt, elapsed, effectiveNDCRef.current);
+        cat.root.updateMatrix();
+      }
+      const propsVisible = warmStudyRoom.virtualPropsGroup.visible;
+      if (shadowCat !== cat || pedestalVisible !== propsVisible ||
+          (cat && !shadowTransform.equals(cat.root.matrix))) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowCat = cat;
+        pedestalVisible = propsVisible;
+        if (cat) shadowTransform.copy(cat.root.matrix);
+        hoverDirty = true;
+      }
+      if (cat) {
+        if (!previousCamera.equals(camera.matrixWorld) || !previousProjection.equals(camera.projectionMatrix)) {
+          previousCamera.copy(camera.matrixWorld);
+          previousProjection.copy(camera.projectionMatrix);
+          hoverDirty = true;
+        }
 
         // ---- A3 悬停摸猫（节流射线检测）----
         const hover = hoverStateRef.current;
         const now = Date.now();
-        if (lastPointerRef.current && warmStudyRoom.robotAnchor && now - hover.lastRayAt > 90 && !live.isTyping) {
+        if (hoverDirty && lastPointerRef.current && warmStudyRoom.robotAnchor && now - hover.lastRayAt > 90 && !live.isTyping) {
+          hoverDirty = false;
           hover.lastRayAt = now;
           const rect = container.getBoundingClientRect();
           pointerVec.x = ((lastPointerRef.current.x - rect.left) / rect.width) * 2 - 1;
           pointerVec.y = -(((lastPointerRef.current.y - rect.top) / rect.height) * 2 - 1);
-          raycaster.setFromCamera(pointerVec, camera);
-          const hits = raycaster.intersectObjects(warmStudyRoom.robotAnchor.children, true);
-          if (hits.length > 0 && cat.root) {
-            const catWorldY = new THREE.Vector3();
+          const firstHit = hitCat();
+          if (firstHit && cat.root) {
             cat.root.getWorldPosition(catWorldY);
-            const region = hits[0].point.y - catWorldY.y > 1.02 ? 'head' : 'body';
+            const region = firstHit.point.y - catWorldY.y > 1.02 ? 'head' : 'body';
             if (hover.region !== region) {
               hover.region = region;
               if (region === 'head') {
@@ -418,7 +444,8 @@ export default function CatStage(props: CatStageProps) {
           cat?.triggerHappyJump(); // 原地轻跳
         } else {
           cat?.setMood('curious'); // 好奇歪头
-          setTimeout(() => {
+          window.clearTimeout(moodTimer);
+          moodTimer = window.setTimeout(() => {
             if (!dozingRef.current) props.activeCatRef.current?.setMood('normal');
           }, 1900);
         }
@@ -447,7 +474,8 @@ export default function CatStage(props: CatStageProps) {
       renderer.render(scene, camera);
 
       // ---- 全息引线：嘴巴 2D 坐标 → 气泡边缘 ----
-      const bubbleBox = livePropsRef.current.bubbleBoxRef.current;
+      if ((!live.isTyping && !thoughtRef.current) || !live.showBubble) return;
+      const bubbleBox = live.bubbleBoxRef.current;
       if (
         cat && viewportRef.current && bubbleBox &&
         calloutPathRef.current && calloutGlowPathRef.current &&
@@ -489,13 +517,18 @@ export default function CatStage(props: CatStageProps) {
     const stopLoop = renderLoop(renderer, animate, 'companion', () => livePropsRef.current.isTyping || (!dozingRef.current && !document.hidden && document.activeElement === renderer.domElement));
 
     // ============ 5. 响应式适配与清理 ============
+    let lastWidth = width, lastHeight = height;
     const handleResize = () => {
       if (!canvasRef.current) return;
       const { width: w, height: h } = getContainerSize();
       camera.aspect = w / h;
       camera.fov = w < 760 ? 45 : 34;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
+      if (w !== lastWidth || h !== lastHeight) {
+        renderer.setSize(w, h, false);
+        lastWidth = w;
+        lastHeight = h;
+      }
     };
     window.addEventListener('resize', handleResize);
     const resizeObserver = new ResizeObserver(handleResize);
@@ -503,6 +536,9 @@ export default function CatStage(props: CatStageProps) {
 
     return () => {
       disposed = true;
+      releaseStanding();
+      releaseCrouching();
+      if ((window as any).robotAnchor === warmStudyRoom.robotAnchor) delete (window as any).robotAnchor;
       stopLoop();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', onGlobalActivity);
@@ -511,21 +547,22 @@ export default function CatStage(props: CatStageProps) {
       container.removeEventListener('pointerup', onPointerUp);
       resizeObserver.disconnect();
       orbit.dispose();
-      envRenderTarget.dispose();
-      pmremGenerator.dispose();
-      scene.traverse(object => {
-        const mesh = object as THREE.Mesh;
-        mesh.geometry?.dispose();
-        const materials = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
-        materials.forEach(material => material.dispose());
-      });
-      renderer.dispose();
+
+      if ((window as any).loadRobotFromURL === loadFromUrl) delete (window as any).loadRobotFromURL;
+      window.clearTimeout(moodTimer);
+      const cats = props.riggedCatsRef.current;
+      disposeStage(cats.custom?.root);
+      closeRoom(room, !cats.custom && !!cats.standing && !!cats.crouching && !livePropsRef.current.isLoading);
+      props.riggedCatsRef.current = {};
+      props.activeCatRef.current = undefined;
+      props.robotAnchorRef.current = undefined;
+      props.virtualPropsRef.current = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const {
-    isLoading, loadingProgress, isTyping,
+    isLoading, isTyping,
     showTuningPanel, rimStrength, whiteTipStrength, faceTuning, showFurTufts,
     onShaderChange, onFaceTuningChange, onCloseTuning,
     isDraggingOver, errorBanner, thought,
@@ -533,7 +570,7 @@ export default function CatStage(props: CatStageProps) {
 
   return (
     <div ref={viewportRef} className="absolute inset-0">
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      <div ref={canvasRef} className="absolute inset-0" />
 
       {/* 电影感柔光暗角 */}
       <div
@@ -545,7 +582,7 @@ export default function CatStage(props: CatStageProps) {
       />
 
       {/* 全息引线 SVG 层（起点锁定猫嘴，终点连接气泡） */}
-      {!isLoading && (
+      {!isLoading && props.showBubble && (
         <svg
           aria-hidden="true"
           className={`${styles.connector} pointer-events-none absolute inset-0 w-full h-full z-10 overflow-visible hidden sm:block`}
@@ -688,24 +725,6 @@ export default function CatStage(props: CatStageProps) {
         </div>
       )}
 
-      {/* 加载进度覆盖层（人格化：禾硙正在醒来） */}
-      {isLoading && (
-        <div className="absolute inset-0 bg-[#0E1116]/[0.92] flex items-center justify-center backdrop-blur-sm z-20">
-          <div className="text-center text-[#F2EDE4] max-w-sm px-4">
-            <div className="text-5xl mb-5 animate-bounce">🐱</div>
-            <div className="text-lg sm:text-xl font-serif font-semibold mb-4 tracking-wider text-[#F2EDE4]">
-              禾硙正在醒来…
-            </div>
-            <div className="w-64 bg-[#1C222D] rounded-full h-2.5 mb-3 overflow-hidden border border-[#D4AD72]/30 mx-auto">
-              <div
-                className="bg-gradient-to-r from-[#B88E52] to-[#D4AD72] h-full rounded-full transition-all duration-300"
-                style={{ width: `${loadingProgress}%` }}
-              />
-            </div>
-            <div className="text-sm font-mono text-[#D4AD72]">{loadingProgress}%</div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -20,6 +20,8 @@ import {
 import NotePreviewModal from './ai/NotePreviewModal';
 import dynamic from 'next/dynamic';
 const CatStage = dynamic(() => import('./ai-robot/CatStage'), { ssr: false });
+import { preloadCat } from './ai-robot/catAssets';
+import { disposeStage } from './ai-robot/disposeStage';
 import ChatPanel from './ai-robot/ChatPanel';
 import Composer from './ai-robot/Composer';
 import HistoryPanel from './ai-robot/HistoryPanel';
@@ -94,6 +96,7 @@ interface SpeechRecognitionInstance {
   onerror: (() => void) | null;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
 }
 
 type SpeechRecognitionWindow = Window & {
@@ -117,10 +120,52 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     crouching?: RiggedCatController;
     custom?: RiggedCatController;
   }>({});
+  const pendingPose = useRef<CatPosture | null>(null);
   const activeCatRef = useRef<RiggedCatController | undefined>();
 
   // ===== 舞台与展示状态 =====
   const [isLoading, setIsLoading] = useState(true);
+  const [stageAttempt, retryStage] = useState(0);
+  const [textOnly, setTextOnly] = useState(false);
+  useEffect(() => {
+    if (!textOnly && isLoading) return preloadCat();
+  }, [stageAttempt, textOnly, isLoading]);
+  const [stageError, setStageError] = useState('');
+  useEffect(() => {
+    if (!isLoading || stageError) return;
+    const timer = window.setTimeout(() => setStageError('书房加载较慢，可以先聊天'), 18000);
+    return () => window.clearTimeout(timer);
+  }, [stageAttempt, isLoading, stageError]);
+  const reloadStage = () => {
+    setStageError(''); setLoadingProgress(0); setIsLoading(true); setTextOnly(false);
+    retryStage(n => n + 1);
+  };
+  const overlay = useRef<HTMLDivElement>(null);
+  const layout = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = overlay.current, area = layout.current;
+    if (!root || !area) return;
+    const viewport = window.visualViewport;
+    const composer = area.querySelector<HTMLElement>('[data-composer]');
+    const update = () => {
+      if (viewport && viewport.scale === 1) {
+        root.style.top = viewport.offsetTop + 'px';
+        root.style.height = viewport.height + 'px';
+        area.dataset.keyboard = String(window.innerHeight - viewport.height > 100);
+      }
+      if (composer) area.style.setProperty('--composer-space', (composer.offsetHeight + 24) + 'px');
+    };
+    const observer = new ResizeObserver(update);
+    if (composer) observer.observe(composer);
+    update();
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+    };
+  }, [isLoading]);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [posture, setPosture] = useState<CatPosture>('standing');
   const [showVirtualProps, setShowVirtualProps] = useState(true);
@@ -134,6 +179,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [bubbleSide, setBubbleSide] = useState<BubbleSide>('right');
+  const [readingMode, setReadingMode] = useState<'compact' | 'wide' | 'focus'>('compact');
   const [showBubble, setShowBubble] = useState(true);
   const [showHistoryMode, setShowHistoryMode] = useState(true);
   const [currentModelName, setCurrentModelName] = useState('deepseek-flash');
@@ -151,6 +197,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
   // ===== 笔记弹窗 =====
   const [previewNote, setPreviewNote] = useState<NotePreviewData | null>(null);
+  const noteFromReply = useRef(false);
   const [showNotePreview, setShowNotePreview] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [savedNoteTip, setSavedNoteTip] = useState<string | null>(null);
@@ -176,7 +223,11 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   const [showArchive, setShowArchive] = useState(false);
   const accountRef = useRef(account);
   accountRef.current = account;
+  const uploadId = useRef(0);
+  const speech = useRef<SpeechSynthesisUtterance | null>(null);
+  const bannerTimer = useRef<number>();
   const requestRef = useRef<AbortController | null>(null);
+  const activeReply = useRef<{id: string; question: string} | null>(null);
   const dispatchLock = useRef(false);
   const dispatchGeneration = useRef(0);
   useEffect(() => {
@@ -188,13 +239,38 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     setThought(null);
     fullAnswerRef.current = "";
     setShowArchive(false);
-    return () => { requestRef.current?.abort(); };
+    setShowNotePreview(false);
+    setPreviewNote(null);
+    setSavedNoteTip(null);
+    setInputValue('');
+    setEnableWebSearch(false);
+    activeReply.current = null;
+    setMicListening(false);
+    setUserTyping(false);
+    setErrorBanner(null);
+    setStageMood('idle');
+    return () => {
+      requestRef.current?.abort();
+      window.clearTimeout(micTimeout.current);
+      const mic = recognitionRef.current;
+      if (mic) {
+        mic.onend = mic.onerror = mic.onresult = null;
+        recognitionRef.current = null;
+        try { if (mic.abort) mic.abort(); else mic.stop(); } catch { /* already stopped */ }
+      }
+      if (speech.current) { speech.current = null; window.speechSynthesis?.cancel(); }
+      activeCatRef.current?.setTalking(false);
+      clearTimeout(stageMoodRevertRef.current);
+      clearTimeout(userTypingTimerRef.current);
+      window.clearTimeout(bannerTimer.current);
+    };
   }, [account]);
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [searchStatusText, setSearchStatusText] = useState<string | null>(null);
   const [micListening, setMicListening] = useState(false);
   const [ttsOn, setTtsOn] = useState(false);
+  const micTimeout = useRef<number>();
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const notifyErrorRef = useRef<((msg: string) => void) | null>(null);
 
@@ -238,7 +314,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     saveAffection(rec);
     setAffection(rec.score);
     // 模型就绪后来一个「想念你」的开场反应
-    setTimeout(() => {
+    const welcome = window.setTimeout(() => {
       if (welcomeBackRef.current) {
         activeCatRef.current?.setMood('curious');
         activeCatRef.current?.triggerHappyJump();
@@ -249,6 +325,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     window.addEventListener('beforeunload', onHide);
     return () => {
       window.removeEventListener('beforeunload', onHide);
+      window.clearTimeout(welcome);
       bodyObserver.disconnect();
       window.removeEventListener('partjava-settings-change', syncGlobalTheme);
     };
@@ -316,7 +393,8 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
   const notifyError = useCallback((msg: string) => {
     setErrorBanner(msg);
-    setTimeout(() => setErrorBanner(null), 4500);
+    window.clearTimeout(bannerTimer.current);
+    bannerTimer.current = window.setTimeout(() => setErrorBanner(null), 4500);
   }, []);
   useEffect(() => { notifyErrorRef.current = notifyError; }, [notifyError]);
 
@@ -325,7 +403,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     setTtsOn(prev => {
       const next = !prev;
       try { window.localStorage.setItem('partjava-tts-on', next ? '1' : '0'); } catch {}
-      if (!next && typeof window !== 'undefined' && window.speechSynthesis) {
+      if (!next && speech.current && typeof window !== 'undefined' && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
       return next;
@@ -356,30 +434,62 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       notifyErrorRef.current?.('当前浏览器不支持语音识别，推荐使用 Chrome / Edge');
       return;
     }
-    if (micListening) {
-      recognitionRef.current?.stop();
+    const current = recognitionRef.current;
+    if (current) {
+      window.clearTimeout(micTimeout.current);
+      try { current.stop(); } catch { current.onend?.(); }
+      if (recognitionRef.current === current) {
+        micTimeout.current = window.setTimeout(() => current.onend?.(), 1200);
+      }
       return;
     }
     const recognition = new SpeechRecognitionCtor();
     recognition.lang = 'zh-CN';
     recognition.interimResults = true;
     recognition.continuous = false;
-    recognition.onresult = (event) => {
-      let transcript = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
-      }
-      setInputValue(transcript);
+    const finish = () => {
+      if (recognitionRef.current !== recognition) return;
+      window.clearTimeout(micTimeout.current);
+      recognition.onend = recognition.onerror = recognition.onresult = null;
+      recognitionRef.current = null;
+      setMicListening(false);
     };
-    recognition.onend = () => setMicListening(false);
-    recognition.onerror = () => setMicListening(false);
+    const watch = () => {
+      window.clearTimeout(micTimeout.current);
+      micTimeout.current = window.setTimeout(() => {
+        if (recognitionRef.current !== recognition) return;
+        finish();
+        try { if (recognition.abort) recognition.abort(); else recognition.stop(); } catch { /* ended */ }
+        notifyErrorRef.current?.('未收到语音输入，请检查麦克风权限后重试');
+      }, 15000);
+    };
+    recognition.onresult = (event) => {
+      if (recognitionRef.current !== recognition) return;
+      watch();
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      if (transcript) setInputValue(inputValue + transcript);
+    };
+    recognition.onend = finish;
+    recognition.onerror = () => {
+      if (recognitionRef.current !== recognition) return;
+      finish();
+      notifyErrorRef.current?.('语音识别未完成，请检查麦克风权限或改用键盘输入');
+    };
     recognitionRef.current = recognition;
     setMicListening(true);
-    recognition.start();
-  }, [micListening]);
+    watch();
+    try { recognition.start(); } catch {
+      finish();
+      notifyErrorRef.current?.('无法启动语音输入，请检查麦克风权限');
+    }
+  }, [inputValue]);
 
   const speakAnswer = useCallback((text: string) => {
-    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      notifyErrorRef.current?.('当前浏览器不支持朗读');
+      return;
+    }
     const plain = text
       .replace(/```[\s\S]*?```/g, ' 代码块 ')
       .replace(/`([^`]+)`/g, '$1')
@@ -394,16 +504,26 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     utterance.lang = 'zh-CN';
     utterance.rate = 1.05;
     utterance.onstart = () => {
-      activeCatRef.current?.setTalking(true);
+      if (speech.current === utterance) activeCatRef.current?.setTalking(true);
     };
-    utterance.onend = () => {
+    const finish = () => {
+      if (speech.current !== utterance) return;
+      speech.current = null;
       activeCatRef.current?.setTalking(false);
     };
-    utterance.onerror = () => {
-      activeCatRef.current?.setTalking(false);
+    utterance.onend = finish;
+    utterance.onerror = event => {
+      if (speech.current === utterance && event.error !== 'canceled' && event.error !== 'interrupted') {
+        notifyErrorRef.current?.('朗读不可用，请检查系统语音包或浏览器设置');
+      }
+      finish();
     };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    if (speech.current) window.speechSynthesis.cancel();
+    speech.current = utterance;
+    try { window.speechSynthesis.speak(utterance); } catch {
+      finish();
+      notifyErrorRef.current?.('当前无法朗读，请检查系统语音包');
+    }
   }, []);
 
   // 订阅全站「禾硙」伴学事件总线与语音口型律动状态
@@ -427,7 +547,8 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   }, [spawnFlyEmojis]);
 
   // ===== 3D 控制回调 =====
-  const activatePostureModel = useCallback((targetPosture: CatPosture) => {
+  const activatePostureModel = useCallback((targetPosture: CatPosture, automatic = false) => {
+    if (!automatic) pendingPose.current = targetPosture;
     const anchor = robotAnchorRef.current;
     const catCtrl = riggedCatsRef.current[targetPosture];
     if (!anchor || !catCtrl) return;
@@ -490,11 +611,16 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       notifyError('请拖入 .glb 模型文件');
       return;
     }
+    const anchor = robotAnchorRef.current;
+    if (!anchor) { notifyError('请先打开 3D 书房'); return; }
+    const version = ++uploadId.current;
     const url = URL.createObjectURL(file);
     const loader = new GLTFLoader();
     loader.load(
       url,
       gltf => {
+        URL.revokeObjectURL(url);
+        if (anchor !== robotAnchorRef.current || version !== uploadId.current) { disposeStage(gltf.scene); return; }
         const lowerName = file.name.toLowerCase();
         const preset = lowerName.includes('fluffy')
           ? UPRIGHT_CAT_PROFILE
@@ -502,14 +628,14 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
           ? SITTING_CAT_PROFILE
           : undefined;
         const rigged = buildRiggedCatFromGLB(gltf.scene, preset, 2.18);
+        disposeStage(riggedCatsRef.current.custom?.root);
         riggedCatsRef.current.custom = rigged;
         activatePostureModel('custom');
         setShowTuningPanel(true);
-        URL.revokeObjectURL(url);
       },
       undefined,
       () => {
-        notifyError('GLB 无法读取，请检查文件是否完整。');
+        if (version === uploadId.current && anchor === robotAnchorRef.current) notifyError('GLB 无法读取，请检查文件是否完整。');
         URL.revokeObjectURL(url);
       }
     );
@@ -518,6 +644,10 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   // ===== 笔记保存 =====
   const handleDirectSaveNote = async (noteData: NotePreviewData | null) => {
     if (!noteData || savingNote) return;
+    if (noteFromReply.current && effectiveVipLevelRef.current < 2) {
+      openVipModal('保存 AI 回答为笔记需要进阶 VIP 及以上会员');
+      return;
+    }
     setSavingNote(true);
     setSavedNoteTip(null);
     try {
@@ -557,6 +687,27 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
   // ============================================================
   // 核心：Agent SSE 流式调度（驱动猫嘴 / 执行轨迹 / 思维气泡 / 灯光）
   // ============================================================
+  const stopReply = () => {
+    const current = activeReply.current;
+    requestRef.current?.abort();
+    dispatchGeneration.current++;
+    dispatchLock.current = false;
+    activeReply.current = null;
+    const partial = fullAnswerRef.current;
+    if (current) setMessages(prev => prev.map(m => m.id === current.id ? {
+      ...m, text: partial || '已停止生成。', failed: true, retryText: current.question,
+      notice: partial ? '已停止生成，以上为部分回答。' : undefined,
+      agentSteps: m.agentSteps?.filter(step => step.status !== 'running'),
+    } : m));
+    setIsTyping(false);
+    setSearchStatusText(null);
+    setThought(null);
+    setStageMoodTemp('idle');
+    if (speech.current) { speech.current = null; window.speechSynthesis?.cancel(); }
+    activeCatRef.current?.setTalking(false);
+    activeCatRef.current?.setMood('normal');
+  };
+
   const dispatchAgentMessage = async (text: string, opts?: { explicitAgent?: string; forceSearch?: boolean }) => {
     if (dispatchLock.current || authStatus === 'loading' || archive.loading) return;
     const generation = ++dispatchGeneration.current;
@@ -604,6 +755,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     if (edgeAiOn && !opts?.explicitAgent && !useSearch) {
       try {
         const { embedText, findSemanticMatch } = await import('@shared/lib/edge-ai');
+        if (request.signal.aborted || accountRef.current !== owner) return;
         if (edgeStatus !== 'ready') setEdgeStatus('loading');
         const qVec = await embedText(text, pct => setEdgeProgress(pct));
         if (request.signal.aborted || accountRef.current !== owner) return;
@@ -624,11 +776,13 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
                 modelUsed: 'edge-cache'
               }
             ]);
-            setInputValue('');
+            setInputValue(prev => prev.trim() === text ? '' : prev);
             activeCatRef.current?.triggerHappyJump?.();
             setStageMoodTemp('celebrate', 1200);
             if (ttsOn) speakAnswer(hit.a);
-            await archive.save(text, hit.a);
+            try { await archive.save(text, hit.a); } catch {
+          if (!request.signal.aborted && accountRef.current === owner) notifyError('回答已显示，但未能保存到历史记录');
+        }
             return;
           }
         }
@@ -637,6 +791,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       }
     }
 
+    if (request.signal.aborted || accountRef.current !== owner) return;
     const userMsg: Message = { id: `u-${Date.now()}`, text, sender: 'user', timestamp: new Date() };
     const aiMsgId = `ai-${Date.now() + 1}`;
     const placeholderAiMsg: Message = {
@@ -645,16 +800,49 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
     };
 
 
+    activeReply.current = { id: aiMsgId, question: text };
+    let frame = 0;
+    const cancelFrame = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    request.signal.addEventListener('abort', cancelFrame, { once: true });
+    const flush = () => {
+      cancelFrame();
+      if (request.signal.aborted || accountRef.current !== owner) return;
+      const answer = fullAnswerRef.current;
+      if (answer) setMessages(prev => prev.map(m => m.id === aiMsgId ? { ...m, text: answer } : m));
+    };
+    const queueText = () => { if (!frame) frame = requestAnimationFrame(flush); };
     setMessages(prev => [...prev, userMsg, placeholderAiMsg]);
-    setInputValue('');
+    setInputValue(prev => prev.trim() === text ? '' : prev);
     setIsTyping(true);
     setSearchStatusText('正在整理回答…');
     setStageMoodTemp('thinking');
     setThought({ phase: 'thinking', icon: '💭', label: '思考中' });
 
     activeCatRef.current?.setMood('curious');
-    activeCatRef.current?.setTalking(true);
 
+    const requestedPosture = /站起来|爬起来|站姿/.test(text) ? 'crouching'
+      : /坐下|蹲下|坐姿/.test(text) ? 'standing' : undefined;
+    let lastReaction = '';
+    const reactToCat = (reaction: { posture?: string; mood?: string; action?: string }) => {
+      const pose = requestedPosture ?? reaction.posture;
+      const signature = [pose, reaction.mood, reaction.action].join('/');
+      if (signature === lastReaction) return;
+      lastReaction = signature;
+      if (pose === 'standing' || pose === 'crouching') pendingPose.current = pose;
+      if ((pose === 'standing' || pose === 'crouching') && activeCatRef.current !== riggedCatsRef.current[pose]) {
+        activatePostureModel(pose);
+      }
+      const cat = activeCatRef.current;
+      if (!cat) return;
+      if (reaction.mood === 'happy' || reaction.mood === 'curious' || reaction.mood === 'normal') cat.setMood(reaction.mood);
+      if (reaction.action === 'jump') cat.triggerHappyJump();
+      if (reaction.action === 'wag_tail') cat.triggerTailWag();
+      if (reaction.action === 'tilt_head') cat.setMood('curious');
+      if (reaction.action === 'talk') cat.setTalking(true);
+    };
     let streamCompleted = false;
     let responseFailed = false;
     let preventReplay = false;
@@ -680,6 +868,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
         preventReplay = response.status < 500 || response.status === 504;
         if (response.status === 403) {
           const errJson = await response.json().catch(() => null);
+          if (request.signal.aborted || accountRef.current !== owner) return;
           openVipModal(
             errJson?.message || 'AI 实时权威技术站点联网检索需要【体验 VIP】及以上会员权限'
           );
@@ -697,8 +886,14 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       while (true) {
         const { value, done } = await reader.read();
         if (request.signal.aborted || accountRef.current !== owner) return;
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        if (done) {
+          buffer += decoder.decode();
+          if (!buffer.trim()) break;
+          buffer += '\n\n';
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+        }
+        buffer = buffer.replace(/\r\n/g, '\n');
         const blocks = buffer.split('\n\n');
         buffer = blocks.pop() || '';
 
@@ -717,13 +912,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
             if (eventName === 'agent_meta') {
               if (payload.offline) cacheable = false;
-              const reaction = payload.reaction || {};
-              if (reaction.posture === 'crouching' || reaction.posture === 'standing') {
-                activatePostureModel(reaction.posture);
-              }
-              if (reaction.mood) {
-                activeCatRef.current?.setMood(reaction.mood);
-              }
+              if (payload.reaction) reactToCat(payload.reaction);
               if (payload.model) {
                 setCurrentModelName(payload.model);
               }
@@ -763,6 +952,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
               setSearchStatusText(null);
               activeCatRef.current?.triggerHappyJump();
               if (payload.note) {
+                noteFromReply.current = false;
                 setPreviewNote(payload.note);
                 setShowNotePreview(true);
               }
@@ -780,29 +970,24 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
               };
               setMessages(prev =>
                 prev.map(m =>
-                  m.id === aiMsgId ? { ...m, agentSteps: [...(m.agentSteps || []), step] } : m
+                  m.id === aiMsgId ? { ...m, agentSteps: [
+                    ...(m.agentSteps || []).filter(old => !(step.tool && old.tool === step.tool &&
+                      old.status === 'running' && (step.status === 'done' || step.status === 'error'))), step
+                  ] } : m
                 )
               );
-              if (step.phase === 'act') {
+              if (step.phase === 'act' && step.status !== 'error' && step.status !== 'done') {
                 setSearchStatusText(`正在执行 ${step.label}…`);
                 setThought({
                   phase: 'tool',
                   icon: TOOL_THOUGHT_ICON[step.tool || ''] || '⚙️',
                   label: step.label.replace(/^\S+\s/, '') || '执行工具',
                 });
-              } else if (step.phase === 'observe') {
+              } else if (step.phase === 'observe' || step.status === 'error' || step.status === 'done') {
                 setSearchStatusText(null);
               }
             } else if (eventName === 'cat_command') {
-              if (payload.posture === 'crouching' || payload.posture === 'standing') {
-                activatePostureModel(payload.posture);
-              }
-              if (payload.mood) {
-                activeCatRef.current?.setMood(payload.mood);
-              }
-              if (payload.action === 'jump') {
-                activeCatRef.current?.triggerHappyJump();
-              }
+              reactToCat(payload);
             } else if (eventName === 'token') {
               setSearchStatusText(null);
               const tokenText = payload.text || '';
@@ -814,22 +999,21 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
                 }
                 fullAnswerRef.current += tokenText;
                 activeCatRef.current?.setTalking(true);
-                setMessages(prev =>
-                  prev.map(m => (m.id === aiMsgId ? { ...m, text: m.text + tokenText } : m))
-                );
+                queueText();
               }
             } else if (eventName === 'done') {
               setSearchStatusText(null);
               activeCatRef.current?.setTalking(false);
               setThought(null);
-              setStageMoodTemp('celebrate', 1300);
               streamCompleted = payload.ok !== false;
-              if (fullAnswerRef.current && ttsOn) speakAnswer(fullAnswerRef.current);
+              if (streamCompleted) setStageMoodTemp('celebrate', 1300);
+              if (streamCompleted && fullAnswerRef.current && ttsOn) speakAnswer(fullAnswerRef.current);
             }
           } catch {
             // ignore malformed chunk
           }
         }
+        if (done) break;
       }
       if (!streamCompleted || !fullAnswerRef.current.trim()) throw new Error('回答连接中断');
     } catch (err) {
@@ -855,12 +1039,18 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
           request.signal,
           {
             onToken: (chunk) => {
+              if (request.signal.aborted || accountRef.current !== owner) return;
+              if (!fallbackStreamed && chunk) {
+                setStageMoodTemp('speaking');
+                activeCatRef.current?.setTalking(true);
+              }
               fallbackStreamed += chunk;
               fullAnswerRef.current = fallbackStreamed;
               setSearchStatusText(null);
-              setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: fallbackStreamed } : m)));
+              queueText();
             },
             onDone: (payload) => {
+              if (request.signal.aborted || accountRef.current !== owner) return;
               const finalReply = payload.reply || fallbackStreamed;
               if (finalReply) {
                 fallbackStreamed = finalReply;
@@ -880,25 +1070,41 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
           const data = await fallbackRes.json();
           if (!fallbackRes.ok || data.success === false) throw new Error('普通回答接口失败');
           if (request.signal.aborted || accountRef.current !== owner) return;
-          const reply = data?.reply || data?.answer || '喵~ 我刚刚走神啦，请再和我说一次吧！';
+          const reply = data?.reply || data?.answer;
+          if (typeof reply !== 'string' || !reply.trim()) throw new Error('回答为空');
           fullAnswerRef.current = reply;
-          setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: reply, notice: '已切换为备用通道继续回答，完整保留对话上下文。' } : m)));
+          setMessages(prev => prev.map(m => (m.id === aiMsgId ? { ...m, text: reply, notice: '已通过备用通道恢复回答。' } : m)));
         }
       } catch {
         if (request.signal.aborted || accountRef.current !== owner) return;
         responseFailed = true;
+        const partial = fullAnswerRef.current;
         setMessages(prev =>
           prev.map(m =>
             m.id === aiMsgId
-              ? { ...m, text: '这次回答未完成，请点击重试。', failed: true, retryText: text }
+              ? { ...m, text: partial || '这次回答未完成，请重新生成。', failed: true, retryText: text,
+                  notice: partial ? '连接中断，已保留部分回答。' : undefined }
               : m
           )
         );
       }
     } finally {
+      if (frame && !responseFailed) flush();
+      cancelFrame();
+      request.signal.removeEventListener('abort', cancelFrame);
+      if (request.signal.aborted || accountRef.current !== owner) return;
+      activeReply.current = null;
       const completedAnswer = fullAnswerRef.current;
+      if (responseFailed || !streamCompleted) setStageMoodTemp('idle');
+      setMessages(prev => prev.map(m => {
+        if (m.id !== aiMsgId || !m.agentSteps?.some(step => step.status === 'running')) return m;
+        return { ...m, agentSteps: m.agentSteps.map(step => step.status !== 'running' ? step :
+          { ...step, status: responseFailed ? 'error' as const : 'done' as const }) };
+      }));
       if (!request.signal.aborted && accountRef.current === owner && !responseFailed && completedAnswer.trim()) {
-        await archive.save(text, completedAnswer);
+        try { await archive.save(text, completedAnswer); } catch {
+          if (!request.signal.aborted && accountRef.current === owner) notifyError('回答已显示，但未能保存到历史记录');
+        }
         if (edgeAiOn && cacheable && scope && completedAnswer.length > 12) {
           // Capture the completed response; never read a mutable answer ref in a later promise.
           import('@shared/lib/edge-ai').then(async ({embedText, saveEdgeCacheEntry}) => {
@@ -911,19 +1117,25 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
       setIsTyping(false);
       setSearchStatusText(null);
       setThought(null);
-      setTimeout(() => {
-        activeCatRef.current?.setTalking(false);
-      }, 450);
+      if (!speech.current) activeCatRef.current?.setTalking(false);
     }
   };
 
   // enableWebSearch 在 dispatch 闭包里的最新值
   const [enableWebSearch, setEnableWebSearch] = useState(false);
   const enableWebSearchProxyRef = useRef(enableWebSearch);
-  enableWebSearchProxyRef.current = enableWebSearch;
+  enableWebSearchProxyRef.current = enableWebSearch && effectiveVipLevel >= 1;
+  useEffect(() => {
+    if (effectiveVipLevel < 1) setEnableWebSearch(false);
+  }, [effectiveVipLevel]);
 
   // 用户输入活动（驱动猫看输入框）
   const handleInputChange = useCallback((val: string) => {
+    const mic = recognitionRef.current;
+    if (mic) {
+      mic.onend?.();
+      try { if (mic.abort) mic.abort(); else mic.stop(); } catch { /* ended */ }
+    }
     setInputValue(val);
     setUserTyping(true);
     if (userTypingTimerRef.current) clearTimeout(userTypingTimerRef.current);
@@ -940,10 +1152,11 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div
+      ref={overlay}
       role="dialog"
       aria-modal="true"
       aria-label="禾硙 · 伴学书房"
-      style={{ zIndex: 2000 }}
+      style={{ zIndex: 2000, paddingBottom: 'max(8px, env(safe-area-inset-bottom))', paddingTop: 'max(8px, env(safe-area-inset-top))' }}
       className="fixed inset-0 z-[2000] bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
     >
       <div
@@ -963,6 +1176,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
             </span>
           </div>
           <div className={styles.headerActions}>
+            {textOnly && <button type="button" onClick={reloadStage}>返回 3D</button>}
             <button type="button" aria-expanded={showSettings} aria-controls="study-room-settings"
               onClick={() => { setShowSettings(value => !value); setShowTuningPanel(false); }}>
               外观设置
@@ -1073,15 +1287,17 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* 3D 舞台 + 对话气泡 + 输入坞 */}
-        <div className="flex-1 relative bg-[#0E1116] overflow-hidden">
+        <div ref={layout} className="min-h-0 flex-1 relative bg-[#0E1116] overflow-hidden">
           <div ref={stageContainerRef} className="absolute inset-0">
-            <CatStage
+            {!textOnly && <CatStage key={stageAttempt} showBubble={showBubble}
+              onFailure={() => setStageError('暂时无法打开 3D 书房')}
               containerRef={stageContainerRef}
               bubbleBoxRef={bubbleBoxRef}
               robotAnchorRef={robotAnchorRef}
               virtualPropsRef={virtualPropsRef}
               riggedCatsRef={riggedCatsRef}
               activeCatRef={activeCatRef}
+              pendingPose={pendingPose}
               activatePostureModel={activatePostureModel}
               isLoading={isLoading}
               loadingProgress={loadingProgress}
@@ -1106,11 +1322,25 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
               onCloseTuning={() => setShowTuningPanel(false)}
               isDraggingOver={isDraggingOver}
               errorBanner={errorBanner}
-            />
+            />}
           </div>
+          {isLoading && <div className={styles.arrival} role="status">
+            <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 90V46a38 38 0 0 1 76 0v44M5 90h90M62 20a12 12 0 1 0 14 16A15 15 0 0 1 62 20Z"/>
+              <path d="M32 89q-6-16 4-27l-3-17 12 8q5-2 11 0l11-8-3 17q10 12 4 27M67 86q16 2 12-12M41 63l3 1m12 0 3-1"/>
+            </svg>
+            <strong>{stageError || '正在准备书房…'}</strong>
+            {!stageError && <progress max={100} value={loadingProgress || undefined} aria-label="加载模型" />}
+            <div>{stageError && <button onClick={reloadStage}>重新加载</button>}
+              <button onClick={() => {setTextOnly(true); setIsLoading(false); setShowBubble(true);}}>先聊聊</button></div>
+          </div>}
+          {textOnly && errorBanner && <div className={styles.textError} role="alert">{errorBanner}</div>}
 
-          {!isLoading && showBubble && (
-            <ChatPanel
+          {!isLoading && (
+            <ChatPanel hidden={!showBubble}
+              mode={readingMode}
+              onMode={setReadingMode}
+              onRead={speakAnswer}
               bubbleBoxRef={bubbleBoxRef}
               messagesEndRef={messagesEndRef}
               bubbleSide={bubbleSide}
@@ -1124,10 +1354,15 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
               savedNoteTip={savedNoteTip}
               onToggleHistory={() => { setShowArchive(true); void archive.refresh(); }}
               onToggleSide={() => setBubbleSide(prev => (prev === 'right' ? 'left' : 'right'))}
-              onCollapse={() => setShowBubble(false)}
+              onCollapse={() => { setReadingMode('compact'); setShowBubble(false); }}
               onNavigate={handleNavigate}
               onRetry={(text) => { void dispatchAgentMessage(text); }}
-              onPreviewNote={(note) => { setPreviewNote(note); setShowNotePreview(true); }}
+              onPreviewNote={(note, fromReply) => {
+                if (fromReply && effectiveVipLevelRef.current < 2) {
+                  openVipModal('保存 AI 回答为笔记需要进阶 VIP 及以上会员'); return;
+                }
+                noteFromReply.current = !!fromReply;
+                setPreviewNote(note); setShowNotePreview(true); }}
             />
           )}
 
@@ -1153,6 +1388,7 @@ export default function AI3DRobot({ onClose }: { onClose: () => void }) {
 
           {!isLoading && (
             <Composer
+              onStop={stopReply}
               isTyping={isTyping}
               inputValue={inputValue}
               setInputValue={handleInputChange}

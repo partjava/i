@@ -40,7 +40,7 @@ export interface AgentStepItem {
   tool?: string;
   label: string;
   detail?: string;
-  status?: 'running' | 'done';
+  status?: 'running' | 'done' | 'error';
 }
 
 export interface Message {

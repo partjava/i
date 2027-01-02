@@ -9,6 +9,7 @@ import {
 
 export interface CatAnimUniforms {
   uTime: { value: number };
+  uWag: { value: number };
   uHeadYaw: { value: number };
   uHeadPitch: { value: number };
   uHeadRoll: { value: number };
@@ -30,6 +31,7 @@ export interface RiggedCatController {
   uniforms: CatAnimUniforms;
   furInstancedMesh: THREE.InstancedMesh;
   furShellsGroup?: THREE.Group;
+  triggerTailWag: () => void;
   triggerHappyJump: (withHappyEyes?: boolean) => void;
   setTalking: (talking: boolean) => void;
   setMood: (mood: 'happy' | 'curious' | 'normal') => void;
@@ -52,7 +54,7 @@ export interface RiggedCatController {
  * 并对 Tripo 高频坑洼法线进行解剖学球面平滑混合与抛光（面庞前方 75%、身体 45%），
  * 同时提取合并后的顶点/法线缓冲用于精确面部采样与表面植绒
  */
-function normalizeAndExtractGeometry(
+export function normalizeAndExtractGeometry(
   modelScene: THREE.Object3D,
   whisker?: [number, number, number, number] | null
 ): {
@@ -358,6 +360,7 @@ function createCatFurMaterial(
 
   mat.onBeforeCompile = shader => {
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uWag = uniforms.uWag;
     shader.uniforms.uHeadYaw = uniforms.uHeadYaw;
     shader.uniforms.uHeadPitch = uniforms.uHeadPitch;
     shader.uniforms.uHeadRoll = uniforms.uHeadRoll;
@@ -390,6 +393,7 @@ function createCatFurMaterial(
     shader.vertexShader =
       `
       uniform float uTime;
+      uniform float uWag;
       uniform float uHeadYaw;
       uniform float uHeadPitch;
       uniform float uHeadRoll;
@@ -521,7 +525,7 @@ function createCatFurMaterial(
             float tailRatio = clamp(tailProj / tailLen, 0.0, 1.0);
             float wag1 = sin(uTime * 2.8 - tailRatio * 4.2) * 0.042 * tailRatio;
             float wag2 = sin(uTime * 5.6 - tailRatio * 7.8) * 0.015 * tailRatio * tailRatio;
-            float wag = (wag1 + wag2) * tailMask;
+            float wag = (wag1 + wag2) * tailMask * (1.0 + uWag);
             transformed.x += wag;
             transformed.y += abs(wag) * 0.28 + sin(uTime * 2.8 - tailRatio * 3.0) * 0.008 * tailRatio * tailMask;
           }
@@ -720,6 +724,7 @@ function buildSurfaceFurTufts(
 
   tuftMat.onBeforeCompile = shader => {
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uWag = uniforms.uWag;
     shader.uniforms.uHeadYaw = uniforms.uHeadYaw;
     shader.uniforms.uHeadPitch = uniforms.uHeadPitch;
     shader.uniforms.uHeadRoll = uniforms.uHeadRoll;
@@ -748,6 +753,7 @@ function buildSurfaceFurTufts(
       varying vec3 vTuftViewNormal;
 
       uniform float uTime;
+      uniform float uWag;
       uniform float uHeadYaw;
       uniform float uHeadPitch;
       uniform float uHeadRoll;
@@ -854,7 +860,7 @@ function buildSurfaceFurTufts(
               float tailRatio = clamp(tailProj / tailLen, 0.0, 1.0);
               float wag1 = sin(uTime * 2.8 - tailRatio * 4.2) * 0.042 * tailRatio;
               float wag2 = sin(uTime * 5.6 - tailRatio * 7.8) * 0.015 * tailRatio * tailRatio;
-              float wag = (wag1 + wag2) * tailMask;
+              float wag = (wag1 + wag2) * tailMask * (1.0 + uWag);
               deformedAnchor.x += wag;
               deformedAnchor.y += abs(wag) * 0.28 + sin(uTime * 2.8 - tailRatio * 3.0) * 0.008 * tailRatio * tailMask;
             }
@@ -1020,6 +1026,7 @@ function buildFurShellsGroup(
 
     shellMat.onBeforeCompile = shader => {
       shader.uniforms.uTime = uniforms.uTime;
+      shader.uniforms.uWag = uniforms.uWag;
       shader.uniforms.uHeadYaw = uniforms.uHeadYaw;
       shader.uniforms.uHeadPitch = uniforms.uHeadPitch;
       shader.uniforms.uHeadRoll = uniforms.uHeadRoll;
@@ -1059,6 +1066,7 @@ function buildFurShellsGroup(
         varying vec3 vCatViewNormal;
 
         uniform float uTime;
+        uniform float uWag;
         uniform float uHeadYaw;
         uniform float uHeadPitch;
         uniform float uHeadRoll;
@@ -1166,7 +1174,7 @@ function buildFurShellsGroup(
               float tailRatio = clamp(tailProj / tailLen, 0.0, 1.0);
               float wag1 = sin(uTime * 2.8 - tailRatio * 4.2) * 0.042 * tailRatio;
               float wag2 = sin(uTime * 5.6 - tailRatio * 7.8) * 0.015 * tailRatio * tailRatio;
-              float wag = (wag1 + wag2) * tailMask;
+              float wag = (wag1 + wag2) * tailMask * (1.0 + uWag);
               shellPos.x += wag;
               shellPos.y += abs(wag) * 0.28 + sin(uTime * 2.8 - tailRatio * 3.0) * 0.008 * tailRatio * tailMask;
             }
@@ -1952,7 +1960,14 @@ export function buildRiggedCatFromGLB(
   presetProfile?: CatProfile,
   targetWorldHeight = 2.18
 ): RiggedCatController {
-  const { meshList, positions, normals } = normalizeAndExtractGeometry(rawScene, presetProfile?.whisker);
+  return rigPreparedCat(normalizeAndExtractGeometry(rawScene, presetProfile?.whisker), presetProfile, targetWorldHeight);
+}
+
+export function rigPreparedCat(
+  {meshList, positions, normals}: ReturnType<typeof normalizeAndExtractGeometry>,
+  presetProfile?: CatProfile,
+  targetWorldHeight = 2.18
+): RiggedCatController {
   const profile = presetProfile
     ? {
         ...presetProfile,
@@ -1962,6 +1977,7 @@ export function buildRiggedCatFromGLB(
 
   const uniforms: CatAnimUniforms = {
     uTime: { value: 0 },
+    uWag: { value: 0 },
     uHeadYaw: { value: 0 },
     uHeadPitch: { value: 0 },
     uHeadRoll: { value: 0 },
@@ -2019,6 +2035,7 @@ export function buildRiggedCatFromGLB(
 
   // 动画状态变量
   let happyTimer = 0;
+  let wagTimer = 0;
   let curiousTimer = 0;
   let jumpProgress = 0;
   let isTalking = false;
@@ -2035,6 +2052,7 @@ export function buildRiggedCatFromGLB(
     uniforms,
     furInstancedMesh,
     furShellsGroup,
+    triggerTailWag() { wagTimer = 1.6; },
     triggerHappyJump(withHappyEyes = true) {
       if (withHappyEyes) {
         happyTimer = 2.4;
@@ -2089,6 +2107,8 @@ export function buildRiggedCatFromGLB(
     },
     update(dt: number, elapsed: number, mouseNDC: { x: number; y: number }) {
       uniforms.uTime.value = elapsed;
+      wagTimer = Math.max(0, wagTimer - dt);
+      uniforms.uWag.value = wagTimer > 0 ? .6 * Math.sin(Math.PI * wagTimer / 1.6) : 0;
       uniforms.uBreath.value = Math.sin(elapsed * 2.5);
 
       if (happyTimer > 0) {

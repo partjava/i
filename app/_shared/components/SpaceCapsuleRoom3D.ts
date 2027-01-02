@@ -658,6 +658,7 @@ export function buildSpaceCapsuleRoom(scene: THREE.Scene): WarmStudyRoomControll
 
   box(2.9, 4.9, 0.56, 0, 2.45, 0, matWalnut, leftShelf);
   const bookColors = ['#e2e8f0', '#cbd5e1', '#1B3B6F', '#334155', '#D4AD72', '#64748b', '#94a3b8', '#b88a44'];
+  const bookMaterials = bookColors.map(color => M(color, 0.65));
   for (let row = 0; row < 4; row++) {
     const sy = 0.65 + row * 1.05;
     box(2.74, 0.045, 0.52, 0, sy, 0.02, matPearlTrim, leftShelf);
@@ -666,7 +667,7 @@ export function buildSpaceCapsuleRoom(scene: THREE.Scene): WarmStudyRoomControll
       if ((row + b) % 4 === 0) continue;
       const bw = 0.14 + (b % 2) * 0.04;
       const bh = 0.42 + (b % 3) * 0.08;
-      box(bw, bh, 0.34, -1.05 + b * 0.35, sy + 0.02 + bh / 2, 0.02, M(bookColors[(row * 5 + b) % bookColors.length], 0.65), leftShelf);
+      box(bw, bh, 0.34, -1.05 + b * 0.35, sy + 0.02 + bh / 2, 0.02, bookMaterials[(row * 5 + b) % bookColors.length], leftShelf);
     }
     // Minimalist ceramic art vessel in negative space
     if (row === 1 || row === 2) {
