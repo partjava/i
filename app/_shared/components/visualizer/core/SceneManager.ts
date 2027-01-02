@@ -1,3 +1,5 @@
+import { batchStaticMeshes } from './StaticBatches';
+import { retainAssets, releaseAssets, sharedShape } from './HudSpriteCache';
 import { renderLoop } from '@shared/lib/render-loop';
 import * as THREE from 'three';
 import { CameraPreset } from '../types';
@@ -9,7 +11,7 @@ export class SceneManager {
   public contentGroup: THREE.Group;
 
   private canvas: HTMLCanvasElement;
-  private stopLoop?: () => void;
+  private stopLoop?: ReturnType<typeof renderLoop>;
   private resizeObserver: ResizeObserver | null = null;
 
   // Spherical orbit camera state
@@ -28,7 +30,42 @@ export class SceneManager {
   private prevPointer = { x: 0, y: 0 };
   private userInteractedRecently = false;
   private interactionTimer: ReturnType<typeof setTimeout> | null = null;
-  public autoOrbitEnabled = true;
+  private orbit = false;
+  get autoOrbitEnabled() { return this.orbit; }
+  set autoOrbitEnabled(enabled: boolean) {
+    this.orbit = enabled;
+    this.invalidate();
+  }
+  private frameBounds = new THREE.Box3();
+  private fitRadius = 1;
+  private zoom = 1;
+
+  private frameScene() {
+    if (this.frameBounds.isEmpty()) return;
+    const center = this.frameBounds.getCenter(new THREE.Vector3());
+    const direction = new THREE.Vector3(...this.activePreset.position)
+      .sub(new THREE.Vector3(...this.activePreset.target)).normalize();
+    const right = new THREE.Vector3().crossVectors(this.camera.up, direction).normalize();
+    const up = new THREE.Vector3().crossVectors(direction, right);
+    const tangent = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const half = this.frameBounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    let distance = 4;
+    for (const x of [-half.x, half.x]) for (const y of [-half.y, half.y]) for (const z of [-half.z, half.z]) {
+      const v = new THREE.Vector3(x,y,z);
+      distance = Math.max(distance, v.dot(direction) + Math.max(
+        Math.abs(v.dot(right)) / (this.camera.aspect * 0.92),
+        Math.abs(v.dot(up)) / 0.72
+      ) / tangent);
+    }
+    this.fitRadius = distance;
+    this.desiredTarget.copy(center);
+    this.target.copy(center);
+    this.spherical.radius = this.desiredSpherical.radius = distance * this.zoom;
+    this.camera.far = Math.max(300, distance * 6);
+    this.camera.updateProjectionMatrix();
+    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = Math.min(0.015, 0.27 / distance);
+    this.updateCameraFromSpherical();
+  }
 
   private pointLight1: THREE.PointLight;
   private pointLight2: THREE.PointLight;
@@ -36,6 +73,33 @@ export class SceneManager {
   private stepEnterTime = 0;
   private tweenStartTime = 0;
   private stepTransitionDone = true;
+  private dirty = true;
+  private moving = false;
+  private disposed = false;
+  private readonly offset = new THREE.Vector3();
+  private animated: THREE.Object3D[] = [];
+  private motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private playback = false;
+  get playing() { return this.playback; }
+  set playing(enabled: boolean) {
+    this.playback = enabled;
+    this.invalidate();
+  }
+  public arraySignature = "";
+  private invalidate = () => {
+    this.dirty = true;
+    this.stopLoop?.wake();
+  };
+
+  private settling() {
+    return Math.abs(this.spherical.radius - this.desiredSpherical.radius) > 0.001 ||
+      Math.abs(this.spherical.theta - this.desiredSpherical.theta) > 0.0001 ||
+      Math.abs(this.spherical.phi - this.desiredSpherical.phi) > 0.0001 ||
+      this.target.distanceToSquared(this.desiredTarget) > 0.000001;
+  }
+
+  private needsFrame = (now: number) => this.dirty || this.moving || !this.stepTransitionDone ||
+    this.orbit || this.settling() || (!this.motion.matches && (this.playing || now - this.tweenStartTime < 650));
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -58,6 +122,7 @@ export class SceneManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -75,6 +140,9 @@ export class SceneManager {
     dirLight.shadow.mapSize.width = 1024;
     dirLight.shadow.mapSize.height = 1024;
     this.scene.add(dirLight);
+    const rim = new THREE.DirectionalLight(0xa5b4fc, 0.72);
+    rim.position.set(-6, 9, -8);
+    this.scene.add(rim);
 
     this.pointLight1 = new THREE.PointLight(0x38bdf8, 0.85, 65);
     this.pointLight1.position.set(-12, 8, 8);
@@ -90,7 +158,7 @@ export class SceneManager {
     const gridMat = grid.material as THREE.Material;
     if (gridMat) {
       gridMat.transparent = true;
-      gridMat.opacity = 0.55;
+      gridMat.opacity = 0.38;
     }
     this.scene.add(grid);
 
@@ -124,7 +192,7 @@ export class SceneManager {
       size: 0.16,
       vertexColors: true,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.42,
       depthWrite: false,
     });
     this.starField = new THREE.Points(starGeo, starMat);
@@ -135,12 +203,18 @@ export class SceneManager {
     this.scene.add(this.contentGroup);
 
     this.applyCameraPreset(this.activePreset, true);
+    retainAssets();
     this.bindEvents();
     this.startLoop();
   }
 
   public applyCameraPreset(preset: CameraPreset, immediate = false) {
+    this.invalidate();
     this.activePreset = preset;
+    this.zoom = 1;
+    this.frameBounds.makeEmpty();
+    this.arraySignature = "";
+    this.camera.fov = preset.fov ?? 50;
     this.desiredTarget.set(preset.target[0], preset.target[1], preset.target[2]);
 
     const offset = new THREE.Vector3(
@@ -159,54 +233,51 @@ export class SceneManager {
 
   public resetCamera() {
     this.userInteractedRecently = false;
-    this.applyCameraPreset(this.activePreset, false);
+    const bounds = this.frameBounds.clone();
+    this.applyCameraPreset(this.activePreset, true);
+    this.frameBounds.copy(bounds);
+    this.frameScene();
   }
 
   public zoomBy(deltaFactor: number) {
-    this.desiredSpherical.radius = THREE.MathUtils.clamp(
-      this.desiredSpherical.radius * deltaFactor,
-      6,
-      44
-    );
+    this.invalidate();
+    this.zoom = THREE.MathUtils.clamp(this.zoom * deltaFactor, 0.25, 3);
+    this.desiredSpherical.radius = this.fitRadius * this.zoom;
   }
 
   public clearContent() {
-    while (this.contentGroup.children.length > 0) {
-      const child = this.contentGroup.children[0];
-      this.contentGroup.remove(child);
-      this.disposeObject(child);
-    }
+    this.animated.length = 0;
+    this.disposeObject(this.contentGroup);
+    this.contentGroup.clear();
+    this.contentGroup.userData.arrayStage = false;
+    this.dirty = true;
   }
 
   private disposeObject(obj: THREE.Object3D) {
-    obj.traverse((node: any) => {
-      if (node.geometry) {
-        node.geometry.dispose();
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    obj.traverse(node => {
+      if (node instanceof THREE.InstancedMesh) node.dispose();
+      if (node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) {
+        if (!sharedShape(node.geometry)) geometries.add(node.geometry);
       }
-      if (node.material) {
-        if (Array.isArray(node.material)) {
-          node.material.forEach((m: any) => m.dispose?.());
-        } else {
-          // Do not dispose shared cached sprite textures
-          node.material.dispose?.();
-        }
+      if ('material' in node) {
+        const list = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of list) if (material instanceof THREE.Material) materials.add(material);
       }
     });
+    geometries.forEach(geometry => geometry.dispose());
+    materials.forEach(material => material.dispose());
   }
 
   private updateCameraFromSpherical() {
-    const aspect = this.camera.aspect || 1.5;
-    // 当分屏模式下 3D 画布宽高比变窄时，自动微调视距以保证横向柱体/节点完整呈现在画面中央
-    const aspectCompensation =
-      aspect < 1.32 ? Math.min(1.22, 1.32 / Math.max(aspect, 0.78)) : 1.0;
-    const effectiveSpherical = this.spherical.clone();
-    effectiveSpherical.radius *= aspectCompensation;
-    const offset = new THREE.Vector3().setFromSpherical(effectiveSpherical);
+    const offset = this.offset.setFromSpherical(this.spherical);
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
   }
 
   private markUserInteraction() {
+    this.invalidate();
     this.userInteractedRecently = true;
     if (this.interactionTimer) clearTimeout(this.interactionTimer);
     this.interactionTimer = setTimeout(() => {
@@ -249,7 +320,7 @@ export class SceneManager {
 
   private onPointerUp = (e: PointerEvent) => {
     this.isDragging = false;
-    this.canvas.releasePointerCapture?.(e.pointerId);
+    if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
   };
 
   private onWheel = (e: WheelEvent) => {
@@ -268,9 +339,11 @@ export class SceneManager {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (!w || !h) return;
+    this.invalidate();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.frameScene();
   };
 
   private handleResize = () => {
@@ -278,6 +351,9 @@ export class SceneManager {
   };
 
   private bindEvents() {
+    this.motion.addEventListener('change', this.invalidate);
+    this.canvas.addEventListener('webglcontextrestored', this.invalidate);
+    window.addEventListener('pointercancel', this.onPointerUp);
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
@@ -289,7 +365,55 @@ export class SceneManager {
     window.addEventListener('resize', this.handleResize);
   }
 
-  public triggerStepTransition(animateEntrance = false) {
+  public triggerStepTransition(animateEntrance = false, duration = 360) {
+    this.invalidate();
+    if (!animateEntrance) batchStaticMeshes(this.contentGroup);
+    this.renderer.shadowMap.enabled = !!this.contentGroup.userData.arrayStage;
+    this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
+    this.moving = false;
+    this.animated.length = 0;
+    this.contentGroup.traverse(node => {
+      const { tweenArc, tweenPos, pulseGlow, orbitCurve } = node.userData;
+      if (tweenArc || tweenPos) {
+        if (duration > 0) {
+          const tween = tweenArc ?? tweenPos;
+          tween.duration = Math.min(tween.duration ?? duration, duration);
+          this.moving = true;
+        } else {
+          if (tweenArc) {
+            node.position.x = tweenArc.toX;
+            node.position.z = 0;
+          }
+          if (tweenPos?.to) node.position.copy(tweenPos.to);
+          delete node.userData.tweenArc;
+          delete node.userData.tweenPos;
+        }
+      }
+      if (tweenArc || tweenPos || pulseGlow || orbitCurve) this.animated.push(node);
+    });
+    // Freeze only local matrices. Children still inherit animated parent transforms.
+    this.contentGroup.traverse(node => {
+      if (node === this.contentGroup || (animateEntrance && node.parent === this.contentGroup)) return;
+      const { tweenArc, tweenPos, orbitCurve } = node.userData;
+      if (node.matrixAutoUpdate && !tweenArc && !tweenPos && !orbitCurve) {
+        node.updateMatrix();
+        node.matrixAutoUpdate = false;
+      }
+    });
+    const bounds = new THREE.Box3().setFromObject(this.contentGroup);
+    if (this.contentGroup.userData.arrayStage) {
+      // Reserve the comparison label and both swap arcs from the first step.
+      bounds.expandByPoint(new THREE.Vector3(0, 9.25, 2.6));
+      bounds.expandByPoint(new THREE.Vector3(0, -1.1, -2.6));
+    }
+    for (const node of this.animated) {
+      const destination = node.userData.tweenPos?.to;
+      if (destination && node.parent) bounds.expandByPoint(node.parent.localToWorld(destination.clone()));
+    }
+    if (!bounds.isEmpty() && !this.frameBounds.containsBox(bounds)) {
+      this.frameBounds.union(bounds);
+      this.frameScene();
+    }
     this.tweenStartTime = performance.now();
     if (!animateEntrance) {
       this.stepTransitionDone = true;
@@ -313,7 +437,10 @@ export class SceneManager {
     let time = 0;
     let previous = 0;
     const animate = (now: number) => {
-      time += Math.min(now - previous, 50) * 0.0003;
+      const ambient = !this.motion.matches && (this.playing || now - this.tweenStartTime < 650);
+      this.dirty = false;
+      const delta = Math.min(now - previous, 50);
+      if (ambient || this.autoOrbitEnabled) time += delta * 0.0003;
       previous = now;
 
       // Gentle ambient orbit when user isn't actively dragging
@@ -330,6 +457,10 @@ export class SceneManager {
       this.target.lerp(this.desiredTarget, 0.12);
 
       this.updateCameraFromSpherical();
+
+      if (this.renderer.shadowMap.enabled && (this.moving || !this.stepTransitionDone)) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
 
       // Smooth 320ms cubic-out entrance transition on step change
       if (!this.stepTransitionDone && this.stepEnterTime > 0) {
@@ -354,13 +485,14 @@ export class SceneManager {
       }
 
       // Ambient volumetric starfield rotation
-      if (this.starField) {
-        this.starField.rotation.y += 0.0005;
+      if (this.starField && ambient) {
+        this.starField.rotation.y += delta * 0.000015;
       }
 
       // Traveling energy photons, active glow modulation & smooth arc/position tweens
       const nowMs = performance.now();
-      this.contentGroup.traverse((node: any) => {
+      this.moving = false;
+      for (const node of this.animated as any[]) {
         if (node.userData?.tweenArc) {
           const tw = node.userData.tweenArc as {
             fromX: number;
@@ -376,6 +508,7 @@ export class SceneManager {
               : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
           node.position.x = tw.fromX + (tw.toX - tw.fromX) * ease;
           node.position.z = Math.sin(rawT * Math.PI) * tw.arcZ;
+          if (rawT < 1) this.moving = true;
           if (rawT >= 1) {
             node.position.x = tw.toX;
             node.position.z = 0;
@@ -395,7 +528,8 @@ export class SceneManager {
             const rawT = Math.min(1, Math.max(0, (nowMs - this.tweenStartTime) / dur));
             const ease = 1 - Math.pow(1 - rawT, 3);
             node.position.lerpVectors(tw.from, tw.to, ease);
-            if (rawT >= 1) {
+            if (rawT < 1) this.moving = true;
+              if (rawT >= 1) {
               node.position.copy(tw.to);
               delete node.userData.tweenPos;
             }
@@ -416,7 +550,7 @@ export class SceneManager {
           const phase = node.userData.phaseOffset ?? 0;
           node.material.emissiveIntensity = base * (0.78 + 0.35 * Math.sin(time * 18 + phase));
         }
-      });
+      }
 
       // Dynamic lights
       this.pointLight1.position.x = Math.sin(time) * 12;
@@ -427,11 +561,18 @@ export class SceneManager {
       this.renderer.render(this.scene, this.camera);
     };
     this.stopLoop = renderLoop(this.renderer, animate, 'algorithm',
-      () => this.isDragging || this.userInteractedRecently || !this.stepTransitionDone);
+      () => this.playing || this.autoOrbitEnabled || this.moving || this.isDragging ||
+        this.userInteractedRecently || this.settling() || !this.stepTransitionDone,
+      { needsFrame: this.needsFrame, fixedResolution: true });
   }
 
   public dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
     this.stopLoop?.();
+    this.motion.removeEventListener('change', this.invalidate);
+    this.canvas.removeEventListener('webglcontextrestored', this.invalidate);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     if (this.interactionTimer) clearTimeout(this.interactionTimer);
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
@@ -446,6 +587,12 @@ export class SceneManager {
       this.disposeObject(this.starField);
       this.starField = null;
     }
+    this.disposeObject(this.scene);
+    this.scene.traverse(node => {
+      if (node instanceof THREE.DirectionalLight) node.shadow.dispose();
+    });
+    this.scene.clear();
+    releaseAssets();
     this.renderer.dispose();
   }
 }

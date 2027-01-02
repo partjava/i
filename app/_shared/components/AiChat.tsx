@@ -224,7 +224,7 @@ function FloatingAiChat() {
         <div className="md:hidden relative">
           {showHint && (
             <div
-              className="absolute bottom-14 right-0 w-48 rounded-xl p-3 text-xs leading-relaxed shadow-xl border border-line-strong bg-surface-raised text-content-primary z-[11001]"
+              data-mobile-onboarding="" className="absolute bottom-14 right-0 w-48 rounded-xl p-3 text-xs leading-relaxed shadow-xl border border-line-strong bg-surface-raised text-content-primary z-[11001]"
               style={{ animation: 'aiHintFade 0.4s ease' }}
             >
               <div className="flex items-center gap-2 mb-1.5">

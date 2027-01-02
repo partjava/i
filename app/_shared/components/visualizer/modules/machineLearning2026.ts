@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import {
@@ -198,7 +199,7 @@ function renderFlowMatching(group: THREE.Group, step: VisualizationStep) {
 
   const dPos = diffCurve.getPointAt(Math.min(1, Math.max(0, diffFrac)));
   const prevDPos = diffCurve.getPointAt(Math.min(1, Math.max(0, prevDiffFrac)));
-  const diffOrb = createGlowMesh(new THREE.SphereGeometry(0.42, 18, 18), 0xf59e0b, 1.05, {
+  const diffOrb = createGlowMesh(primitive('SphereGeometry(0.42, 18, 18)', () => new THREE.SphereGeometry(0.42, 18, 18)), 0xf59e0b, 1.05, {
     pulse: true,
   });
   if (prevDiffFrac !== diffFrac) {
@@ -228,7 +229,7 @@ function renderFlowMatching(group: THREE.Group, step: VisualizationStep) {
 
   const fPos = new THREE.Vector3().lerpVectors(flowStart, flowEnd, Math.min(1, Math.max(0, flowFrac)));
   const prevFPos = new THREE.Vector3().lerpVectors(flowStart, flowEnd, Math.min(1, Math.max(0, prevFlowFrac)));
-  const flowOrb = createGlowMesh(new THREE.SphereGeometry(0.48, 20, 20), 0x10b981, 1.15, {
+  const flowOrb = createGlowMesh(primitive('SphereGeometry(0.48, 20, 20)', () => new THREE.SphereGeometry(0.48, 20, 20)), 0x10b981, 1.15, {
     pulse: true,
   });
   if (prevFlowFrac !== flowFrac) {
@@ -246,7 +247,7 @@ function renderFlowMatching(group: THREE.Group, step: VisualizationStep) {
   // Velocity vector arrows along the straight rail
   for (let a = 0; a < 4; a++) {
     const ax = -4.2 + a * 2.8;
-    const cone = createGlowMesh(new THREE.ConeGeometry(0.22, 0.55, 12), 0x38bdf8, 0.85);
+    const cone = createGlowMesh(primitive('ConeGeometry(0.22, 0.55, 12)', () => new THREE.ConeGeometry(0.22, 0.55, 12)), 0x38bdf8, 0.85);
     cone.rotation.z = -Math.PI / 2;
     cone.position.set(ax, 2.3 + a * 0.08, 2.0);
     group.add(cone);
@@ -511,7 +512,7 @@ function renderXgboost(group: THREE.Group, step: VisualizationStep) {
     const rightPos = new THREE.Vector3(tx + 0.85, 1.15, 2.2);
 
     const rNode = createGlowMesh(
-      new THREE.OctahedronGeometry(0.45, 0),
+      primitive('OctahedronGeometry(0.45, 0)', () => new THREE.OctahedronGeometry(0.45, 0)),
       col,
       isBuilt || isBuilding ? 0.92 : 0.15,
       { pulse: isBuilding }
@@ -521,7 +522,7 @@ function renderXgboost(group: THREE.Group, step: VisualizationStep) {
 
     [leftPos, rightPos].forEach((lp) => {
       const lNode = createGlowMesh(
-        new THREE.BoxGeometry(0.55, 0.45, 0.55),
+        primitive('BoxGeometry(0.55, 0.45, 0.55)', () => new THREE.BoxGeometry(0.55, 0.45, 0.55)),
         col,
         isBuilt || isBuilding ? 0.8 : 0.12
       );

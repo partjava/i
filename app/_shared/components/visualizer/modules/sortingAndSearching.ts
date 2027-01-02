@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import { createEnergyArc, createHudBadge } from '../core/HudSpriteCache';
@@ -153,7 +154,7 @@ function genBubbleSort(input: number[], detailed: boolean): VisualizationStep[] 
             { name: 'swapped', value: 'true', highlight: true },
             { name: '总交换', value: String(swaps) },
           ],
-          description: `执行交换 swap(a[${j}], a[${j + 1}]) 并置 swapped = true`,
+          description: `${a[j + 1]} 比 ${a[j]} 大，交换两项。现在第 ${j + 1}、${j + 2} 项是 ${a[j]}、${a[j + 1]}。`,
           metrics: { 比较次数: comparisons, 交换次数: swaps, 已归位: `${i}/${n}` },
         });
       }
@@ -1267,6 +1268,7 @@ export function renderSortingAndSearching(
   const spacing = Math.min(2.1, 17.5 / Math.max(n, 1));
   const barRadius = Math.min(0.55, spacing * 0.34);
   const totalWidth = (n - 1) * spacing;
+  group.userData.arrayStage = true;
   const maxHeight = 6.2;
 
   // 1. Obsidian stage platform
@@ -1354,8 +1356,8 @@ export function renderSortingAndSearching(
       badgeBorder = '#34d399';
       emissiveIntensity = 0.65;
     } else if (isSwapping) {
-      colorHex = 0xf43f5e;
-      badgeBorder = '#fb7185';
+      colorHex = 0xf97316;
+      badgeBorder = '#fdba74';
       emissiveIntensity = 0.8;
     } else if (isComparing) {
       colorHex = 0xf59e0b;
@@ -1377,17 +1379,29 @@ export function renderSortingAndSearching(
     }
 
     // Main cylinder pillar (relative x = 0 inside pillarGroup)
-    const barGeo = new THREE.CylinderGeometry(barRadius * 0.9, barRadius, height, 24);
+    const barGeo = primitive('gradient-pillar', () => {
+      const geometry = new THREE.CylinderGeometry(0.9, 1, 1, 32, 6);
+      const colors = [];
+      const positions = geometry.getAttribute('position');
+      for (let k = 0; k < positions.count; k++) {
+        const shade = 0.32 + 0.68 * (positions.getY(k) + 0.5);
+        colors.push(shade, shade, Math.min(1, shade + 0.09));
+      }
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      return geometry;
+    });
     const barMat = new THREE.MeshStandardMaterial({
       color: colorHex,
       emissive: colorHex,
       emissiveIntensity,
-      metalness: 0.55,
+      vertexColors: true,
+      metalness: 0.38,
       roughness: 0.22,
       transparent: isExcluded,
       opacity: isExcluded ? 0.45 : 0.96,
     });
     const bar = new THREE.Mesh(barGeo, barMat);
+    bar.scale.set(barRadius, height, barRadius);
     bar.position.set(0, height / 2, 0);
     bar.castShadow = true;
     bar.receiveShadow = true;
@@ -1399,16 +1413,17 @@ export function renderSortingAndSearching(
     pillarGroup.add(bar);
 
     // Glowing top cap disc
-    const capGeo = new THREE.CylinderGeometry(barRadius * 0.92, barRadius * 0.92, 0.1, 24);
+    const capGeo = primitive('cap', () => new THREE.CylinderGeometry(0.92, 0.92, 0.1, 32));
     const capMat = new THREE.MeshBasicMaterial({
       color: isComparing || isSwapping || isSorted ? 0xffffff : colorHex,
     });
     const cap = new THREE.Mesh(capGeo, capMat);
+    cap.scale.set(barRadius, 1, barRadius);
     cap.position.set(0, height + 0.05, 0);
     pillarGroup.add(cap);
 
     // Base halo ring
-    const ringGeo = new THREE.RingGeometry(barRadius * 1.05, barRadius * 1.4, 24);
+    const ringGeo = primitive('ring', () => new THREE.RingGeometry(1.05, 1.4, 32));
     const ringMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       side: THREE.DoubleSide,
@@ -1416,25 +1431,43 @@ export function renderSortingAndSearching(
       opacity: isComparing || isSwapping || isSorted ? 0.75 : 0.25,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.scale.setScalar(barRadius);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(0, 0.02, 0);
     pillarGroup.add(ring);
 
     // Top value badge
-    const subLabel =
-      step.pivotIndex === idx
-        ? 'PIVOT'
-        : step.midIndex === idx
-        ? 'MID'
-        : `[${idx}]`;
-
-    const badge = createHudBadge([0, height + 0.82, 0], {
-      text: `${value}`,
-      subText: subLabel,
-      borderColor: badgeBorder,
-      scale: [1.55, 0.78],
+    const active = isComparing || isSwapping;
+    const width = Math.min(spacing * 0.79, active ? 1.65 : 1.48);
+    const badge = createHudBadge([0, height + 0.86, 0], {
+      text: String(value), borderColor: badgeBorder,
+      fontSize: 84, scale: [width, width * 0.62],
     });
+    badge.renderOrder = active ? 15 : 11;
     pillarGroup.add(badge);
+
+    // Index labels belong to slots, even during a swap.
+    const marker = step.pivotIndex === idx ? '基准' : step.midIndex === idx ? '中点'
+      : isSorted ? '✓' : isSwapping ? '↔' : isComparing ? '◆' : '';
+    group.add(createHudBadge([x, -0.5, 1], {
+      text: marker ? marker + ' ' + idx : '[' + idx + ']',
+      borderColor: active || marker ? badgeBorder : '#475569',
+      textColor: active || marker ? '#ffffff' : '#cbd5e1',
+      scale: [width, width * 0.52],
+    }));
+    const rim = new THREE.Mesh(primitive('rim', () => new THREE.TorusGeometry(0.87, 0.085, 8, 32)), new THREE.MeshBasicMaterial({
+        color: active ? 0xffedd5 : badgeBorder, transparent: true, opacity: active ? 1 : 0.64,
+      }));
+    rim.scale.setScalar(barRadius);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = height + 0.05;
+    pillarGroup.add(rim);
+    const contact = new THREE.Mesh(primitive('contact', () => new THREE.CircleGeometry(1.55, 32)),
+      new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.58, depthWrite: false }));
+    contact.scale.setScalar(barRadius);
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = 0.01;
+    pillarGroup.add(contact);
 
     group.add(pillarGroup);
   });
@@ -1450,11 +1483,20 @@ export function renderSortingAndSearching(
   if (activeIndices.length === 2) {
     const [i1, i2] = activeIndices;
     if (topPositions[i1] && topPositions[i2]) {
-      const arcColor = step.swapping?.length === 2 ? 0xf43f5e : 0xfbbf24;
+      const arcColor = step.swapping?.length === 2 ? 0xf97316 : 0xfbbf24;
       const start = topPositions[i1].clone().add(new THREE.Vector3(0, 0.15, 0));
       const end = topPositions[i2].clone().add(new THREE.Vector3(0, 0.15, 0));
       const arc = createEnergyArc(start, end, 1.6, arcColor, 0.075, 0.92);
       group.add(arc);
+      if (i1 !== i2) {
+        const lhs = data[i1], rhs = data[i2];
+        const operation = swapPair ? rhs + ' ↔ ' + lhs
+          : lhs + (lhs < rhs ? ' < ' : lhs > rhs ? ' > ' : ' = ') + rhs;
+        group.add(createHudBadge([(start.x + end.x) / 2, maxHeight + 2.35, 0], {
+          text: operation, borderColor: swapPair ? '#fdba74' : '#fde68a',
+          scale: [3.3, 0.91],
+        }));
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import { createEnergyArc, createGlowingBeam, createHudBadge } from '../core/HudSpriteCache';
@@ -387,7 +388,7 @@ function renderDnaSpiral(group: THREE.Group, step: VisualizationStep) {
       group.add(createGlowingBeam(pA, mid, 0.055, isGC ? 0xfbbf24 : 0x38bdf8, 0.9));
       group.add(createGlowingBeam(mid, pB, 0.055, isGC ? 0x10b981 : 0xf43f5e, 0.9));
 
-      const nodeGeo = new THREE.SphereGeometry(0.18, 16, 16);
+      const nodeGeo = primitive('SphereGeometry(0.18, 16, 16)', () => new THREE.SphereGeometry(0.18, 16, 16));
       const nodeA = new THREE.Mesh(
         nodeGeo,
         new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x06b6d4, emissiveIntensity: 0.8 })
@@ -461,7 +462,7 @@ function renderDnaSpiral(group: THREE.Group, step: VisualizationStep) {
   const goldenAngle = 137.507764 * (Math.PI / 180);
   const seedCount = 110;
   const seedPositions: THREE.Vector3[] = [];
-  const dotGeo = new THREE.SphereGeometry(0.12, 12, 12);
+  const dotGeo = primitive('SphereGeometry(0.12, 12, 12)', () => new THREE.SphereGeometry(0.12, 12, 12));
 
   for (let k = 1; k <= seedCount; k++) {
     const theta = k * goldenAngle;
@@ -690,7 +691,7 @@ function renderLorenzDual(group: THREE.Group, step: VisualizationStep) {
 
     const head = pts[pts.length - 1];
     const headMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 24, 24),
+      primitive('SphereGeometry(0.34, 24, 24)', () => new THREE.SphereGeometry(0.34, 24, 24)),
       new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
     headMesh.position.copy(head);
@@ -730,14 +731,14 @@ function renderLorenzDual(group: THREE.Group, step: VisualizationStep) {
     { pos: [cVal, yCenter, cVal], name: '不动点 C⁺' },
   ].forEach((eq) => {
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 20, 20),
+      primitive('SphereGeometry(0.3, 20, 20)', () => new THREE.SphereGeometry(0.3, 20, 20)),
       new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
     );
     core.position.set(eq.pos[0], eq.pos[1], eq.pos[2]);
     group.add(core);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.85, 0.04, 12, 40),
+      primitive('TorusGeometry(0.85, 0.04, 12, 40)', () => new THREE.TorusGeometry(0.85, 0.04, 12, 40)),
       new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.45 })
     );
     ring.position.set(eq.pos[0], eq.pos[1], eq.pos[2]);
@@ -835,7 +836,7 @@ function renderWaveInterference(group: THREE.Group, step: VisualizationStep) {
 
   [s1, s2].forEach((s, idx) => {
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.38, 24, 24),
+      primitive('SphereGeometry(0.38, 24, 24)', () => new THREE.SphereGeometry(0.38, 24, 24)),
       new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
     );
     orb.position.set(s.x, 2.9, s.y);
@@ -956,7 +957,7 @@ function renderTorusManifold(group: THREE.Group, step: VisualizationStep) {
 
     const head = knotPts[knotPts.length - 1];
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 20, 20),
+      primitive('SphereGeometry(0.3, 20, 20)', () => new THREE.SphereGeometry(0.3, 20, 20)),
       new THREE.MeshBasicMaterial({ color: 0x10b981 })
     );
     orb.position.copy(head);
@@ -1066,7 +1067,7 @@ function renderKleinManifold(group: THREE.Group, step: VisualizationStep) {
 
   const probePos = kleinPoint(uCurr, uCurr * 0.5);
   const probe = new THREE.Mesh(
-    new THREE.SphereGeometry(0.38, 24, 24),
+    primitive('SphereGeometry(0.38, 24, 24)', () => new THREE.SphereGeometry(0.38, 24, 24)),
     new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
   );
   probe.position.copy(probePos);

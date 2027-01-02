@@ -121,7 +121,7 @@ export default function MobileGestureHandler({ children, disabled = false }: Mob
       {children}
 
       {!disabled && showHint && (
-        <div className="fixed bottom-24 left-0 right-0 mx-4 p-4 bg-surface-raised border border-line-strong text-content-primary rounded-xl shadow-xl z-40 lg:hidden">
+        <div data-mobile-onboarding="" className="fixed bottom-24 left-0 right-0 mx-4 p-4 bg-surface-raised border border-line-strong text-content-primary rounded-xl shadow-xl z-40 lg:hidden">
           <div className="text-sm font-semibold mb-1.5">💡 手势提示</div>
           <div className="text-xs text-content-secondary space-y-1">
             <div>• 从屏幕最左边缘向右轻滑：打开导航菜单</div>

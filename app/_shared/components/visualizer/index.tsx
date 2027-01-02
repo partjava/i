@@ -1,5 +1,6 @@
 'use client';
 
+import StepFocus from './StepFocus';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlgorithmVisualizerProps,
@@ -64,9 +65,16 @@ function renderStepToGroup(
   algorithm: string,
   sceneManager: SceneManager,
   step: VisualizationStep,
-  animateEntrance: boolean
+  animateEntrance: boolean,
+  duration: number
 ) {
+  // A condition and its loop header can share exactly the same array scene.
+  const signature = step.type === 'array-bars' && !step.swapPair
+    ? JSON.stringify([algorithm, step.data, step.range, step.sorted, step.swapping,
+        step.comparing, step.pivotIndex, step.midIndex, step.heapSize]) : '';
+  if (signature && sceneManager.arraySignature === signature) return;
   sceneManager.clearContent();
+  sceneManager.arraySignature = signature;
   const meta = getAlgorithmMeta(algorithm);
   switch (meta.category) {
     case '排序算法':
@@ -91,7 +99,7 @@ function renderStepToGroup(
     default:
       renderSortingAndSearching(sceneManager.contentGroup, step);
   }
-  sceneManager.triggerStepTransition(animateEntrance);
+  sceneManager.triggerStepTransition(animateEntrance, duration);
 }
 
 interface ChartPoint {
@@ -231,23 +239,39 @@ export default function AlgorithmVisualizer({
   onOpenInEditor,
 }: AlgorithmVisualizerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [steps, setSteps] = useState<VisualizationStep[]>([]);
-  const [autoOrbit, setAutoOrbit] = useState(true);
+  const [cursor, setCurrentStep] = useState(0);
+  const [autoOrbit, setAutoOrbit] = useState(false);
   const [showCodeStudio, setShowCodeStudio] = useState(true);
   const [theaterZoom, setTheaterZoom] = useState(true);
   const [codeLang, setCodeLang] = useState<CodeLanguage>('cpp');
-  const [showHudFormula, setShowHudFormula] = useState(true);
+  const [showHudFormula, setShowHudFormula] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
   const [detailedSteps, setDetailedSteps] = useState(true);
   const [mlParams, setMlParams] = useState<MLHyperParams>(DEFAULT_ML_PARAMS);
-  const [prevSnapshot, setPrevSnapshot] = useState<{
-    algo: string;
-    step: number;
-    lines: number[];
-    vars: Record<string, string>;
-  }>({ algo: '', step: -1, lines: [], vars: {} });
+  const [showLabels, setShowLabels] = useState(false);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [panel, setPanel] = useState<'code' | 'vars' | 'both'>('both');
+  const [guided, setGuided] = useState(false);
+  const seek = useRef(false);
+  const lastFrame = useRef(-1);
+  const delayMs = Math.max(80, Math.round(speed / speedMultiplier));
 
+  const root = useRef<HTMLDivElement>(null);
+  const [immersive, setImmersive] = useState(false);
+  useEffect(() => {
+    if (!immersive) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setImmersive(false);
+    };
+    document.addEventListener('keydown', leave);
+    root.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', leave);
+    };
+  }, [immersive]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const managerRef = useRef<SceneManager | null>(null);
   const codeContainerRef = useRef<HTMLDivElement>(null);
@@ -277,62 +301,52 @@ export default function AlgorithmVisualizer({
     };
   }, []);
 
-  // Trigger resize on SceneManager when toggling split code studio or theater zoom
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (managerRef.current) {
-        managerRef.current.resize();
-      }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('resize'));
-      }
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [showCodeStudio, theaterZoom]);
-
-  // 2. Apply optimal camera preset & generate steps when algorithm, data, detail mode, or ML hyperparams change
-  useEffect(() => {
-    setIsPlaying(false);
-    const nextSteps = generateStepsForAlgorithm(
-      algorithm,
-      [...data],
-      detailedSteps,
-      mlParams
-    );
-    setSteps(nextSteps);
+  const steps = useMemo(() => generateStepsForAlgorithm(algorithm, [...data], detailedSteps, mlParams),
+    [algorithm, data, detailedSteps, mlParams]);
+  const [sequence, setSequence] = useState(steps);
+  if (sequence !== steps) {
+    setSequence(steps);
     setCurrentStep(0);
-
-    if (managerRef.current && lastAlgoRef.current !== algorithm) {
-      managerRef.current.applyCameraPreset(meta.cameraPreset, false);
-    }
-  }, [algorithm, data, detailedSteps, mlParams, meta.cameraPreset]);
-
-  // 3. Render current step into 3D scene (entrance animation only on algorithm switch)
+    setIsPlaying(false);
+  }
+  const currentStep = sequence === steps ? cursor : 0;
+  const playback = useRef({ delayMs, isPlaying });
   useEffect(() => {
-    if (!managerRef.current || steps.length === 0) return;
-    const step = steps[Math.min(currentStep, steps.length - 1)];
-    if (step) {
-      const isAlgoChange = lastAlgoRef.current !== algorithm;
-      lastAlgoRef.current = algorithm;
-      renderStepToGroup(algorithm, managerRef.current, step, isAlgoChange);
-    }
+    playback.current = { delayMs, isPlaying };
+    if (managerRef.current) managerRef.current.playing = isPlaying;
+  }, [delayMs, isPlaying]);
+
+  useEffect(() => {
+    managerRef.current?.applyCameraPreset(meta.cameraPreset, true);
+    lastFrame.current = -1;
+    seek.current = false;
+  }, [steps, meta.cameraPreset]);
+
+  useEffect(() => {
+    const manager = managerRef.current;
+    const step = steps[currentStep];
+    if (!manager || !step) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const consecutive = lastFrame.current >= 0 && currentStep === lastFrame.current + 1;
+    const duration = reduced || seek.current || !consecutive ? 0
+      : playback.current.isPlaying ? Math.min(360, playback.current.delayMs * 0.75) : 360;
+    renderStepToGroup(algorithm, manager, step,
+      !reduced && lastAlgoRef.current !== algorithm, duration);
+    lastAlgoRef.current = algorithm;
+    lastFrame.current = currentStep;
+    seek.current = false;
   }, [algorithm, currentStep, steps]);
 
-  // 4. Auto playback timer
-  useEffect(() => {
-    if (!isPlaying) return;
-    if (currentStep >= steps.length - 1) {
-      setIsPlaying(false);
-      return;
-    }
-    const delayMs = Math.max(80, Math.round(speed / speedMultiplier));
-    const timer = setTimeout(() => {
-      setCurrentStep((prev) => Math.min(steps.length - 1, prev + 1));
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [isPlaying, currentStep, steps.length, speed, speedMultiplier]);
-
   const activeStep = steps[currentStep];
+  useEffect(() => {
+    if (!showLabels) return;
+    const entries: string[] = [];
+    managerRef.current?.contentGroup.traverseVisible(node => {
+      const label = node.userData.labelText;
+      if (typeof label === 'string' && label) entries.push(label);
+    });
+    setLabels(entries);
+  }, [showLabels, activeStep]);
   const progressPercent =
     steps.length > 1 ? Math.round((currentStep / (steps.length - 1)) * 100) : 0;
 
@@ -348,6 +362,15 @@ export default function AlgorithmVisualizer({
       ),
     [algorithm, activeStep, currentStep, steps.length, codeLang]
   );
+
+  const highlightedLines = useMemo(() => codeTrace.lines.map(line => {
+    const text = line.trimStart() || ' ';
+    try {
+      return hljs.highlight(text, { language: codeLang, ignoreIllegals: true }).value;
+    } catch {
+      return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+  }), [codeLang, codeTrace.lines]);
 
   // 收集当前已推进步数的收敛指标折线数据（机器学习算法专用）
   const chartSeries = useMemo(() => {
@@ -383,7 +406,7 @@ export default function AlgorithmVisualizer({
       const label = st.stageLabel || '';
       if (!label) return;
       const last = segs[segs.length - 1];
-      if (last && last.label === label) {
+      if (last && last.endIdx === idx - 1 && last.label === label) {
         last.endIdx = idx;
         last.count += 1;
       } else {
@@ -393,36 +416,59 @@ export default function AlgorithmVisualizer({
     return segs;
   }, [steps]);
 
-  // 在步数/代码变更后更新“上一帧快照”，用于代码行残影和变量变更闪烁
-  const currVarMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    codeTrace.variables.forEach((v) => {
-      map[v.name] = v.value;
-    });
-    return map;
-  }, [codeTrace.variables]);
+  const prevSnapshot = useMemo(() => {
+    const i = currentStep - 1;
+    const trace = i < 0 ? undefined : resolveStepCodeTrace(algorithm, steps[i], i, steps.length, codeLang);
+    const vars: Record<string, string> = {};
+    trace?.variables.forEach(v => { vars[v.name] = v.value; });
+    return { step: i, lines: trace?.activeLines ?? [], vars };
+  }, [algorithm, currentStep, steps, codeLang]);
 
-  const prevStepCacheRef = useRef<{
-    algo: string;
-    step: number;
-    lines: number[];
-    vars: Record<string, string>;
-  }>({ algo: '', step: -1, lines: [], vars: {} });
+  const swaps = useMemo(() => steps.flatMap((st,i) =>
+    st.swapPair && st.swapPair[0] !== st.swapPair[1] ? [i] : []), [steps]);
+  const nextSwap = swaps.find(i => i > currentStep);
+  const events = useMemo(() => {
+    const indices: number[] = [];
+    steps.forEach((step, i) => {
+      if (!i || i === steps.length - 1 || step.swapPair || step.rotationArc ||
+        step.relaxEdge || step.backtrackChain?.length || step.tracePhase === 'pivot' ||
+        step.tracePhase === 'loop-outer' || step.tracePhase === 'update' ||
+        (step.stageLabel && step.stageLabel !== steps[i-1]?.stageLabel) ||
+        (step.range && String(step.range) !== String(steps[i-1]?.range))) indices.push(i);
+    });
+    if (indices.length <= 2 && steps.length > 2) {
+      const stride = Math.ceil(steps.length / 6);
+      for (let i = stride; i < steps.length - 1; i += stride) indices.splice(-1, 0, i);
+    }
+    return indices;
+  }, [steps]);
 
   useEffect(() => {
-    const prev = prevStepCacheRef.current;
-    if (prev.algo === algorithm && prev.step !== currentStep) {
-      setPrevSnapshot(prev);
-    } else if (prev.algo !== algorithm) {
-      setPrevSnapshot({ algo: algorithm, step: -1, lines: [], vars: {} });
+    if (!isPlaying) return;
+    if (currentStep >= steps.length - 1) {
+      setIsPlaying(false);
+      return;
     }
-    prevStepCacheRef.current = {
-      algo: algorithm,
-      step: currentStep,
-      lines: codeTrace.activeLines,
-      vars: currVarMap,
-    };
-  }, [algorithm, currentStep, codeTrace.activeLines, currVarMap]);
+    const timer = setTimeout(() => {
+      if (document.hidden) return;
+      setCurrentStep(currentStep + 1);
+      if (guided && events.includes(currentStep + 1)) setIsPlaying(false);
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [isPlaying, currentStep, steps, delayMs, guided, events]);
+
+  useEffect(() => {
+    const pause = () => { if (document.hidden) setIsPlaying(false); };
+    document.addEventListener('visibilitychange', pause);
+    return () => document.removeEventListener('visibilitychange', pause);
+  }, []);
+
+  function jump(index: number) {
+    setIsPlaying(false);
+    if (index === currentStep) return;
+    seek.current = true;
+    setCurrentStep(index);
+  }
 
   // Smooth scroll active line into view inside the code container
   useEffect(() => {
@@ -435,10 +481,10 @@ export default function AlgorithmVisualizer({
     if (lineEl) {
       const container = codeContainerRef.current;
       const targetScroll =
-        lineEl.offsetTop - container.clientHeight / 2 + lineEl.clientHeight / 2;
-      container.scrollTo({ top: Math.max(0, targetScroll), behavior: 'smooth' });
+        lineEl.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - container.clientHeight / 2 + lineEl.clientHeight / 2;
+      container.scrollTo({ top: Math.max(0, targetScroll), behavior: isPlaying || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
-  }, [codeTrace.activeLines, showCodeStudio, codeLang]);
+  }, [codeTrace.activeLines, showCodeStudio, codeLang, panel, isPlaying, theaterZoom, immersive]);
 
   const handlePlayToggle = () => {
     if (isPlaying) {
@@ -468,7 +514,17 @@ export default function AlgorithmVisualizer({
 
   const handleVisualizerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'SUMMARY') {
+      e.preventDefault();
+      if (!e.repeat) handlePlayToggle();
+      return;
+    }
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      jump(e.key === 'Home' ? 0 : Math.max(0, steps.length - 1));
+      return;
+    }
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       setIsPlaying(false);
@@ -482,10 +538,13 @@ export default function AlgorithmVisualizer({
 
   return (
     <div
+      aria-label={meta.name + "演示"}
+      ref={root}
       tabIndex={0}
       onKeyDown={handleVisualizerKeyDown}
-      className="space-y-3 outline-none"
+      className={immersive ? 'fixed inset-0 z-[12000] overflow-auto bg-slate-950 p-2 sm:p-5 space-y-2 outline-none' : 'space-y-2 outline-none'}
     >
+      <style>{'body:has([data-algorithm-stage]) [data-mobile-onboarding] { display: none; }'}</style>
       {/* 顶部算法专属图例栏 + 视图切换 + 实时指标徽章 */}
       <div
         className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs"
@@ -494,9 +553,9 @@ export default function AlgorithmVisualizer({
           borderColor: 'rgba(148, 163, 184, 0.18)',
         }}
       >
-        <div className="flex flex-wrap items-center gap-3.5 text-slate-300">
+        <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-3.5 text-slate-300">
           {meta.legends.map((item, idx) => (
-            <div key={idx} className="flex items-center gap-1.5">
+            <div key={idx} className="flex shrink-0 items-center gap-1.5">
               <span
                 className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
                 style={{
@@ -510,18 +569,11 @@ export default function AlgorithmVisualizer({
         </div>
 
         {/* 右侧：实时遥测指标胶囊 + 双联放大 + 代码演示舱开关 */}
-        <div className="flex flex-wrap items-center gap-2">
-          {activeStep?.metrics &&
-            Object.entries(activeStep.metrics).map(([k, v]) => (
-              <span
-                key={k}
-                className="px-2.5 py-0.5 rounded-md font-mono text-[11px] bg-indigo-500/15 text-indigo-200 border border-indigo-400/25"
-              >
-                <span className="text-slate-400 mr-1">{k}:</span>
-                <strong className="text-sky-300">{v}</strong>
-              </span>
-            ))}
-
+        <div className="flex max-w-full overflow-x-auto whitespace-nowrap items-center gap-2 [&>*]:shrink-0">
+          <button type="button" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}
+            className="rounded-lg bg-indigo-500/20 px-3 py-1.5 text-indigo-100">
+            {immersive ? '退出沉浸' : '沉浸演示'}
+          </button>
           {showCodeStudio && (
             <button
               type="button"
@@ -533,7 +585,7 @@ export default function AlgorithmVisualizer({
               }`}
               title="同时放大左侧 3D 舞台与右侧完整代码推演面板"
             >
-              <span>{theaterZoom ? '🗖 双联放大: 开启' : '🗗 标准高度'}</span>
+              <span>{theaterZoom ? '紧凑高度' : '增大高度'}</span>
             </button>
           )}
 
@@ -552,8 +604,19 @@ export default function AlgorithmVisualizer({
                 : 'bg-slate-800/80 text-slate-300 border-white/10 hover:bg-slate-700'
             }`}
           >
-            <span>{showCodeStudio ? '⚡ 同步代码演示: 开启' : '💻 开启代码演示动画'}</span>
+            <span>{showCodeStudio ? '收起代码' : '显示代码'}</span>
           </button>
+          {activeStep?.metrics &&
+            Object.entries(activeStep.metrics).map(([k, v]) => (
+              <span
+                key={k}
+                className="px-2.5 py-0.5 rounded-md font-mono text-[11px] bg-indigo-500/15 text-indigo-200 border border-indigo-400/25"
+              >
+                <span className="text-slate-400 mr-1">{k}:</span>
+                <strong className="text-sky-300">{v}</strong>
+              </span>
+            ))}
+
         </div>
       </div>
 
@@ -568,8 +631,8 @@ export default function AlgorithmVisualizer({
         >
           <div className="flex flex-wrap items-center gap-3.5 min-w-0 flex-1 overflow-hidden">
             <span className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-400/30 text-xs font-mono font-bold text-sky-300 flex items-center gap-1.5">
-              <span>🧮</span>
-              <span>核心数学律 (LaTeX)</span>
+
+              <span>算法公式</span>
             </span>
             <div className="min-w-0 flex-1 overflow-hidden">
               <MathFormulaBox algorithmId={algorithm} compact={true} />
@@ -591,13 +654,14 @@ export default function AlgorithmVisualizer({
             onClick={() => setShowHudFormula(true)}
             className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-sky-500/30 text-[11px] font-mono text-sky-300 hover:bg-slate-800 transition-colors"
           >
-            🧮 展开核心数学律 (LaTeX)
+            展开算法公式
           </button>
         </div>
       )}
 
       {/* 机器学习交互式超参数实验条（5大高频核心 ML 算法专属） */}
       {hasInteractiveMlParams && (
+        <details><summary className="text-sm cursor-pointer text-emerald-300">调整模型参数</summary>
         <div
           className="px-3.5 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs"
           style={{
@@ -606,7 +670,7 @@ export default function AlgorithmVisualizer({
           }}
         >
           <span className="font-mono font-bold text-emerald-300 flex items-center gap-1.5 shrink-0">
-            <span>🔬</span>
+
             <span>实时交互调参</span>
           </span>
 
@@ -671,7 +735,7 @@ export default function AlgorithmVisualizer({
                 onClick={() => setMlParams((p) => ({ ...p, seed: p.seed + 1 }))}
                 className="px-2.5 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/35 transition-colors"
               >
-                🎲 重随初始质心
+                重新选择初始质心
               </button>
             </div>
           )}
@@ -835,23 +899,23 @@ export default function AlgorithmVisualizer({
               </span>
             </div>
           )}
-        </div>
+        </div></details>
       )}
 
       {/* 主体核心区：左 3D 交互式巨幕舞台 (50%) + 右 完整代码推演与变量追踪舱 (50%) 同时放大 */}
       <div
         className={`grid grid-cols-1 ${
-          showCodeStudio ? 'lg:grid-cols-12' : ''
-        } gap-4 items-stretch`}
+          showCodeStudio ? 'lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]' : ''
+        } gap-2 items-stretch`}
       >
         {/* 左侧：3D 交互式主画布舞台（随代码演示同步放大，独立关闭时依然保持全宽巨幕） */}
         <div
           className={`${
-            showCodeStudio ? 'lg:col-span-6' : 'w-full'
+            showCodeStudio ? 'min-w-0' : 'w-full'
           } relative rounded-2xl overflow-hidden border shadow-2xl select-none flex flex-col ${
             theaterZoom
-              ? 'h-[540px] sm:h-[620px] lg:h-[680px]'
-              : 'h-[460px] sm:h-[520px]'
+              ? 'h-[clamp(270px,42dvh,420px)] lg:h-[clamp(360px,54dvh,720px)]'
+              : 'h-[clamp(230px,34dvh,360px)] lg:h-[42dvh]'
           }`}
           style={{
             background:
@@ -860,18 +924,19 @@ export default function AlgorithmVisualizer({
           }}
         >
           <canvas
+            data-algorithm-stage=""
             ref={canvasRef}
-            className="w-full h-full block cursor-grab active:cursor-grabbing"
+            className="w-full h-full touch-pan-y block cursor-grab active:cursor-grabbing"
           />
 
           {/* 左上角：算法空间状态微标（不遮挡右上角镜头按钮） */}
-          <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/10 text-[11px] font-mono text-slate-300 z-10">
+          <div className="absolute top-3 left-3 pointer-events-none hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/10 text-[11px] font-mono text-slate-300 z-10">
             <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-            <span>3D 空间流形舞台</span>
+            <span>{meta.name}</span>
           </div>
 
           {/* 右上角 3D 摄像机交互悬浮工具条 */}
-          <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-slate-950/75 backdrop-blur-md border border-white/10 rounded-xl p-1.5 shadow-lg z-10">
+          <div className="absolute top-1 right-1 flex items-center gap-1.5 bg-slate-950/90 border border-white/10 rounded-xl p-1 shadow-lg z-10">
             <button
               onClick={handleToggleAutoOrbit}
               title="开启/关闭镜头自动环绕"
@@ -881,34 +946,53 @@ export default function AlgorithmVisualizer({
                   : 'text-slate-400 hover:text-white hover:bg-white/10'
               }`}
             >
-              {autoOrbit ? '🔄 环绕中' : '⏸️ 固定视角'}
+              {autoOrbit ? '环绕中' : '固定视角'}
             </button>
             <button
               onClick={() => managerRef.current?.zoomBy(0.85)}
               title="拉近放大 3D 图形"
-              className="w-7 h-7 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
+              className="w-8 h-8 rounded-lg text-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
             >
-              ➕
+              ＋
             </button>
             <button
               onClick={() => managerRef.current?.zoomBy(1.18)}
               title="拉远 3D 图形"
-              className="w-7 h-7 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
+              className="w-8 h-8 rounded-lg text-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
             >
-              ➖
+              −
             </button>
             <button
               onClick={() => managerRef.current?.resetCamera()}
               title="复位当前算法最佳视角"
               className="px-2.5 py-1 rounded-lg text-xs font-medium text-indigo-200 bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/30 transition-all"
             >
-              🎥 复位
+              复位
             </button>
           </div>
 
+          <button type="button" aria-expanded={showLabels}
+            className="absolute bottom-2 right-2 z-10 rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-sky-100"
+            onClick={() => setShowLabels(v => !v)}>
+            {showLabels ? '收起标注' : '查看标注'}
+          </button>
+          {showLabels && (
+            <div role="region" aria-label="当前场景标注" tabIndex={0}
+              className="absolute inset-x-2 top-14 bottom-12 z-10 overflow-auto overscroll-contain rounded-xl border border-sky-300/20 bg-slate-950/95 p-3 text-sm leading-6 text-slate-100">
+              <strong>{meta.name} · 第 {currentStep + 1} 步</strong>
+              <p className="my-2 break-words text-slate-300">{activeStep?.description}</p>
+              <ul className="flex flex-wrap gap-2">
+                {activeStep?.type === 'array-bars'
+                  ? activeStep.data.map((v: number, i: number) =>
+                    <li key={i} className="rounded bg-indigo-400/15 px-2">[{i}]　{v}</li>)
+                  : labels.map((label, i) =>
+                    <li key={i} className="max-w-full break-words rounded bg-sky-400/10 px-2">{label}</li>)}
+              </ul>
+            </div>
+          )}
           {/* 左下角交互提示 */}
-          <div className="hidden sm:flex absolute bottom-3 left-3 items-center gap-2 px-3 py-1 rounded-lg bg-slate-950/65 backdrop-blur-md border border-white/10 text-[11px] text-slate-400 pointer-events-none">
-            <span>🖱️ 左键拖拽 360° 旋转</span>
+          <div className="hidden 2xl:flex absolute bottom-3 left-3 items-center gap-2 px-3 py-1 rounded-lg bg-slate-950/85 border border-white/10 text-[11px] text-slate-400 pointer-events-none">
+            <span>左键拖拽 360° 旋转</span>
             <span>·</span>
             <span>滚轮缩放</span>
             <span>·</span>
@@ -916,13 +1000,203 @@ export default function AlgorithmVisualizer({
           </div>
         </div>
 
-        {/* 右侧：⚡ 完整代码推演动画与帧内变量追踪舱（50% 对称宽屏，全量代码平铺零横拉条） */}
+      {/* 底部一体化暗曜蓝播控与解说台 */}
+      <div
+        className="flex flex-col lg:block min-w-0 lg:col-span-full rounded-2xl p-2 sm:p-3 border shadow-xl space-y-2"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(9, 14, 26, 0.98) 100%)',
+          borderColor: 'rgba(99, 102, 241, 0.24)',
+        }}
+      >
+        {activeStep && <StepFocus id={algorithm} step={activeStep} prev={steps[currentStep - 1]} />}
+        {activeStep?.type === 'array-bars' && (
+          <div className="flex gap-1 overflow-x-auto font-mono text-xs lg:hidden" aria-label="数组值及下标">
+            {activeStep.data.map((value: number, i: number) =>
+              <span key={i} className="flex-1 rounded px-1 py-0.5 text-center bg-slate-800"
+                style={{color: activeStep.swapping?.includes(i) ? '#fdba74' : activeStep.comparing?.includes(i)
+                  ? '#fde68a' : activeStep.sorted?.includes(i) ? '#6ee7b7' : '#e2e8f0'}}>
+                {value}<small className="block text-slate-400">[{i}]</small>
+              </span>)}
+          </div>
+        )}
+        {/* 当前步骤实时解说 */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 shrink-0">
+              第 {String(currentStep + 1).padStart(2, '0')} /{' '}
+              {String(Math.max(steps.length, 1)).padStart(2, '0')}
+            </span>
+            <p className="text-slate-100 text-xs sm:text-sm font-medium break-words max-h-20 overflow-auto">
+              <MixedMathText text={activeStep?.description || '正在准备演示…'} />
+            </p>
+          </div>
+          <span className="text-xs font-mono text-sky-400 shrink-0">
+            进度 {progressPercent}%
+          </span>
+        </div>
+
+        {/* 可点击的阶段里程碑分段条（仅在多阶段演进算法下展示，支持一键直达指定计算阶段） */}
+        {stageSegments.length >= 2 && (
+          <div className="flex overflow-x-auto items-stretch gap-1.5">
+            {stageSegments.map((seg, idx) => {
+              const isCurrent =
+                currentStep >= seg.startIdx && currentStep <= seg.endIdx;
+              const isPassed = currentStep > seg.endIdx;
+              return (
+                <button
+                  key={`${seg.label}-${seg.startIdx}`}
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    jump(seg.startIdx);
+                  }}
+                  style={{ flexGrow: seg.count }}
+                  title={`点击跳至「${seg.label}」(第 ${seg.startIdx + 1} 步，共 ${seg.count} 步)`}
+                  className={`min-w-fit px-2 py-1 rounded-lg border text-left font-mono transition-all ${
+                    isCurrent
+                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 shadow-[0_0_12px_rgba(56,189,248,0.22)]'
+                      : isPassed
+                      ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300/90 hover:bg-emerald-500/20'
+                      : 'bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px] leading-tight">
+                    <span className="truncate font-semibold">
+                      {idx + 1}. {seg.label}
+                    </span>
+                    <span className="shrink-0 text-[9px] opacity-75">
+                      {seg.count}步
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+          <button type="button" className="text-sky-200" aria-pressed={guided}
+            onClick={() => setGuided(v => !v)}>{guided ? '逐段讲解 · 到标记暂停' : '连续播放'}</button>
+          <button type="button" disabled={currentStep >= steps.length - 1}
+            onClick={() => jump(events.find(i => i > currentStep) ?? steps.length - 1)}>下一标记 →</button>
+          {swaps.length > 0 && <button type="button"
+            disabled={nextSwap === undefined}
+            onClick={() => jump(nextSwap ?? currentStep)}>下次交换</button>}
+          {steps.length > 0 && currentStep === steps.length - 1 &&
+            <span className="text-emerald-300">已完成 · {steps.length} 步　{Object.entries(activeStep?.metrics ?? {}).map(([k,v]) => k + ' ' + v).join(' · ')}</span>}
+        </div>
+        <div className="order-[-2] relative mx-2 h-1" aria-hidden>
+          {events.map((i,n) => n % Math.ceil(events.length / 60) === 0 &&
+            <span key={i} className="absolute h-1 w-1 rounded-full bg-sky-300"
+              style={{left: (100*i/Math.max(1,steps.length-1))+'%'}} />)}
+        </div>
+        {/* 可拖拽步骤时间轴滑块 */}
+        <div className="order-[-1] flex items-center gap-3">
+          <input
+            type="range"
+            aria-label="演示进度"
+            min={0}
+            max={Math.max(steps.length - 1, 0)}
+            value={currentStep}
+            onChange={(e) => {
+              setIsPlaying(false);
+              jump(Number(e.target.value));
+            }}
+            className="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer accent-sky-400"
+          />
+        </div>
+
+        {/* 播放控制按钮组 */}
+        <div className="order-first flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1 [&>button]:px-1.5 [&>button]:min-h-10 sm:[&>button]:px-3">
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setCurrentStep(0);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10 text-xs font-medium transition-all"
+            >
+              重置
+            </button>
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setCurrentStep((prev) => Math.max(0, prev - 1));
+              }}
+              disabled={currentStep === 0}
+              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 text-xs font-medium transition-all"
+            >
+              上一步
+            </button>
+
+            <button
+              onClick={handlePlayToggle}
+              className="px-5 py-1.5 rounded-xl text-white text-xs sm:text-sm font-bold shadow-lg transition-all hover:brightness-110"
+              style={{
+                background: isPlaying
+                  ? 'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)'
+                  : 'linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%)',
+              }}
+            >
+              {isPlaying
+                ? '暂停'
+                : currentStep >= steps.length - 1 && steps.length > 0
+                ? '重播'
+                : '▶ 播放'}
+            </button>
+
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setCurrentStep((prev) => Math.min(steps.length - 1, prev + 1));
+              }}
+              disabled={currentStep >= steps.length - 1}
+              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 text-xs font-medium transition-all"
+            >
+              下一步
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 font-mono">
+            {/* 内联倍速切换 */}
+            <div className="inline-flex items-center gap-1 bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1">
+              <span className="text-slate-500 mr-0.5">倍速:</span>
+              {[0.5, 1, 1.5, 2].map((mult) => (
+                <button
+                  key={mult}
+                  type="button"
+                  onClick={() => setSpeedMultiplier(mult)}
+                  className={`px-1.5 py-0.5 rounded text-[10.5px] transition-all ${
+                    speedMultiplier === mult
+                      ? 'bg-sky-500/25 text-sky-300 border border-sky-400/40 font-bold'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {mult}x
+                </button>
+              ))}
+            </div>
+
+            <span className="hidden xl:inline-block text-slate-400">
+              快捷键: <kbd className="px-1 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">←</kbd>{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">→</kbd> 单步 · 空格播放
+            </span>
+
+            <span className="hidden md:inline-block">
+              分类: <span className="text-slate-200">{meta.category}</span> · 难度:{' '}
+              <span className="text-sky-300">{meta.difficulty}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+        {/* 右侧：完整代码推演动画与帧内变量追踪舱（50% 对称宽屏，全量代码平铺零横拉条） */}
         {showCodeStudio && (
           <div
-            className={`lg:col-span-6 rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${
+            className={`min-w-0 lg:col-start-2 lg:row-start-1 rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${
               theaterZoom
-                ? 'h-[540px] sm:h-[620px] lg:h-[680px]'
-                : 'h-[460px] sm:h-[520px]'
+                ? 'h-[560px] lg:h-[clamp(360px,54dvh,720px)]'
+                : 'h-[460px] lg:h-[42dvh]'
             }`}
             style={{
               background:
@@ -935,7 +1209,7 @@ export default function AlgorithmVisualizer({
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                 <span className="text-xs sm:text-[13px] font-bold text-slate-100">
-                  ⚡ 同步代码推演动画
+                  代码
                 </span>
                 <span
                   className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border"
@@ -949,7 +1223,7 @@ export default function AlgorithmVisualizer({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {isSortingOrSearch && (
                   <button
                     type="button"
@@ -961,7 +1235,7 @@ export default function AlgorithmVisualizer({
                     }`}
                     title="切换是否逐行停留在 for/while 循环头与分支判定"
                   >
-                    {detailedSteps ? '🔍 精读循环' : '⚡ 紧凑步进'}
+                    {detailedSteps ? '精读循环' : '紧凑步进'}
                   </button>
                 )}
 
@@ -991,14 +1265,22 @@ export default function AlgorithmVisualizer({
                     className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-[#D4AD72] hover:bg-[#E0BD86] text-[#0E1116] transition-[transform,background-color] duration-150 active:scale-[0.97] shadow-sm"
                     title="将当前选中语言的可运行算法代码载入极客代码工坊 IDE 编译运行"
                   >
-                    🚀 载入 IDE 运行 ({codeLang === 'cpp' ? 'C++' : codeLang.toUpperCase()})
+                    载入 IDE 运行 ({codeLang === 'cpp' ? 'C++' : codeLang.toUpperCase()})
                   </button>
                 )}
               </div>
             </div>
 
+            <div className="flex shrink-0 gap-4 px-3 py-2 text-xs">
+              {(['both','code','vars'] as const).map(tab =>
+                <button type="button" key={tab} onClick={() => setPanel(tab)} aria-pressed={tab === panel}
+                  className={tab === panel ? 'text-sky-300' : 'text-slate-400'}>
+                  {{both: '同步', code: '代码', vars: '变量'}[tab]}
+                </button>)}
+            </div>
             {/* 中部：完整可滚动源码视窗（零横向滚动条 + 智能悬挂折行 + 顺畅居中高亮行） */}
             <div
+              style={{ display: panel === 'vars' ? 'none' : undefined }}
               ref={codeContainerRef}
               className="flex-1 min-h-0 flex flex-col font-mono text-[12px] sm:text-[12.5px] leading-[1.65] py-2.5 select-text overflow-y-auto overflow-x-hidden custom-scrollbar dark-code-studio"
             >
@@ -1009,22 +1291,9 @@ export default function AlgorithmVisualizer({
                 const isPrevTrail =
                   !isActive && prevSnapshot.lines.includes(lineNum);
                 const leadingSpaces = lineText.match(/^\s*/)?.[0].length || 0;
-                const trimmedCode = lineText.trimStart();
                 const indentRem = Math.min(leadingSpaces * 0.46, 5.5);
 
-                let highlightedHtml = '';
-                try {
-                  const hlLang = codeLang === 'cpp' ? 'cpp' : codeLang;
-                  highlightedHtml = hljs.highlight(trimmedCode || ' ', {
-                    language: hlLang,
-                    ignoreIllegals: true,
-                  }).value;
-                } catch {
-                  highlightedHtml = (trimmedCode || ' ')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;');
-                }
+                const highlightedHtml = highlightedLines[idx];
 
                 return (
                   <div
@@ -1111,7 +1380,8 @@ export default function AlgorithmVisualizer({
             </div>
 
             {/* 底部：实时数组状态条 + 实时帧内变量与寄存器快照面板 + ML 收敛曲线 */}
-            <div className="p-3 border-t border-white/10 bg-slate-950/90 space-y-2">
+            <div className="overflow-auto p-3 border-t border-white/10 bg-slate-950/90 space-y-2"
+              style={{display: panel === 'code' ? 'none' : undefined, maxHeight: panel === 'both' ? '42%' : undefined}}>
               {codeTrace.arraySnapshot && (
                 <div className="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-white/5 font-mono">
                   <span className="text-[10px] text-slate-400 mr-1">arr[]:</span>
@@ -1124,7 +1394,7 @@ export default function AlgorithmVisualizer({
                         key={idx}
                         className={`min-w-[26px] px-1.5 py-0.5 rounded border text-center leading-tight transition-all duration-200 ${
                           isSwap
-                            ? 'bg-rose-500/25 border-rose-400/60 text-rose-200 font-bold'
+                            ? 'bg-orange-500/25 border-orange-400/60 text-orange-200 font-bold'
                             : isCmp
                             ? 'bg-amber-500/25 border-amber-400/60 text-amber-200 font-bold'
                             : isDone
@@ -1142,15 +1412,15 @@ export default function AlgorithmVisualizer({
 
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-bold text-indigo-300 flex items-center gap-1.5">
-                  <span>📊</span>
-                  <span>实时帧内变量与状态监视器 (Live Watch)</span>
+
+                  <span>实时变量</span>
                 </span>
                 <span className="font-mono text-[10px] text-slate-400">
                   帧 {currentStep + 1}/{Math.max(steps.length, 1)}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {codeTrace.variables.map((v, i) => {
                   const prevVal = prevSnapshot.vars[v.name];
                   const changed =
@@ -1178,9 +1448,9 @@ export default function AlgorithmVisualizer({
                       </div>
                       <div
                         className="font-bold truncate text-xs mt-0.5"
-                        title={v.value}
+                        title={changed ? prevVal + ' → ' + v.value : v.value}
                       >
-                        {v.value}
+                        {changed && <span className="text-slate-400">{prevVal} → </span>}{v.value}
                       </div>
                     </div>
                   );
@@ -1200,170 +1470,6 @@ export default function AlgorithmVisualizer({
         )}
       </div>
 
-      {/* 底部一体化暗曜蓝播控与解说台 */}
-      <div
-        className="rounded-2xl p-4 border shadow-xl space-y-3.5"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(9, 14, 26, 0.98) 100%)',
-          borderColor: 'rgba(99, 102, 241, 0.24)',
-        }}
-      >
-        {/* 当前步骤实时解说 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 shrink-0">
-              STEP {String(currentStep + 1).padStart(2, '0')} /{' '}
-              {String(Math.max(steps.length, 1)).padStart(2, '0')}
-            </span>
-            <p className="text-slate-100 text-xs sm:text-sm font-medium truncate">
-              <MixedMathText text={activeStep?.description || '正在初始化三维算法空间...'} />
-            </p>
-          </div>
-          <span className="text-xs font-mono text-sky-400 shrink-0">
-            推演进度 {progressPercent}%
-          </span>
-        </div>
-
-        {/* 可点击的阶段里程碑分段条（仅在多阶段演进算法下展示，支持一键直达指定计算阶段） */}
-        {stageSegments.length >= 2 && (
-          <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-1.5">
-            {stageSegments.map((seg, idx) => {
-              const isCurrent =
-                currentStep >= seg.startIdx && currentStep <= seg.endIdx;
-              const isPassed = currentStep > seg.endIdx;
-              return (
-                <button
-                  key={`${seg.label}-${seg.startIdx}`}
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setCurrentStep(seg.startIdx);
-                  }}
-                  style={{ flexGrow: seg.count }}
-                  title={`点击跳至「${seg.label}」(第 ${seg.startIdx + 1} 步，共 ${seg.count} 步)`}
-                  className={`min-w-0 px-2 py-1 rounded-lg border text-left font-mono transition-all ${
-                    isCurrent
-                      ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 shadow-[0_0_12px_rgba(56,189,248,0.22)]'
-                      : isPassed
-                      ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300/90 hover:bg-emerald-500/20'
-                      : 'bg-slate-900/80 border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 text-[10px] leading-tight">
-                    <span className="truncate font-semibold">
-                      {idx + 1}. {seg.label}
-                    </span>
-                    <span className="shrink-0 text-[9px] opacity-75">
-                      {seg.count}步
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* 可拖拽步骤时间轴滑块 */}
-        <div className="flex items-center gap-3">
-          <input
-            type="range"
-            min={0}
-            max={Math.max(steps.length - 1, 0)}
-            value={currentStep}
-            onChange={(e) => {
-              setIsPlaying(false);
-              setCurrentStep(Number(e.target.value));
-            }}
-            className="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer accent-sky-400"
-          />
-        </div>
-
-        {/* 播放控制按钮组 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                setIsPlaying(false);
-                setCurrentStep(0);
-              }}
-              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10 text-xs font-medium transition-all"
-            >
-              ⏮ 重置
-            </button>
-            <button
-              onClick={() => {
-                setIsPlaying(false);
-                setCurrentStep((prev) => Math.max(0, prev - 1));
-              }}
-              disabled={currentStep === 0}
-              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 text-xs font-medium transition-all"
-            >
-              ◀ 上一步
-            </button>
-
-            <button
-              onClick={handlePlayToggle}
-              className="px-5 py-1.5 rounded-xl text-white text-xs sm:text-sm font-bold shadow-lg transition-all hover:brightness-110"
-              style={{
-                background: isPlaying
-                  ? 'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)'
-                  : 'linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%)',
-              }}
-            >
-              {isPlaying
-                ? '⏸ 暂停演示'
-                : currentStep >= steps.length - 1 && steps.length > 0
-                ? '↻ 重新播放'
-                : showCodeStudio
-                ? '▶ 自动推演 (3D + 代码)'
-                : '▶ 自动推演 (3D)'}
-            </button>
-
-            <button
-              onClick={() => {
-                setIsPlaying(false);
-                setCurrentStep((prev) => Math.min(steps.length - 1, prev + 1));
-              }}
-              disabled={currentStep >= steps.length - 1}
-              className="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 text-xs font-medium transition-all"
-            >
-              下一步 ▶
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 font-mono">
-            {/* 内联倍速切换 */}
-            <div className="inline-flex items-center gap-1 bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1">
-              <span className="text-slate-500 mr-0.5">倍速:</span>
-              {[0.5, 1, 1.5, 2].map((mult) => (
-                <button
-                  key={mult}
-                  type="button"
-                  onClick={() => setSpeedMultiplier(mult)}
-                  className={`px-1.5 py-0.5 rounded text-[10.5px] transition-all ${
-                    speedMultiplier === mult
-                      ? 'bg-sky-500/25 text-sky-300 border border-sky-400/40 font-bold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {mult}x
-                </button>
-              ))}
-            </div>
-
-            <span className="hidden xl:inline-block text-slate-400">
-              快捷键: <kbd className="px-1 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">←</kbd>{' '}
-              <kbd className="px-1 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">→</kbd> 单步推演
-            </span>
-
-            <span className="hidden md:inline-block">
-              分类: <span className="text-slate-200">{meta.category}</span> · 难度:{' '}
-              <span className="text-sky-300">{meta.difficulty}</span>
-            </span>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { DEFAULT_ML_PARAMS, MLHyperParams, VisualizationStep } from '../types';
 import {
@@ -336,7 +337,7 @@ function renderKvCache(group: THREE.Group, step: VisualizationStep) {
 
   // Bottom HBM huge slab
   const hbmSlab = createGlowMesh(
-    new THREE.BoxGeometry(6.2, 0.75, 4.4),
+    primitive('BoxGeometry(6.2, 0.75, 4.4)', () => new THREE.BoxGeometry(6.2, 0.75, 4.4)),
     0x4338ca,
     0.28,
     { opacity: 0.75 }
@@ -354,7 +355,7 @@ function renderKvCache(group: THREE.Group, step: VisualizationStep) {
   // Top Fast SRAM compute unit (positioned cleanly below header banner)
   const sramActive = mode === 'flash' || mode === 'writeback' || mode === 'done';
   const sramSlab = createGlowMesh(
-    new THREE.BoxGeometry(3.8, 0.78, 2.3),
+    primitive('BoxGeometry(3.8, 0.78, 2.3)', () => new THREE.BoxGeometry(3.8, 0.78, 2.3)),
     sramActive ? 0x38bdf8 : 0x0ea5e9,
     sramActive ? 0.95 : 0.42,
     { pulse: sramActive }
@@ -385,7 +386,7 @@ function renderKvCache(group: THREE.Group, step: VisualizationStep) {
     const tileColor = isLoaded ? 0xf59e0b : isCompleted ? 0x10b981 : 0x6366f1;
 
     const tile = createGlowMesh(
-      new THREE.BoxGeometry(1.05, 0.48, 1.05),
+      primitive('BoxGeometry(1.05, 0.48, 1.05)', () => new THREE.BoxGeometry(1.05, 0.48, 1.05)),
       tileColor,
       isLoaded ? 1.05 : isCompleted ? 0.65 : 0.3,
       { pulse: isLoaded }
@@ -655,7 +656,7 @@ function renderGrpo(group: THREE.Group, step: VisualizationStep) {
 
   // Prompt Origin Sphere (Left)
   const promptPos = new THREE.Vector3(-7.0, 2.8, 0);
-  const promptOrb = createGlowMesh(new THREE.SphereGeometry(0.85, 24, 24), 0x38bdf8, 0.9, {
+  const promptOrb = createGlowMesh(primitive('SphereGeometry(0.85, 24, 24)', () => new THREE.SphereGeometry(0.85, 24, 24)), 0x38bdf8, 0.9, {
     pulse: true,
   });
   promptOrb.position.copy(promptPos);
@@ -671,7 +672,7 @@ function renderGrpo(group: THREE.Group, step: VisualizationStep) {
 
   // Reference policy π_ref KL Anchor floating behind/above
   const refPos = new THREE.Vector3(-4.2, 5.5, -2.6);
-  const refOrb = createGlowMesh(new THREE.OctahedronGeometry(0.58, 0), 0xfbbf24, 0.72, {
+  const refOrb = createGlowMesh(primitive('OctahedronGeometry(0.58, 0)', () => new THREE.OctahedronGeometry(0.58, 0)), 0xfbbf24, 0.72, {
     pulse: phase === 'update',
   });
   refOrb.position.copy(refPos);
@@ -887,7 +888,7 @@ function renderLora(group: THREE.Group, step: VisualizationStep) {
   // Input X Vector Sphere
   const inPos = new THREE.Vector3(-7.0, 2.8, 0);
   const outPos = new THREE.Vector3(7.0, 2.8, 0);
-  const inSphere = createGlowMesh(new THREE.SphereGeometry(0.62, 20, 20), 0x38bdf8, 0.85, {
+  const inSphere = createGlowMesh(primitive('SphereGeometry(0.62, 20, 20)', () => new THREE.SphereGeometry(0.62, 20, 20)), 0x38bdf8, 0.85, {
     pulse: mode === 'forward',
   });
   inSphere.position.copy(inPos);
@@ -904,7 +905,7 @@ function renderLora(group: THREE.Group, step: VisualizationStep) {
   const w0Pos = new THREE.Vector3(0, 3.0, -1.6);
   const w0Color = merged ? 0x0ea5e9 : 0x475569;
   const w0Cube = createGlowMesh(
-    new THREE.BoxGeometry(4.4, 4.4, 2.2),
+    primitive('BoxGeometry(4.4, 4.4, 2.2)', () => new THREE.BoxGeometry(4.4, 4.4, 2.2)),
     w0Color,
     merged ? 0.52 : 0.18,
     { opacity: 0.84 }
@@ -913,7 +914,7 @@ function renderLora(group: THREE.Group, step: VisualizationStep) {
   group.add(w0Cube);
 
   const wire = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(4.46, 4.46, 2.26)),
+    new THREE.EdgesGeometry(primitive('BoxGeometry(4.46, 4.46, 2.26)', () => new THREE.BoxGeometry(4.46, 4.46, 2.26))),
     new THREE.LineBasicMaterial({ color: merged ? 0x38bdf8 : 0x94a3b8 })
   );
   wire.position.copy(w0Pos);
@@ -999,7 +1000,7 @@ function renderLora(group: THREE.Group, step: VisualizationStep) {
   }
 
   // Output H Sphere
-  const outSphere = createGlowMesh(new THREE.SphereGeometry(0.68, 22, 22), 0x10b981, 0.88, {
+  const outSphere = createGlowMesh(primitive('SphereGeometry(0.68, 22, 22)', () => new THREE.SphereGeometry(0.68, 22, 22)), 0x10b981, 0.88, {
     pulse: mode === 'done',
   });
   outSphere.position.copy(outPos);
@@ -1112,7 +1113,7 @@ function renderReactMcp(group: THREE.Group, step: VisualizationStep) {
 
   // Central Context Memory Core
   const core = createGlowMesh(
-    new THREE.OctahedronGeometry(1.18, 1),
+    primitive('OctahedronGeometry(1.18, 1)', () => new THREE.OctahedronGeometry(1.18, 1)),
     step.memoryPulse || cycle === 2 ? 0x10b981 : 0xa855f7,
     step.memoryPulse ? 1.05 : 0.72,
     { pulse: true }
@@ -1175,7 +1176,7 @@ function renderReactMcp(group: THREE.Group, step: VisualizationStep) {
   const toOrbPos = new THREE.Vector3(toBase.x, toBase.y + 0.65, toBase.z);
   const fromOrbPos = new THREE.Vector3(fromBase.x, fromBase.y + 0.65, fromBase.z);
 
-  const orb = createGlowMesh(new THREE.SphereGeometry(0.42, 20, 20), 0xfbbf24, 1.15, {
+  const orb = createGlowMesh(primitive('SphereGeometry(0.42, 20, 20)', () => new THREE.SphereGeometry(0.42, 20, 20)), 0xfbbf24, 1.15, {
     pulse: true,
   });
   if (prevNode !== activeNode) {
@@ -1647,7 +1648,7 @@ function renderSpeculative(group: THREE.Group, step: VisualizationStep) {
 
   // Left: Compact Draft Model Tower (0.5B)
   const draftTower = createGlowMesh(
-    new THREE.CylinderGeometry(0.9, 1.15, 2.35, 24),
+    primitive('CylinderGeometry(0.9, 1.15, 2.35, 24)', () => new THREE.CylinderGeometry(0.9, 1.15, 2.35, 24)),
     0xf59e0b,
     0.72,
     { pulse: phase === 'draft' }
@@ -1665,7 +1666,7 @@ function renderSpeculative(group: THREE.Group, step: VisualizationStep) {
 
   // Right: Giant Target Model Tower (70B Parallel Verifier)
   const targetTower = createGlowMesh(
-    new THREE.BoxGeometry(2.2, 4.7, 3.0),
+    primitive('BoxGeometry(2.2, 4.7, 3.0)', () => new THREE.BoxGeometry(2.2, 4.7, 3.0)),
     0x6366f1,
     phase === 'verify' || phase === 'bonus' || phase === 'resample' ? 0.85 : 0.35,
     { pulse: phase === 'verify' }
@@ -1698,7 +1699,7 @@ function renderSpeculative(group: THREE.Group, step: VisualizationStep) {
     const y = it.status === 'resample' ? 2.55 : 1.65;
 
     const cube = createGlowMesh(
-      new THREE.BoxGeometry(1.05, 1.05, 1.05),
+      primitive('BoxGeometry(1.05, 1.05, 1.05)', () => new THREE.BoxGeometry(1.05, 1.05, 1.05)),
       cfg.hex,
       isDim ? 0.12 : isChecked ? 0.92 : 0.62,
       {

@@ -1,5 +1,28 @@
 import * as THREE from 'three';
 
+// Only immutable, fixed-size primitives are shared between scenes.
+const shapes = new Map<string, THREE.BufferGeometry>();
+const pooled = new WeakSet<THREE.BufferGeometry>();
+let clients = 0;
+export function retainAssets() { clients++; }
+export function releaseAssets() {
+  if (--clients !== 0) return;
+  shapes.forEach(shape => shape.dispose());
+  shapes.clear();
+  textureCache.forEach(texture => texture.dispose());
+  textureCache.clear();
+}
+export function sharedShape(shape: THREE.BufferGeometry) { return pooled.has(shape); }
+export function primitive<T extends THREE.BufferGeometry>(key: string, create: () => T): T {
+  const existing = shapes.get(key);
+  if (existing) return existing as T;
+  const shape = create();
+  if (clients) {
+    shapes.set(key, shape);
+    pooled.add(shape);
+  }
+  return shape;
+}
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
 export interface BadgeOptions {
@@ -123,11 +146,13 @@ export function createHudBadge(
     }
 
     texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
     texture.needsUpdate = true;
 
-    if (textureCache.size > 500) {
+    if (textureCache.size >= 192) {
       const firstKey = textureCache.keys().next().value;
       if (firstKey) {
         textureCache.get(firstKey)?.dispose();
@@ -137,8 +162,14 @@ export function createHudBadge(
     textureCache.set(cacheKey, texture);
   }
 
+  if (texture) {
+    textureCache.delete(cacheKey);
+    textureCache.set(cacheKey, texture);
+  }
   const material = new THREE.SpriteMaterial({
-    map: texture,
+    map: texture ?? null,
+    toneMapped: false,
+    fog: false,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -152,6 +183,7 @@ export function createHudBadge(
   }
   // slightly boost overall sprite scale for readability
   sprite.scale.set(scale[0] * 1.18, scale[1] * 1.18, 1);
+  sprite.userData.labelText = [displayText, displaySubText].filter(Boolean).join(' · ');
   sprite.renderOrder = 10;
   return sprite;
 }
@@ -189,9 +221,10 @@ export function createEnergyArc(
   const photonRadius = Math.max(radius * 1.9, 0.09);
   [0, 0.5].forEach((offset) => {
     const photon = new THREE.Mesh(
-      new THREE.SphereGeometry(photonRadius, 12, 12),
+      primitive('arcPhoton', () => new THREE.SphereGeometry(1, 12, 12)),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 })
     );
+    photon.scale.setScalar(photonRadius);
     curve.getPointAt(offset, photon.position);
     photon.userData.orbitCurve = curve;
     photon.userData.orbitSpeed = 0.75;
@@ -227,9 +260,10 @@ export function createGlowingBeam(
 
   if (radius >= 0.03) {
     const photon = new THREE.Mesh(
-      new THREE.SphereGeometry(Math.max(radius * 1.85, 0.08), 10, 10),
+      primitive('beamPhoton', () => new THREE.SphereGeometry(1, 10, 10)),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 })
     );
+    photon.scale.setScalar(Math.max(radius * 1.85, 0.08));
     curve.getPointAt(0.25, photon.position);
     photon.userData.orbitCurve = curve;
     photon.userData.orbitSpeed = 0.65;

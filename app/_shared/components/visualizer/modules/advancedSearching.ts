@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import {
@@ -149,7 +150,7 @@ function renderSkipList(group: THREE.Group, step: VisualizationStep) {
       const col = isHit && isActiveCell ? 0x10b981 : isActiveCell ? 0xf59e0b : lvl > 0 ? 0x38bdf8 : 0x64748b;
 
       const block = createGlowMesh(
-        new THREE.BoxGeometry(0.95, 0.56, 0.72),
+        primitive('BoxGeometry(0.95, 0.56, 0.72)', () => new THREE.BoxGeometry(0.95, 0.56, 0.72)),
         col,
         isActiveCell ? 1.0 : lvl > 0 ? 0.5 : 0.25,
         { pulse: isActiveCell }
@@ -190,7 +191,7 @@ function renderSkipList(group: THREE.Group, step: VisualizationStep) {
   const prevPx = -7.2 + prevNodeIdx * 1.8;
   const prevPy = 0.8 + prevLevel * 1.35 + 0.55;
   const probe = createGlowMesh(
-    new THREE.SphereGeometry(0.32, 18, 18),
+    primitive('SphereGeometry(0.32, 18, 18)', () => new THREE.SphereGeometry(0.32, 18, 18)),
     action === 'hit' || action === 'done' ? 0x10b981 : 0xfbbf24,
     1.1,
     { pulse: true }
@@ -360,7 +361,7 @@ function renderHashTable(group: THREE.Group, step: VisualizationStep) {
   if (step.activeKey !== null && step.activeKey !== undefined) {
     const kPos = new THREE.Vector3(0, 5.2, 2.5);
     const kOrb = createGlowMesh(
-      new THREE.SphereGeometry(0.55, 20, 20),
+      primitive('SphereGeometry(0.55, 20, 20)', () => new THREE.SphereGeometry(0.55, 20, 20)),
       collision ? 0xf43f5e : 0xf59e0b,
       0.95,
       { pulse: true }
@@ -425,7 +426,7 @@ function renderHashTable(group: THREE.Group, step: VisualizationStep) {
     const ch = chains[b] || [];
     ch.forEach((cVal, cIdx) => {
       const cz = -1.6 - cIdx * 1.45;
-      const node = createGlowMesh(new THREE.BoxGeometry(0.88, 0.72, 0.88), 0xa855f7, 0.65);
+      const node = createGlowMesh(primitive('BoxGeometry(0.88, 0.72, 0.88)', () => new THREE.BoxGeometry(0.88, 0.72, 0.88)), 0xa855f7, 0.65);
       node.position.set(x, 0.55, cz);
       group.add(node);
       if (cIdx === 0) {
@@ -543,7 +544,7 @@ function renderKmp(group: THREE.Group, step: VisualizationStep) {
     const x = -7.7 + idx * 1.4;
     const isCur = idx === ci;
     const col = isCur ? (matched ? 0x10b981 : 0xf43f5e) : idx >= offset && idx < ci ? 0x38bdf8 : 0x334155;
-    const block = createGlowMesh(new THREE.BoxGeometry(1.05, 1.05, 0.72), col, isCur ? 0.95 : 0.4, {
+    const block = createGlowMesh(primitive('BoxGeometry(1.05, 1.05, 0.72)', () => new THREE.BoxGeometry(1.05, 1.05, 0.72)), col, isCur ? 0.95 : 0.4, {
       pulse: isCur,
     });
     block.position.set(x, 4.3, 0);
@@ -567,7 +568,7 @@ function renderKmp(group: THREE.Group, step: VisualizationStep) {
     const isMatchedPrefix = idx < cj || (isCur && matched);
     const col = isCur ? (matched ? 0x10b981 : 0xf43f5e) : isMatchedPrefix ? 0x10b981 : 0x6366f1;
 
-    const pBox = createGlowMesh(new THREE.BoxGeometry(1.02, 0.95, 0.72), col, isCur ? 0.95 : 0.55, {
+    const pBox = createGlowMesh(primitive('BoxGeometry(1.02, 0.95, 0.72)', () => new THREE.BoxGeometry(1.02, 0.95, 0.72)), col, isCur ? 0.95 : 0.55, {
       pulse: isCur,
     });
     pBox.position.set(x, 2.35, 0);

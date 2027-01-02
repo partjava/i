@@ -3,7 +3,7 @@ import { AlgorithmCategory, AlgorithmMeta, LegendItem } from './types';
 const SORTING_LEGENDS: LegendItem[] = [
   { color: '#6366f1', label: '待排元素', glow: false },
   { color: '#f59e0b', label: '正在比较 / 基准', glow: true },
-  { color: '#f43f5e', label: '元素交换 / 移动', glow: true },
+  { color: '#f97316', label: '元素交换 / 移动', glow: true },
   { color: '#10b981', label: '已归位完成', glow: true },
 ];
 

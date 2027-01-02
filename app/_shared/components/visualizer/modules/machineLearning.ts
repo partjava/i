@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { DEFAULT_ML_PARAMS, MLHyperParams, VisualizationStep } from '../types';
 import { createEnergyArc, createGlowingBeam, createHudBadge } from '../core/HudSpriteCache';
@@ -317,7 +318,7 @@ function renderKMeans3D(group: THREE.Group, step: VisualizationStep) {
   pts.forEach((p: any) => {
     const k = p.cluster >= 0 ? p.cluster % clusterPalette.length : 0;
     const col = p.cluster >= 0 ? clusterPalette[k] : 0x64748b;
-    const dotGeo = new THREE.SphereGeometry(0.16, 14, 14);
+    const dotGeo = primitive('SphereGeometry(0.16, 14, 14)', () => new THREE.SphereGeometry(0.16, 14, 14));
     const dotMat = new THREE.MeshStandardMaterial({
       color: col,
       emissive: col,
@@ -387,7 +388,7 @@ function renderKMeans3D(group: THREE.Group, step: VisualizationStep) {
     }
 
     const centerOrb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.52, 2),
+      primitive('OctahedronGeometry(0.52, 2)', () => new THREE.OctahedronGeometry(0.52, 2)),
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
@@ -399,7 +400,7 @@ function renderKMeans3D(group: THREE.Group, step: VisualizationStep) {
     centroidGroup.add(centerOrb);
 
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.72, 0.04, 12, 36),
+      primitive('TorusGeometry(0.72, 0.04, 12, 36)', () => new THREE.TorusGeometry(0.72, 0.04, 12, 36)),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 })
     );
     halo.rotation.x = Math.PI / 3;
@@ -429,7 +430,7 @@ function renderKMeans3D(group: THREE.Group, step: VisualizationStep) {
     group.add(centroidGroup);
 
     const floorRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.62, 32),
+      primitive('RingGeometry(0.45, 0.62, 32)', () => new THREE.RingGeometry(0.45, 0.62, 32)),
       new THREE.MeshBasicMaterial({
         color: col,
         side: THREE.DoubleSide,
@@ -675,7 +676,7 @@ function renderLinearRegression3D(group: THREE.Group, step: VisualizationStep) {
 
     // Sample orb
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 16, 16),
+      primitive('SphereGeometry(0.22, 16, 16)', () => new THREE.SphereGeometry(0.22, 16, 16)),
       new THREE.MeshStandardMaterial({
         color: 0x38bdf8,
         emissive: 0x38bdf8,
@@ -687,7 +688,7 @@ function renderLinearRegression3D(group: THREE.Group, step: VisualizationStep) {
 
     // Orthogonal projection dot on the hyperplane
     const projDot = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 10),
+      primitive('SphereGeometry(0.11, 10, 10)', () => new THREE.SphereGeometry(0.11, 10, 10)),
       new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
     projDot.position.set(s.x, predY, s.z);
@@ -1021,7 +1022,7 @@ function renderNeuralNetwork3D(group: THREE.Group, step: VisualizationStep) {
     // Render signal pulse spheres traveling along active synapses
     pulseMidpoints.forEach((mp) => {
       const pulse = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 10, 10),
+        primitive('SphereGeometry(0.11, 10, 10)', () => new THREE.SphereGeometry(0.11, 10, 10)),
         new THREE.MeshBasicMaterial({ color: isBackprop ? 0xfde047 : 0x7dd3fc })
       );
       pulse.position.copy(mp);
@@ -1381,7 +1382,7 @@ function renderGradientDescentRace(group: THREE.Group, step: VisualizationStep) 
     }
 
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.38, 24, 24),
+      primitive('SphereGeometry(0.38, 24, 24)', () => new THREE.SphereGeometry(0.38, 24, 24)),
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
@@ -1580,7 +1581,7 @@ function renderCartDecisionTree(group: THREE.Group, step: VisualizationStep) {
 
     if (isCurrent) {
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.82, 0.05, 12, 36),
+        primitive('TorusGeometry(0.82, 0.05, 12, 36)', () => new THREE.TorusGeometry(0.82, 0.05, 12, 36)),
         new THREE.MeshBasicMaterial({ color: 0xffffff })
       );
       ring.position.set(n.x, n.y, n.z);
@@ -1718,7 +1719,7 @@ function renderSvmKernel(group: THREE.Group, step: VisualizationStep) {
     // 2D original floor shadow dot
     if (lift > 0.1) {
       const shadowDot = new THREE.Mesh(
-        new THREE.CircleGeometry(0.14, 12),
+        primitive('CircleGeometry(0.14, 12)', () => new THREE.CircleGeometry(0.14, 12)),
         new THREE.MeshBasicMaterial({
           color: col,
           transparent: true,
@@ -1756,7 +1757,7 @@ function renderSvmKernel(group: THREE.Group, step: VisualizationStep) {
 
     if (p.isSV && showMargin) {
       const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.5, 0.05, 12, 36),
+        primitive('TorusGeometry(0.5, 0.05, 12, 36)', () => new THREE.TorusGeometry(0.5, 0.05, 12, 36)),
         new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
       );
       halo.position.set(p.x, y, p.z);
@@ -1829,7 +1830,7 @@ function renderSvmKernel(group: THREE.Group, step: VisualizationStep) {
     const tr2 = tp.x * tp.x + tp.z * tp.z;
     const ty = 0.4 + lift * 4.5 * Math.exp(-gamma * tr2);
     const tSphere = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42, 1),
+      primitive('OctahedronGeometry(0.42, 1)', () => new THREE.OctahedronGeometry(0.42, 1)),
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: ty >= planeY ? 0xf43f5e : 0x38bdf8,
@@ -2047,7 +2048,7 @@ function renderPca3D(group: THREE.Group, step: VisualizationStep) {
 
     const col = proj > 0.8 ? 0x10b981 : 0xa855f7;
     const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.21, 16, 16),
+      primitive('SphereGeometry(0.21, 16, 16)', () => new THREE.SphereGeometry(0.21, 16, 16)),
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
@@ -2225,7 +2226,7 @@ function renderTransformerAttention(group: THREE.Group, step: VisualizationStep)
     const col = isQuery ? 0xf59e0b : attWeight > 0.2 ? 0x10b981 : 0x38bdf8;
 
     const box = new THREE.Mesh(
-      new THREE.BoxGeometry(1.38, 0.65, 0.65),
+      primitive('BoxGeometry(1.38, 0.65, 0.65)', () => new THREE.BoxGeometry(1.38, 0.65, 0.65)),
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
@@ -2241,7 +2242,7 @@ function renderTransformerAttention(group: THREE.Group, step: VisualizationStep)
     const qkvColors = [0xfbbf24, 0x38bdf8, 0x10b981];
     [-0.38, 0, 0.38].forEach((dx, mIdx) => {
       const mini = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.24, 0.32),
+        primitive('BoxGeometry(0.32, 0.24, 0.32)', () => new THREE.BoxGeometry(0.32, 0.24, 0.32)),
         new THREE.MeshStandardMaterial({
           color: qkvColors[mIdx],
           emissive: qkvColors[mIdx],
@@ -2591,7 +2592,7 @@ function renderCnn3D(group: THREE.Group, step: VisualizationStep) {
   // Background shadow planes for channel depth
   [0, 1].forEach((layerIdx) => {
     const plane = createMlGlowMesh(
-      new THREE.BoxGeometry(3.3, 0.1, 3.3),
+      primitive('BoxGeometry(3.3, 0.1, 3.3)', () => new THREE.BoxGeometry(3.3, 0.1, 3.3)),
       layerIdx === 0 ? 0x4f46e5 : 0x7c3aed,
       0.3,
       { opacity: 0.35 }
@@ -2804,12 +2805,12 @@ function renderQLearning3D(group: THREE.Group, step: VisualizationStep) {
       group.add(tile);
 
       if (isHazard) {
-        const spike = createMlGlowMesh(new THREE.OctahedronGeometry(0.45, 0), 0xfb7185, 0.95);
+        const spike = createMlGlowMesh(primitive('OctahedronGeometry(0.45, 0)', () => new THREE.OctahedronGeometry(0.45, 0)), 0xfb7185, 0.95);
         spike.position.copy(toWorld(r, c, h + 0.65));
         group.add(spike);
       }
       if (isGoal) {
-        const gem = createMlGlowMesh(new THREE.OctahedronGeometry(0.62, 0), 0xfbbf24, 1.1, { pulse: true });
+        const gem = createMlGlowMesh(primitive('OctahedronGeometry(0.62, 0)', () => new THREE.OctahedronGeometry(0.62, 0)), 0xfbbf24, 1.1, { pulse: true });
         gem.position.copy(toWorld(r, c, h + 0.85));
         group.add(gem);
         group.add(
@@ -2837,7 +2838,7 @@ function renderQLearning3D(group: THREE.Group, step: VisualizationStep) {
     agentGroup.position.copy(toAgentVec);
   }
 
-  const agent = createMlGlowMesh(new THREE.SphereGeometry(0.55, 24, 24), 0xfbbf24, 1.0, { pulse: true });
+  const agent = createMlGlowMesh(primitive('SphereGeometry(0.55, 24, 24)', () => new THREE.SphereGeometry(0.55, 24, 24)), 0xfbbf24, 1.0, { pulse: true });
   agentGroup.add(agent);
 
   agentGroup.add(
@@ -3049,7 +3050,7 @@ function renderDiffusion3D(group: THREE.Group, step: VisualizationStep) {
   const w: number = step.noiseWeight ?? 0;
 
   // Center holographic U-Net guide ring
-  const guide = createMlGlowMesh(new THREE.TorusGeometry(4.3, 0.055, 16, 72), 0xa855f7, 0.55, {
+  const guide = createMlGlowMesh(primitive('TorusGeometry(4.3, 0.055, 16, 72)', () => new THREE.TorusGeometry(4.3, 0.055, 16, 72)), 0xa855f7, 0.55, {
     opacity: 0.35 + (1 - w) * 0.4,
   });
   guide.rotation.x = Math.PI / 2;
@@ -3190,7 +3191,7 @@ function renderRag3D(group: THREE.Group, step: VisualizationStep) {
 
   // Query origin orb
   const qOrigin = new THREE.Vector3(-8.0, 5.8, 0);
-  const queryOrb = createMlGlowMesh(new THREE.OctahedronGeometry(0.55, 0), 0xfbbf24, 1.0, { pulse: true });
+  const queryOrb = createMlGlowMesh(primitive('OctahedronGeometry(0.55, 0)', () => new THREE.OctahedronGeometry(0.55, 0)), 0xfbbf24, 1.0, { pulse: true });
   queryOrb.position.copy(qOrigin);
   group.add(queryOrb);
   group.add(
@@ -3220,7 +3221,7 @@ function renderRag3D(group: THREE.Group, step: VisualizationStep) {
   const llmPos = new THREE.Vector3(6.2, 2.8, 0);
   const llmActive = step.phase === 'augment' || step.phase === 'generate';
   const llmTower = createMlGlowMesh(
-    new THREE.CylinderGeometry(1.05, 1.25, 3.8, 24),
+    primitive('CylinderGeometry(1.05, 1.25, 3.8, 24)', () => new THREE.CylinderGeometry(1.05, 1.25, 3.8, 24)),
     step.phase === 'generate' ? 0x10b981 : llmActive ? 0xa855f7 : 0x334155,
     llmActive ? 0.85 : 0.25,
     { pulse: llmActive }
@@ -3397,7 +3398,7 @@ function renderMoe3D(group: THREE.Group, step: VisualizationStep) {
 
   // 1. Left: Input Token Cube
   const tokenPos = new THREE.Vector3(-7.0, 2.8, 0);
-  const tokenMesh = createMlGlowMesh(new THREE.BoxGeometry(1.3, 1.3, 1.3), 0x38bdf8, 0.85, {
+  const tokenMesh = createMlGlowMesh(primitive('BoxGeometry(1.3, 1.3, 1.3)', () => new THREE.BoxGeometry(1.3, 1.3, 1.3)), 0x38bdf8, 0.85, {
     pulse: step.tokenIdx >= 0,
   });
   tokenMesh.position.copy(tokenPos);
@@ -3412,7 +3413,7 @@ function renderMoe3D(group: THREE.Group, step: VisualizationStep) {
 
   // 2. Router Prism
   const routerPos = new THREE.Vector3(-2.6, 2.8, 0);
-  const routerMesh = createMlGlowMesh(new THREE.OctahedronGeometry(1.1, 0), 0xfbbf24, 0.95, { pulse: true });
+  const routerMesh = createMlGlowMesh(primitive('OctahedronGeometry(1.1, 0)', () => new THREE.OctahedronGeometry(1.1, 0)), 0xfbbf24, 0.95, { pulse: true });
   routerMesh.position.copy(routerPos);
   group.add(routerMesh);
   group.add(
@@ -3470,7 +3471,7 @@ function renderMoe3D(group: THREE.Group, step: VisualizationStep) {
 
   // 4. Weighted Output Tensor
   const outMesh = createMlGlowMesh(
-    new THREE.BoxGeometry(1.4, 2.2, 1.4),
+    primitive('BoxGeometry(1.4, 2.2, 1.4)', () => new THREE.BoxGeometry(1.4, 2.2, 1.4)),
     step.finalComplete ? 0x10b981 : 0xa855f7,
     step.aggregated ? 0.88 : 0.25,
     { pulse: Boolean(step.aggregated) }
@@ -3693,7 +3694,7 @@ function renderLstm3D(group: THREE.Group, step: VisualizationStep) {
     group.add(pillar);
 
     // Gate Valve Torus Ring
-    const valve = createMlGlowMesh(new THREE.TorusGeometry(0.95, 0.08, 12, 32), g.col, 0.8);
+    const valve = createMlGlowMesh(primitive('TorusGeometry(0.95, 0.08, 12, 32)', () => new THREE.TorusGeometry(0.95, 0.08, 12, 32)), g.col, 0.8);
     valve.rotation.x = Math.PI / 2;
     valve.position.set(g.x, h + 0.35, 0);
     group.add(valve);
@@ -3721,7 +3722,7 @@ function renderLstm3D(group: THREE.Group, step: VisualizationStep) {
 
   // Output Hidden State h_t sphere on the right
   const htPos = new THREE.Vector3(6.8, 2.0, 0);
-  const htSphere = createMlGlowMesh(new THREE.SphereGeometry(0.65, 22, 22), 0xa855f7, 0.45 + ot * 0.6, {
+  const htSphere = createMlGlowMesh(primitive('SphereGeometry(0.65, 22, 22)', () => new THREE.SphereGeometry(0.65, 22, 22)), 0xa855f7, 0.45 + ot * 0.6, {
     pulse: ot > 0.7,
   });
   htSphere.position.copy(htPos);

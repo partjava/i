@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import {
@@ -288,7 +289,7 @@ function renderRaft(group: THREE.Group, step: VisualizationStep) {
 
     // Server chassis cylinder
     const body = createGlowMesh(
-      new THREE.CylinderGeometry(0.82, 0.96, 1.25, 24),
+      primitive('CylinderGeometry(0.82, 0.96, 1.25, 24)', () => new THREE.CylinderGeometry(0.82, 0.96, 1.25, 24)),
       col,
       isDead ? 0.25 : nd.role === 'Leader' ? 0.95 : 0.45,
       { pulse: nd.role === 'Leader' || nd.role === 'Candidate', opacity: isDead ? 0.45 : 1 }
@@ -300,7 +301,7 @@ function renderRaft(group: THREE.Group, step: VisualizationStep) {
     for (let l = 0; l < nd.logs; l++) {
       const isCommitted = l < nd.committed;
       const logBox = createGlowMesh(
-        new THREE.BoxGeometry(0.9, 0.34, 0.42),
+        primitive('BoxGeometry(0.9, 0.34, 0.42)', () => new THREE.BoxGeometry(0.9, 0.34, 0.42)),
         isCommitted ? 0x10b981 : 0xfbbf24,
         isCommitted ? 0.72 : 0.85
       );
@@ -480,7 +481,7 @@ function renderConsistentHash(group: THREE.Group, step: VisualizationStep) {
     vnodePosMap.set(vn.label, pos);
 
     const tower = createGlowMesh(
-      new THREE.CylinderGeometry(0.42, 0.55, 1.65, 16),
+      primitive('CylinderGeometry(0.42, 0.55, 1.65, 16)', () => new THREE.CylinderGeometry(0.42, 0.55, 1.65, 16)),
       col,
       isDead ? 0.35 : 0.85,
       { opacity: isDead ? 0.42 : 1, pulse: !isDead }
@@ -506,7 +507,7 @@ function renderConsistentHash(group: THREE.Group, step: VisualizationStep) {
     const migrated = Boolean(deadHost && wasOnB);
     const kCol = migrated ? 0xf59e0b : 0x10b981;
 
-    const kOrb = createGlowMesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), kCol, 0.9, {
+    const kOrb = createGlowMesh(primitive('BoxGeometry(0.48, 0.48, 0.48)', () => new THREE.BoxGeometry(0.48, 0.48, 0.48)), kCol, 0.9, {
       pulse: migrated,
     });
     kOrb.position.copy(kPos);
@@ -670,7 +671,7 @@ function renderBPlusTree(group: THREE.Group, step: VisualizationStep) {
     leafPositions.push(pos);
 
     const mesh = createGlowMesh(
-      new THREE.BoxGeometry(2.75, 1.1, 1.55),
+      primitive('BoxGeometry(2.75, 1.1, 1.55)', () => new THREE.BoxGeometry(2.75, 1.1, 1.55)),
       col,
       isHl || isRangeHit ? 0.92 : 0.42,
       { pulse: isHl || isOverflow }
@@ -910,7 +911,7 @@ function renderBloomLru(group: THREE.Group, step: VisualizationStep) {
   // Incoming query badge on the left
   const qPos = new THREE.Vector3(-6.8, 4.2, -1.8);
   const qOrb = createGlowMesh(
-    new THREE.SphereGeometry(0.55, 20, 20),
+    primitive('SphereGeometry(0.55, 20, 20)', () => new THREE.SphereGeometry(0.55, 20, 20)),
     bloomPass ? 0x10b981 : 0xf43f5e,
     0.95,
     { pulse: true }
@@ -976,7 +977,7 @@ function renderBloomLru(group: THREE.Group, step: VisualizationStep) {
     const isMru = idx === 0;
     const col = isMru ? 0x10b981 : idx === lruList.length - 1 ? 0xf59e0b : 0x38bdf8;
     const block = createGlowMesh(
-      new THREE.BoxGeometry(1.75, 1.25, 1.25),
+      primitive('BoxGeometry(1.75, 1.25, 1.25)', () => new THREE.BoxGeometry(1.75, 1.25, 1.25)),
       col,
       isMru ? 0.92 : 0.55,
       { pulse: isMru }
@@ -1018,7 +1019,7 @@ function renderBloomLru(group: THREE.Group, step: VisualizationStep) {
   });
 
   if (evicted) {
-    const evMesh = createGlowMesh(new THREE.BoxGeometry(1.1, 0.85, 0.85), 0xf43f5e, 0.85, {
+    const evMesh = createGlowMesh(primitive('BoxGeometry(1.1, 0.85, 0.85)', () => new THREE.BoxGeometry(1.1, 0.85, 0.85)), 0xf43f5e, 0.85, {
       opacity: 0.72,
     });
     evMesh.position.set(7.4, 0.7, 2.8);

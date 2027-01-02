@@ -46,3 +46,37 @@ it('suspends invisible scenes, recovers quality and disposes the active frame', 
   expect(frames.size).toBe(0);
   expect(disconnect).toHaveBeenCalledOnce();
 });
+
+it('parks a static algorithm until explicitly woken and retains its pixel ratio', () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  const frames = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (index: number) => frames.delete(index));
+  const tick = (time: number) => {
+    for (const [i, cb] of Array.from(frames)) { frames.delete(i); cb(time); }
+  };
+  const renderer = { domElement: new EventTarget(), getPixelRatio: () => 2,
+    setPixelRatio: vi.fn() } as unknown as WebGLRenderer;
+  let moving = false;
+  const draw = vi.fn();
+  const stop = renderLoop(renderer, draw, 'algorithm', () => true,
+    { needsFrame: () => moving, fixedResolution: true });
+  tick(100);
+  expect(frames.size).toBe(0);
+  moving = true;
+  stop.wake();
+  stop.wake();
+  for (let i = 0; i < 100; i++) tick(200 + 45 * i);
+  expect(draw).toHaveBeenCalledTimes(100);
+  expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+  moving = false;
+  tick(5000);
+  expect(frames.size).toBe(0);
+  stop();
+  stop.wake();
+  expect(frames.size).toBe(0);
+});

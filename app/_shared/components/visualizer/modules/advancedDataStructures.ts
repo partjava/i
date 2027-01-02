@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import {
@@ -513,7 +514,7 @@ function renderTopoSort(group: THREE.Group, step: VisualizationStep) {
     const isQueued = queueSet.has(idx);
     const col = isAct ? 0xf59e0b : isDone ? 0x10b981 : isQueued ? 0x38bdf8 : 0x475569;
 
-    const sphere = createGlowMesh(new THREE.SphereGeometry(0.55, 20, 20), col, isAct || isQueued ? 0.95 : isDone ? 0.65 : 0.25, {
+    const sphere = createGlowMesh(primitive('SphereGeometry(0.55, 20, 20)', () => new THREE.SphereGeometry(0.55, 20, 20)), col, isAct || isQueued ? 0.95 : isDone ? 0.65 : 0.25, {
       pulse: isAct || isQueued,
     });
     sphere.position.set(x, y, z);

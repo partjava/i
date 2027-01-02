@@ -40,6 +40,7 @@ import {
 
 export default function CodeEditorPage() {
   const [activeTab, setActiveTab] = useState<'editor' | 'visualizer'>('editor');
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedAlgorithm, setSelectedAlgorithm] = useState('bubble');
   const [activeCategory, setActiveCategory] = useState<string>('全部');
   const [inputData, setInputData] = useState('5,3,8,4,2,7,1,6');
@@ -190,7 +191,7 @@ export default function CodeEditorPage() {
                   }`}
                 >
                   <Box className="w-3.5 h-3.5" />
-                  <span>3D 算法演进</span>
+                  <span>算法可视化</span>
                   <span
                     className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
                       activeTab === 'visualizer' ? 'bg-black/20 text-inherit' : 'bg-surface-page text-content-muted'
@@ -255,11 +256,17 @@ export default function CodeEditorPage() {
           </div>
         )}
 
-        {/* 模式二：3D 算法演进矩阵 (Visualizer Matrix) */}
+        {/* 模式二：算法可视化矩阵 (Visualizer Matrix) */}
         {activeTab === 'visualizer' && (
+          <section>
+            <button type="button" aria-expanded={libraryOpen}
+              className="mb-3 rounded-xl border border-indigo-400/30 bg-slate-900 px-4 py-2 text-sm text-indigo-100"
+              onClick={() => setLibraryOpen(open => !open)}>
+              {libraryOpen ? '收起算法库与设置' : '切换算法 · 数据与速度设置'}
+            </button>
           <div className="flex flex-col lg:flex-row gap-4 xl:gap-5 items-start">
             {/* 左侧控制与算法列表面板（Sticky 视口悬浮固定，上下滑动页面时始终完整保留在屏幕左侧） */}
-            <div className="w-full lg:w-[275px] xl:w-[290px] shrink-0 lg:sticky lg:top-[74px] lg:self-start lg:max-h-[calc(100vh-5.2rem)] flex flex-col gap-3">
+            <div hidden={!libraryOpen} style={{ display: libraryOpen ? undefined : "none" }} className="w-full lg:w-[275px] xl:w-[290px] shrink-0 lg:sticky lg:top-[74px] lg:self-start lg:max-h-[calc(100vh-5.2rem)] flex flex-col gap-3">
               {/* 算法选择卡片 */}
               <div
                 className="flex-1 min-h-0 flex flex-col rounded-2xl p-3.5 border shadow-xl"
@@ -271,7 +278,7 @@ export default function CodeEditorPage() {
                 <div className="flex items-center justify-between mb-2.5 shrink-0">
                   <h3 className="text-sm sm:text-base font-bold text-[#F2EDE4] flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-[#D4AD72] shadow-[0_0_8px_#D4AD72]" />
-                    <span>算法流形矩阵</span>
+                    <span>算法库</span>
                   </h3>
                   <span className="text-xs font-mono text-[#D4AD72] bg-[#D4AD72]/15 border border-[#D4AD72]/30 px-2 py-0.5 rounded-full">
                     {filteredAlgorithms.length} 项
@@ -302,7 +309,7 @@ export default function CodeEditorPage() {
                     return (
                       <button
                         key={algo.id}
-                        onClick={() => setSelectedAlgorithm(algo.id)}
+                        onClick={() => { setSelectedAlgorithm(algo.id); setLibraryOpen(false); }}
                         className={`w-full text-left px-2.5 py-2 rounded-xl transition-all text-sm border ${
                           active
                             ? 'bg-[#D4AD72]/20 text-[#F2EDE4] border-[#D4AD72]/50 shadow-sm'
@@ -428,7 +435,7 @@ export default function CodeEditorPage() {
                     三维空间自动建模
                   </h3>
                   <p className="text-[11px] text-slate-400 leading-snug">
-                    该算法由三维流形方程、图拓扑或动态规划状态集自动生成推演空间
+                    此示例会自动生成演示数据。
                   </p>
                 </div>
               )}
@@ -468,7 +475,7 @@ export default function CodeEditorPage() {
             {/* 右侧：3D 主舞台与完整代码双联舱 + 深度数学理论 */}
             <div className="flex-1 min-w-0 w-full space-y-4">
               <div
-                className="rounded-2xl p-4 sm:p-5 border shadow-2xl"
+                className="rounded-2xl p-2 sm:p-4 border shadow-2xl"
                 style={{
                   background: 'linear-gradient(165deg, #0b1120 0%, #0f172a 100%)',
                   borderColor: 'rgba(99, 102, 241, 0.28)',
@@ -493,7 +500,7 @@ export default function CodeEditorPage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        3D 交互式空间推演 · 支持鼠标旋转/滚轮缩放、最佳机位自动适配与时间轴回放
+                        拖动旋转视角，使用时间轴回看任意一步。
                       </p>
                     </div>
                   </div>
@@ -608,6 +615,7 @@ export default function CodeEditorPage() {
               </div>
             </div>
           </div>
+          </section>
         )}
 
         {/* 底部 Bento Grid: 四大核心极客架构支柱 */}

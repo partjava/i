@@ -1,3 +1,4 @@
+import { primitive } from '../core/HudSpriteCache';
 import * as THREE from 'three';
 import { VisualizationStep } from '../types';
 import { createEnergyArc, createGlowingBeam, createHudBadge } from '../core/HudSpriteCache';
@@ -545,12 +546,16 @@ function genBfsDfsSteps(): VisualizationStep[] {
   ];
 
   // BFS
+  const parents = new Map<string, [number, number]>();
+  const depths = new Map<string, number>([['0,0', 0]]);
+  const queues: string[] = [];
   const bfsOrder: [number, number][] = [];
   const bfsQueue: [number, number][] = [start];
   const bfsSeen = new Set<string>(['0,0']);
   while (bfsQueue.length > 0) {
     const [r, c] = bfsQueue.shift()!;
     bfsOrder.push([r, c]);
+    queues.push(bfsQueue.map(cell => '(' + cell.join(',') + ')').join(' → ') || '空');
     if (r === goal[0] && c === goal[1]) break;
     for (const [dr, dc] of dirs) {
       const nr = r + dr,
@@ -558,6 +563,8 @@ function genBfsDfsSteps(): VisualizationStep[] {
         k = `${nr},${nc}`;
       if (nr >= 0 && nr < size && nc >= 0 && nc < size && !walls.has(k) && !bfsSeen.has(k)) {
         bfsSeen.add(k);
+        parents.set(k, [r,c]);
+        depths.set(k, (depths.get(r + ',' + c) ?? 0) + 1);
         bfsQueue.push([nr, nc]);
       }
     }
@@ -598,7 +605,16 @@ function genBfsDfsSteps(): VisualizationStep[] {
     const dfsVisited = dfsOrder.slice(0, Math.min(i + 1, dfsOrder.length));
     const bCurr = bfsVisited[bfsVisited.length - 1];
     const dCurr = dfsVisited[dfsVisited.length - 1];
-    const bLayer = bCurr[0] + bCurr[1];
+    const bfsPath: [number, number][] = [];
+    let ancestor: [number, number] | undefined = bCurr;
+    while (ancestor) {
+      bfsPath.unshift(ancestor);
+      ancestor = parents.get(ancestor.join(','));
+    }
+    const bLayer = depths.get(bCurr.join(',')) ?? 0;
+    const backtrack = dfsVisited.slice(0, -1).some(cell => cell.join(',') === dCurr.join(','));
+    const dfsAction = i >= dfsOrder.length ? '已结束' : backtrack ? '回溯' : '访问';
+    const bfsAction = i >= bfsOrder.length ? '已结束' : '访问';
 
     steps.push({
       type: 'bfs-dfs-dual',
@@ -607,13 +623,15 @@ function genBfsDfsSteps(): VisualizationStep[] {
       start,
       goal,
       bfsVisited,
+      bfsPath,
       dfsVisited,
       bfsCurrent: bCurr,
       dfsCurrent: dCurr,
-      description: `第 ${i + 1} 步：左迷宫 BFS 沿等距水波第 ${bLayer} 层推进至 (${bCurr[0]},${bCurr[1]}) | 右迷宫 DFS 栈探针深入/回溯至 (${dCurr[0]},${dCurr[1]})`,
+      queueAfterPop: queues[Math.min(i, queues.length - 1)],
+      description: `BFS ${bfsAction}（${bCurr}），距起点 ${bLayer} 步。DFS ${dfsAction}（${dCurr}）。`,
       metrics: {
-        'BFS 波前层深': `Layer ${bLayer} (${bfsVisited.length}格)`,
-        'DFS 栈轨迹步': `${dfsVisited.length} 步`,
+        'BFS 层数': `Layer ${bLayer} (${bfsVisited.length}格)`,
+        'DFS 访问与回溯': `${dfsVisited.length} 步`,
         机制对比: 'FIFO队列 vs LIFO递归栈',
       },
     });
@@ -711,8 +729,8 @@ function renderBfsDfsDual(group: THREE.Group, step: VisualizationStep) {
     }
   };
 
-  renderSubGrid(-4.8, 'BFS 广度优先 (队列层序水波)', step.bfsVisited, bfsSet, step.bfsCurrent, 0x0ea5e9, '#38bdf8');
-  renderSubGrid(4.8, 'DFS 深度优先 (栈探针与回溯)', step.dfsVisited, dfsSet, step.dfsCurrent, 0xec4899, '#f472b6');
+  renderSubGrid(-4.8, 'BFS · 最短路径', step.bfsPath, bfsSet, step.bfsCurrent, 0x0ea5e9, '#38bdf8');
+  renderSubGrid(4.8, 'DFS · 深入与回溯', step.dfsVisited, dfsSet, step.dfsCurrent, 0xec4899, '#f472b6');
 }
 
 // ============================================================================
@@ -1001,7 +1019,7 @@ function renderTree3D(group: THREE.Group, step: VisualizationStep) {
     }
 
     const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.56, 28, 28),
+      primitive('SphereGeometry(0.56, 28, 28)', () => new THREE.SphereGeometry(0.56, 28, 28)),
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
@@ -1017,7 +1035,7 @@ function renderTree3D(group: THREE.Group, step: VisualizationStep) {
 
     if (n.status === 'pivot' || n.status === 'unbalanced') {
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.86, 0.06, 16, 48),
+        primitive('TorusGeometry(0.86, 0.06, 16, 48)', () => new THREE.TorusGeometry(0.86, 0.06, 16, 48)),
         new THREE.MeshBasicMaterial({ color })
       );
       ring.position.set(n.x, n.y, n.z);
@@ -1182,11 +1200,11 @@ function renderNQueensBoard(group: THREE.Group, step: VisualizationStep) {
       metalness: 0.75,
       roughness: 0.18,
     });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 1.45, 24), bodyMat);
+    const body = new THREE.Mesh(primitive('CylinderGeometry(0.3, 0.5, 1.45, 24)', () => new THREE.CylinderGeometry(0.3, 0.5, 1.45, 24)), bodyMat);
     body.position.set(x, 0.95, z);
     group.add(body);
 
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), bodyMat);
+    const orb = new THREE.Mesh(primitive('SphereGeometry(0.32, 24, 24)', () => new THREE.SphereGeometry(0.32, 24, 24)), bodyMat);
     orb.position.set(x, 1.85, z);
     group.add(orb);
 

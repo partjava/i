@@ -3,17 +3,23 @@ import type { WebGLRenderer } from 'three';
 const active = new Set<HTMLCanvasElement>();
 
 export function renderLoop(renderer: WebGLRenderer, render: (now: number) => void,
-  kind: 'graph' | 'algorithm' | 'companion', busy: () => boolean = () => false) {
+  kind: 'graph' | 'algorithm' | 'companion', busy: () => boolean = () => false,
+  options?: { needsFrame: (now: number) => boolean; fixedResolution: boolean }) {
   const canvas = renderer.domElement;
   const ceiling = renderer.getPixelRatio();
   const floor = Math.min(1, ceiling);
   let visible = true, disposed = false, frame = 0, previous = 0;
   let elapsed = 0, samples = 0, slow = 0, fast = 0;
   let lastInput = performance.now();
-  function interact() { lastInput = performance.now(); }
+  function interact() { lastInput = performance.now(); if (options) sync(); }
   function tick(now: number) {
     frame = 0;
     if (disposed || !visible || document.hidden) return;
+    if (options && !options.needsFrame(now)) {
+      previous = 0;
+      active.delete(canvas);
+      return;
+    }
     frame = requestAnimationFrame(tick);
     const interactive = busy() || now - lastInput < 1500;
     const cap = interactive ? 60 : kind === 'companion' ? (active.size > 1 ? 20 : 24) : 30;
@@ -22,6 +28,7 @@ export function renderLoop(renderer: WebGLRenderer, render: (now: number) => voi
     previous = now;
     const start = performance.now();
     render(now);
+    if (options?.fixedResolution) return;
     const cost = performance.now() - start;
     elapsed += cost;
     samples++;
@@ -58,7 +65,7 @@ export function renderLoop(renderer: WebGLRenderer, render: (now: number) => voi
   canvas.addEventListener('wheel', interact, { passive: true });
   document.addEventListener('visibilitychange', sync);
   sync();
-  return () => {
+  const stop = () => {
     disposed = true;
     active.delete(canvas);
     cancelAnimationFrame(frame);
@@ -68,4 +75,5 @@ export function renderLoop(renderer: WebGLRenderer, render: (now: number) => voi
     canvas.removeEventListener('wheel', interact);
     document.removeEventListener('visibilitychange', sync);
   };
+  return Object.assign(stop, { wake: sync });
 }
