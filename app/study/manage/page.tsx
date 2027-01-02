@@ -124,6 +124,7 @@ export default function CourseManagePage() {
   const [previewMode, setPreviewMode] = useState(false);
   const [loadingChapter, setLoadingChapter] = useState(false);
   const [savingChapter, setSavingChapter] = useState(false);
+  const chapterRequest = useRef<{ courseId: number; requestId: string; pending: boolean } | null>(null);
   const skipNextChapterFetchIdRef = useRef<number | null>(null);
 
   const allCategoryNames = useMemo(() => {
@@ -185,8 +186,8 @@ export default function CourseManagePage() {
           ? selectedCourseId
           : filtered[0]?.id ?? null;
       setSelectedCourseId(targetId);
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '读取自定义课程与学科失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '读取自定义课程与学科失败' });
     } finally {
       if (!opts?.silent) setLoading(false);
     }
@@ -269,8 +270,8 @@ export default function CourseManagePage() {
         setSpreads(parsed);
         setActiveSpreadIdx(0);
       })
-      .catch((err: any) => {
-        if (!cancelled) setNotice({ type: 'err', text: err?.message || '读取章节内容失败' });
+      .catch((err: unknown) => {
+        if (!cancelled) setNotice({ type: 'err', text: (err instanceof Error && err.message) || '读取章节内容失败' });
       })
       .finally(() => {
         if (!cancelled) setLoadingChapter(false);
@@ -306,8 +307,8 @@ export default function CourseManagePage() {
         text: `已新增学科「${created.name}」并持久化保存到 MySQL！现在可以直接在此学科下开课。`,
       });
       await loadAllData(undefined, { silent: true });
-    } catch (err: any) {
-      setCatModalErr(err?.message || '创建学科失败');
+    } catch (err: unknown) {
+      setCatModalErr((err instanceof Error && err.message) || '创建学科失败');
     } finally {
       setSubmittingCat(false);
     }
@@ -319,8 +320,8 @@ export default function CourseManagePage() {
       await deleteCustomCategory(cat.id);
       setNotice({ type: 'ok', text: `已删除学科「${cat.name}」` });
       await loadAllData(undefined, { silent: true });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '删除学科失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '删除学科失败' });
     }
   };
 
@@ -342,8 +343,8 @@ export default function CourseManagePage() {
       setNewCategory(created.name);
       setQuickNewCategory('');
       await loadAllData(undefined, { silent: true });
-    } catch (err: any) {
-      setCourseModalErr(err?.message || '新增学科失败');
+    } catch (err: unknown) {
+      setCourseModalErr((err instanceof Error && err.message) || '新增学科失败');
     }
   };
 
@@ -391,8 +392,8 @@ export default function CourseManagePage() {
       });
       await loadAllData(created.id, { silent: true });
       setActivePanel('chapters');
-    } catch (err: any) {
-      setCourseModalErr(err?.message || '创建课程失败');
+    } catch (err: unknown) {
+      setCourseModalErr((err instanceof Error && err.message) || '创建课程失败');
     } finally {
       setSubmittingNew(false);
     }
@@ -417,8 +418,8 @@ export default function CourseManagePage() {
       });
       setNotice({ type: 'ok', text: `课程《${updated.title}》信息已保存至 MySQL` });
       await loadAllData(activeCourse.id, { silent: true });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '保存课程失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '保存课程失败' });
     } finally {
       setSavingMeta(false);
     }
@@ -432,25 +433,34 @@ export default function CourseManagePage() {
       setNotice({ type: 'ok', text: `已从 MySQL 删除课程《${activeCourse.title}》` });
       setSelectedCourseId(null);
       await loadAllData(null, { silent: true });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '删除课程失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '删除课程失败' });
     }
   };
 
   const handleAddChapter = async () => {
-    if (!activeCourse) return;
+    if (!activeCourse || chapterRequest.current?.pending) return;
+    const request = chapterRequest.current?.courseId === activeCourse.id ? chapterRequest.current : {
+      courseId: activeCourse.id,
+      requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join(''),
+      pending: false,
+    };
+    request.pending = true;
+    chapterRequest.current = request;
     const nextNum = (activeCourse.chapters?.length || 0) + 1;
     try {
       const created = await createCourseChapter(activeCourse.id, {
         title: `第 ${nextNum} 讲：新章节讲义`,
         description: '在此补充本节学习目标与重点',
-        sortOrder: nextNum,
+        requestId: request.requestId,
         spreadsJson: JSON.stringify(DEFAULT_SPREADS),
       });
+      chapterRequest.current = null;
       // 立即更新本地课程列表并切换到新章节编辑状态，避免刷新闪烁或旧 state 阻塞
       setCourses((prev) =>
         prev.map((c) =>
-          c.id === activeCourse.id
+          c.id === activeCourse.id && !c.chapters?.some(item => item.id === created.id)
             ? {
                 ...c,
                 chapterCount: (c.chapters?.length || 0) + 1,
@@ -478,8 +488,9 @@ export default function CourseManagePage() {
       setSelectedChapterId(created.id);
       setActivePanel('chapters');
       setNotice({ type: 'ok', text: `已新增章节「${created.title}」并保存到 MySQL` });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '新增章节失败' });
+    } catch (err: unknown) {
+      request.pending = false;
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '新增章节失败' });
     }
   };
 
@@ -496,8 +507,8 @@ export default function CourseManagePage() {
       });
       setNotice({ type: 'ok', text: `章节「${chTitle.trim()}」已保存到 MySQL 并同步至双页阅读器` });
       await loadAllData(activeCourse.id, { silent: true });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '保存章节失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '保存章节失败' });
     } finally {
       setSavingChapter(false);
     }
@@ -518,8 +529,8 @@ export default function CourseManagePage() {
         setActiveSpreadIdx(0);
       }
       await loadAllData(activeCourse.id, { silent: true });
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || '删除章节失败' });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: (err instanceof Error && err.message) || '删除章节失败' });
     }
   };
 

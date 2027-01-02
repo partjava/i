@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Card, Table, Tag, Button, Space, Input, Select, Tooltip, Modal, InputNumber, Radio, message } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { Crown, Award, CalendarClock } from 'lucide-react';
+import { hasOwnPermanentVip } from '@shared/lib/vip-tiers';
 import { adminApi, unwrap } from '../lib/adminApi';
 
 interface UserRecord {
@@ -105,8 +106,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
       const pageData = unwrap(res);
       setUsers(pageData?.records || []);
       setTotal(Number(pageData?.total || 0));
-    } catch (e: any) {
-      message.error(e?.message || '加载用户列表失败');
+    } catch (e: unknown) {
+      message.error((e instanceof Error && e.message) || '加载用户列表失败');
     } finally {
       setLoading(false);
     }
@@ -156,8 +157,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
       message.success(`账号 @${record.username} 已${nextStatus === 'ACTIVE' ? '解封恢复' : '封禁'}`);
       onLogAdd?.(`用户 ${record.username} 状态 -> ${nextStatus}`, 'WARN');
       await refreshAll();
-    } catch (e: any) {
-      message.error(e?.message || '修改状态失败');
+    } catch (e: unknown) {
+      message.error((e instanceof Error && e.message) || '修改状态失败');
     }
   };
 
@@ -175,8 +176,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
       message.success(`账号 @${record.username} 角色已变更为 ${nextRole}`);
       onLogAdd?.(`用户 ${record.username} 角色 -> ${nextRole}`, 'INFO');
       await refreshAll();
-    } catch (e: any) {
-      message.error(e?.message || '调整角色失败');
+    } catch (e: unknown) {
+      message.error((e instanceof Error && e.message) || '调整角色失败');
     }
   };
 
@@ -189,8 +190,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
       message.success(level === 0 ? `已取消 @${record.username} 的会员资格` : `已将 @${record.username} 设为 VIP${level}`);
       onLogAdd?.(`调整用户 ${record.username} VIP 等级 -> ${level}`, 'SUCCESS');
       await refreshAll();
-    } catch (e: any) {
-      message.error(e?.message || '调整会员等级失败');
+    } catch (e: unknown) {
+      message.error((e instanceof Error && e.message) || '调整会员等级失败');
     }
   };
 
@@ -206,7 +207,7 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
     if (!vipModalUser) return;
     setSubmitting(true);
     try {
-      const payload: Record<string, any> = {};
+      const payload: Record<string, unknown> = {};
       if (modalLevel === 0 || modalLevel === 3) {
         payload.vipLevel = modalLevel;
       } else if (modalMode === 'extend' && (vipModalUser.vipLevel === 1 || vipModalUser.vipLevel === 2)) {
@@ -229,8 +230,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
       );
       setVipModalUser(null);
       await refreshAll();
-    } catch (e: any) {
-      message.error(e?.message || '更新会员期限失败');
+    } catch (e: unknown) {
+      message.error((e instanceof Error && e.message) || '更新会员期限失败');
     } finally {
       setSubmitting(false);
     }
@@ -401,7 +402,7 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
             {
               title: '会员状态',
               key: 'vip',
-              render: (_: any, record: UserRecord) => {
+              render: (_: unknown, record: UserRecord) => {
                 if (record.role === 'OWNER') {
                   return (
                     <div className="flex flex-col gap-0.5">
@@ -413,7 +414,7 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
                   );
                 }
                 if (record.role === 'ADMIN') {
-                  const hasPermVip3 = record.vip === 1 && (record.vipLevel || 0) >= 3;
+                  const hasPermVip3 = hasOwnPermanentVip(record);
                   if (hasPermVip3) {
                     return (
                       <div className="flex flex-col gap-0.5">
@@ -434,10 +435,10 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
                     </div>
                   );
                 }
-                const level = record.vipLevel || 0;
+                const level = record.vip === 1 ? record.vipLevel || 0 : 0;
                 const info = VIP_LEVEL_MAP[level] || VIP_LEVEL_MAP[0];
                 const expTime = record.vipExpireTime ? new Date(record.vipExpireTime) : null;
-                const expired = Boolean(expTime && expTime.getTime() < Date.now() && level > 0 && level < 3);
+                const expired = Boolean(expTime && expTime.getTime() <= Date.now() && level > 0);
                 return (
                   <div className="flex flex-col gap-0.5">
                     <Tag color={expired ? 'default' : info.color} className="w-fit">
@@ -456,7 +457,7 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
             {
               title: '管理操作',
               key: 'actions',
-              render: (_: any, record: UserRecord) => {
+              render: (_: unknown, record: UserRecord) => {
                 const isOwner = record.role === 'OWNER';
                 const isOfficial = record.role === 'OWNER' || record.role === 'ADMIN';
                 const isSelf = currentUserId !== undefined && Number(record.id) === Number(currentUserId);
@@ -612,7 +613,7 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
             {
               title: '移出荣誉墙',
               key: 'remove',
-              render: (_: any, f: any) => (
+              render: (_: unknown, f: VipSummary["founders"][number]) => (
                 <Button
                   size="small"
                   danger
@@ -625,8 +626,8 @@ export default function UserTab({ currentUserRole, currentUserId, onLogAdd, onSt
                       message.success(`已将 @${f.username} 调整为进阶 VIP2（移出共创墙）`);
                       onLogAdd?.(`将 @${f.username} 从永久共创 VIP3 调整为 VIP2`, 'WARN');
                       await refreshAll();
-                    } catch (e: any) {
-                      message.error(e?.message || '操作失败');
+                    } catch (e: unknown) {
+                      message.error((e instanceof Error && e.message) || '操作失败');
                     }
                   }}
                 >

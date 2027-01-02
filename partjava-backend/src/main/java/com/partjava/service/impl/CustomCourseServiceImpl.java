@@ -30,6 +30,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
     private static final Set<String> RESERVED_SLUGS = Set.of("categories", "manage", "new");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    private volatile boolean requestIdsReady;
     private final CustomCourseMapper courseMapper;
     private final CustomCourseChapterMapper chapterMapper;
     private final CustomCourseCategoryMapper categoryMapper;
@@ -323,7 +324,7 @@ public class CustomCourseServiceImpl implements CustomCourseService {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> chPayload = new HashMap<>((Map<String, Object>) rawMap);
                     chPayload.putIfAbsent("sortOrder", order);
-                    createdChapters.add(createChapterInternal(course.getId(), chPayload, order));
+                    createdChapters.add(createChapterInternal(course.getId(), chPayload, order, ""));
                     order++;
                 }
             }
@@ -380,20 +381,34 @@ public class CustomCourseServiceImpl implements CustomCourseService {
     @Override
     @Transactional
     public void deleteCourse(Long courseId, Integer userId, boolean isAdmin) {
+        courseMapper.lockCourse(courseId);
         requireEditableCourse(courseId, userId, isAdmin);
         chapterMapper.delete(new LambdaQueryWrapper<CustomCourseChapter>().eq(CustomCourseChapter::getCourseId, courseId));
         courseMapper.deleteById(courseId);
     }
 
     @Override
+    @Transactional
     public Map<String, Object> createChapter(Long courseId, Integer userId, boolean isAdmin, Map<String, Object> payload) {
+        courseMapper.lockCourse(courseId);
         requireEditableCourse(courseId, userId, isAdmin);
-        List<CustomCourseChapter> existing = listOrderedChapters(courseId);
-        int nextOrder = existing.stream().map(CustomCourseChapter::getSortOrder).filter(Objects::nonNull).max(Integer::compareTo).orElse(0) + 1;
-        return createChapterInternal(courseId, payload, nextOrder);
+        String requestId = str(payload.get("requestId"));
+        if (!requestId.isEmpty() && !requestIdsReady) {
+            requestIdsReady = chapterMapper.hasRequestId() == 1;
+            if (!requestIdsReady) requestId = "";
+        }
+        if (!requestId.isEmpty()) {
+            if (!requestId.matches("[a-zA-Z0-9_-]{16,64}")) throw new IllegalArgumentException("请求标识格式错误");
+            var previous = chapterMapper.selectOne(new LambdaQueryWrapper<CustomCourseChapter>()
+                    .eq(CustomCourseChapter::getCourseId, courseId)
+                    .eq(CustomCourseChapter::getRequestId, requestId));
+            if (previous != null) return toChapterDetail(previous);
+        }
+        int nextOrder = chapterMapper.maxOrder(courseId) + 1;
+        return createChapterInternal(courseId, payload, nextOrder, requestId);
     }
 
-    private Map<String, Object> createChapterInternal(Long courseId, Map<String, Object> payload, int defaultOrder) {
+    private Map<String, Object> createChapterInternal(Long courseId, Map<String, Object> payload, int defaultOrder, String requestId) {
         String title = str(payload.get("title"));
         if (title.isEmpty()) {
             throw new IllegalArgumentException("章节标题不能为空");
@@ -424,12 +439,15 @@ public class CustomCourseServiceImpl implements CustomCourseService {
                 .sortOrder(sortOrder)
                 .spreadsJson(spreadsJson)
                 .build();
+        if (!requestId.isEmpty()) ch.setRequestId(requestId);
         chapterMapper.insert(ch);
         return toChapterDetail(ch);
     }
 
     @Override
+    @Transactional
     public Map<String, Object> updateChapter(Long courseId, Long chapterId, Integer userId, boolean isAdmin, Map<String, Object> payload) {
+        courseMapper.lockCourse(courseId);
         requireEditableCourse(courseId, userId, isAdmin);
         CustomCourseChapter ch = chapterMapper.selectById(chapterId);
         if (ch == null || !Objects.equals(ch.getCourseId(), courseId)) {
@@ -461,7 +479,9 @@ public class CustomCourseServiceImpl implements CustomCourseService {
     }
 
     @Override
+    @Transactional
     public void deleteChapter(Long courseId, Long chapterId, Integer userId, boolean isAdmin) {
+        courseMapper.lockCourse(courseId);
         requireEditableCourse(courseId, userId, isAdmin);
         CustomCourseChapter ch = chapterMapper.selectById(chapterId);
         if (ch == null || !Objects.equals(ch.getCourseId(), courseId)) {

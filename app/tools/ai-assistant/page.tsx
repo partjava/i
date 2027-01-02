@@ -119,40 +119,93 @@ function createWelcomeMessage(): ChatMsg {
 }
 
 // 复用已测量的消息高度，只在视口附近挂载 Markdown 和代码编辑组件。
-function MessageWindow({ root, pinned, children }: {
+type RowListener = { enter: (visible: boolean) => void; measure: (height: number) => void };
+
+function createMessageObservers(root: HTMLDivElement) {
+  const listeners = new Map<Element, RowListener>();
+  const pending = new Set<Element>();
+  let frame = 0;
+  const drain = () => {
+    frame = 0;
+    let budget = 4;
+    while (pending.size) {
+      const node = pending.values().next().value as Element;
+      pending.delete(node);
+      listeners.get(node)?.enter(true);
+      if (--budget === 0) break;
+    }
+    if (pending.size) frame = requestAnimationFrame(drain);
+  };
+  const viewport = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!listeners.has(entry.target)) continue;
+      if (entry.isIntersecting) pending.add(entry.target);
+      else {
+        pending.delete(entry.target);
+        listeners.get(entry.target)?.enter(false);
+      }
+    }
+    if (!frame && pending.size) frame = requestAnimationFrame(drain);
+  }, { root, rootMargin: '900px 0px' });
+  const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+    for (const entry of entries) listeners.get(entry.target)?.measure(entry.contentRect.height);
+  });
+  return {
+    watch(node: HTMLDivElement, listener: RowListener) {
+      listeners.set(node, listener);
+      viewport.observe(node);
+      sizes?.observe(node);
+      return () => {
+        pending.delete(node);
+        listeners.delete(node);
+        viewport.unobserve(node);
+        sizes?.unobserve(node);
+        if (!listeners.size) {
+          viewport.disconnect();
+          sizes?.disconnect();
+          if (frame) cancelAnimationFrame(frame);
+          messageObservers.delete(root);
+        }
+      };
+    },
+  };
+}
+
+const messageObservers = new WeakMap<HTMLDivElement, ReturnType<typeof createMessageObservers>>();
+
+function MessageWindow({ root, pinned, estimate, children }: {
   root: { readonly current: HTMLDivElement | null };
   pinned: boolean;
+  estimate: number;
   children: () => React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
-  const height = useRef(0);
+  const [visible, setVisible] = useState(false);
+  const height = useRef(estimate);
   const [focused, setFocused] = useState(false);
   const mounted = visible || pinned || focused;
   useEffect(() => {
     const node = ref.current;
-    if (!node || pinned || !root.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry) return;
-      if (!entry.isIntersecting) {
-        const measured = node.getBoundingClientRect().height;
-        if (!measured) return;
-        height.current = measured;
-      }
-      setVisible(entry.isIntersecting);
-    }, { root: root.current, rootMargin: '900px 0px' });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [pinned, root]);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || !mounted || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (node.offsetHeight) height.current = node.getBoundingClientRect().height;
+    const container = root.current;
+    if (!node || !container || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observers = messageObservers.get(container) ?? createMessageObservers(container);
+    messageObservers.set(container, observers);
+    return observers.watch(node, {
+      enter(next) {
+        if (!next && node.firstElementChild) {
+          const measured = node.getBoundingClientRect().height;
+          if (measured > 0) height.current = measured;
+        }
+        setVisible(next);
+      },
+      measure(value) {
+        if (value > 0 && node.firstElementChild) height.current = value;
+      },
     });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [mounted]);
+  }, [root]);
   return (
     <div ref={ref} style={mounted ? undefined : { height: height.current }}
       onFocusCapture={() => setFocused(true)}
@@ -535,7 +588,7 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
                   if (stepItem.phase === 'observe' && stepItem.tool) {
                     const replaced = existing.map((s) =>
                       s.phase === 'act' && s.tool === stepItem.tool && s.status === 'running'
-                        ? { ...s, status: 'done' as const, detail: stepItem.detail || s.detail, elapsedMs: stepItem.elapsedMs }
+                        ? { ...s, status: stepItem.status, detail: stepItem.detail || s.detail, elapsedMs: stepItem.elapsedMs }
                         : s
                     );
                     const matched = existing.some(
@@ -1188,7 +1241,8 @@ function AssistantSession({ ready, identity }: { ready: boolean; identity: strin
               )}
               {messages.map((msg, index) => (
                 <MessageWindow key={msg.id} root={scrollRef}
-                  pinned={messages.length <= 40 || streamingId === msg.id || index >= messages.length - 3}>
+                  estimate={Math.min(1600, (msg.role === 'user' ? 64 : 128) + Math.ceil(msg.content.length / 38) * 24)}
+                  pinned={messages.length <= 12 || streamingId === msg.id || index >= messages.length - 5}>
                   {() => {
                 const isUser = msg.role === 'user';
                 const isStreamingThis = streamingId === msg.id;

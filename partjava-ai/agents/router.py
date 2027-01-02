@@ -161,11 +161,25 @@ class MultiAgentSupervisor:
         if site_links:
             yield format_sse("site_links", {"links": site_links})
 
+        # 规划和工具共享前 150 秒，给最终文本生成预留至少 80 秒。
+        loop = asyncio.get_running_loop()
+        planning_end = loop.time() + 150
+
+        async def run_tool(name, arguments):
+            remaining = planning_end - loop.time()
+            if remaining <= 0:
+                return {"ok": False, "error": "工具时间预算已用完，请基于已有信息回答。"}
+            try:
+                return await asyncio.wait_for(executor.execute(name, arguments), min(50, remaining))
+            except asyncio.TimeoutError:
+                return {"ok": False, "error": "工具执行超时，未确认执行结果，请勿重复执行。"}
+
         # ============ 离线降级模式（未配置 Key）============
         if not has_key:
             async for chunk in self._offline_flow(
                 message=message,
                 executor=executor,
+                run_tool=run_tool,
                 pending=pending,
                 push_meta=push_meta,
                 active_agents=active_agents,
@@ -206,19 +220,6 @@ class MultiAgentSupervisor:
             if metrics and isinstance(count, int):
                 print(json.dumps({"event": "ai.usage", "id": request_id[:36], "tokens": count}))
 
-        # 规划和工具共享前 150 秒，给最终文本生成预留至少 80 秒。
-        loop = asyncio.get_running_loop()
-        planning_end = loop.time() + 150
-
-        async def run_tool(name, arguments):
-            remaining = planning_end - loop.time()
-            if remaining <= 0:
-                return {"error": "工具时间预算已用完，请基于已有信息回答。"}
-            try:
-                return await asyncio.wait_for(executor.execute(name, arguments), min(50, remaining))
-            except asyncio.TimeoutError:
-                return {"error": "工具执行超时，未确认执行结果，请勿重复执行。"}
-
         completed = False
         streamed_any = False
         try:
@@ -256,7 +257,8 @@ class MultiAgentSupervisor:
                         )
                         result = await run_tool(fname, fargs)
                         current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
-                        self._badge_tool(fname, active_agents)
+                        if not result.get("error"):
+                            self._badge_tool(fname, active_agents)
                         push_meta()
                         while pending:
                             yield pending.pop(0)
@@ -267,7 +269,7 @@ class MultiAgentSupervisor:
                                 "tool": fname,
                                 "label": meta["label"],
                                 "detail": result.get("error") or summarize_tool_result(fname, result),
-                                "status": "done",
+                                "status": "error" if result.get("error") else "done",
                             },
                         )
                         forced_tool_msgs.append(
@@ -352,7 +354,8 @@ class MultiAgentSupervisor:
                         )
                         result = await run_tool(fname, fargs)
                         current_model = self._maybe_upgrade_model(fname) if can_search else settings.DEEPSEEK_MODEL_FLASH
-                        self._badge_tool(fname, active_agents)
+                        if not result.get("error"):
+                            self._badge_tool(fname, active_agents)
                         push_meta()
                         while pending:
                             yield pending.pop(0)
@@ -363,7 +366,7 @@ class MultiAgentSupervisor:
                                 "tool": fname,
                                 "label": meta["label"],
                                 "detail": result.get("error") or summarize_tool_result(fname, result),
-                                "status": "done",
+                                "status": "error" if result.get("error") else "done",
                             },
                         )
                         llm_messages.append(
@@ -460,6 +463,7 @@ class MultiAgentSupervisor:
         *,
         message: str,
         executor: ToolExecutor,
+        run_tool,
         pending: List[str],
         push_meta,
         active_agents: List[str],
@@ -478,26 +482,31 @@ class MultiAgentSupervisor:
             },
         )
 
-        keyword_jobs: List[Dict[str, str]] = []
+        keyword_jobs: List[tuple[str, Dict[str, str], str]] = []
         if executor.can_search and intents["use_search"]:
             keyword_jobs.append(("web_search", {"query": message}, "联网深搜（离线精选权威索引）"))
         if intents["use_note"]:
             keyword_jobs.append(("draft_note", {"topic": message}, "提炼写笔记（本地结构化提炼）"))
 
+        failed_tools = []
         for fname, fargs, reason in keyword_jobs:
             meta = TOOL_LABELS.get(fname, {"label": fname, "desc": ""})
             yield format_sse(
                 "agent_step",
                 {"phase": "act", "tool": fname, "label": meta["label"], "detail": reason, "status": "running"},
             )
-            await executor.execute(fname, fargs)
-            self._badge_tool(fname, active_agents)
+            result = await run_tool(fname, fargs)
+            error = result.get("error")
+            if error:
+                failed_tools.append(fname)
+            else:
+                self._badge_tool(fname, active_agents)
             push_meta(offline=True)
             while pending:
                 yield pending.pop(0)
             yield format_sse(
                 "agent_step",
-                {"phase": "observe", "tool": fname, "label": meta["label"], "detail": "离线降级完成", "status": "done"},
+                {"phase": "observe", "tool": fname, "label": meta["label"], "detail": error or "离线降级完成", "status": "error" if error else "done"},
             )
 
         fallback_reply = self._build_smart_fallback_reply(
@@ -505,15 +514,17 @@ class MultiAgentSupervisor:
             site_links=executor.site_links,
             citations=executor.citations,
             page_context=executor.page_context,
-            is_note=intents["use_note"],
-            is_search=intents["use_search"],
+            is_note=intents["use_note"] and "draft_note" not in failed_tools,
+            is_search=intents["use_search"] and "web_search" not in failed_tools,
         )
+        if failed_tools:
+            fallback_reply = "部分工具未确认完成，以下仅提供本地参考。\n\n" + fallback_reply
         chunk_size = 6
         for i in range(0, len(fallback_reply), chunk_size):
             yield format_sse("token", {"text": fallback_reply[i : i + chunk_size]})
             await asyncio.sleep(0.035)
 
-        yield format_sse("done", {"ok": True, "offline": True})
+        yield format_sse("done", {"ok": True, "offline": True, "failedTools": failed_tools})
 
     # ------------------------------------------------------------------
     # 辅助方法

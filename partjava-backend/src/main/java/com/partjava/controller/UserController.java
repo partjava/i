@@ -208,12 +208,14 @@ public class UserController {
             json.writeObjectField("profile", jdbcTemplate.queryForList(
                     "SELECT * FROM user_profiles WHERE user_id=? LIMIT 1", userId).stream().findFirst().orElseGet(HashMap::new));
             long total = 0, published = 0, personal = 0, cursor = 0;
+            Long lastNote = jdbcTemplate.queryForObject(
+                    "SELECT COALESCE(MAX(id),0) FROM notes WHERE author_id=?", Long.class, userId);
             json.writeArrayFieldStart("notes");
             while (true) {
                 var rows = jdbcTemplate.queryForList("""
                         SELECT id,title,content,category,technology,is_public,created_at,updated_at
-                        FROM notes WHERE author_id=? AND id>? ORDER BY id LIMIT 32
-                        """, userId, cursor);
+                        FROM notes WHERE author_id=? AND id>? AND id<=? ORDER BY id LIMIT 32
+                        """, userId, cursor, lastNote);
                 for (var row : rows) {
                     cursor = ((Number) row.get("id")).longValue();
                     total++;
@@ -227,15 +229,14 @@ public class UserController {
             }
             json.writeEndArray();
             exportRows(json, "learningStats", "SELECT * FROM learning_stats WHERE user_id=? ORDER BY id", userId, false);
-            var sessions = jdbcTemplate.queryForList(
-                    "SELECT * FROM study_sessions WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100", userId);
-            json.writeObjectField("studySessions", sessions);
+            long sessionCount = exportRows(json, "studySessions",
+                    "SELECT * FROM study_sessions WHERE user_id=? ORDER BY created_at DESC,id DESC", userId, false);
             long completed = exportRows(json, "challengeRecords",
-                    "SELECT challenge_id,code_passed,thinking_score,completed_at FROM star_challenge_records WHERE user_id=? ORDER BY completed_at DESC,challenge_id", userId, true);
+                    "SELECT challenge_id,code_passed,thinking_score,completed_at FROM star_challenge_records WHERE user_id=? ORDER BY completed_at DESC,challenge_id,id", userId, true);
             long awards = exportRows(json, "achievements",
                     "SELECT achievement_id,title,description,earned_at FROM user_achievements WHERE user_id=? ORDER BY earned_at DESC,achievement_id", userId, true);
             json.writeObjectField("summary", Map.of("totalNotes", total, "publicNotes", published,
-                    "privateNotes", personal, "totalStudySessions", sessions.size(),
+                    "privateNotes", personal, "totalStudySessions", sessionCount,
                     "completedChallenges", completed, "unlockedAchievements", awards));
             json.writeEndObject();
         }
@@ -244,24 +245,40 @@ public class UserController {
     private long exportRows(com.fasterxml.jackson.core.JsonGenerator json, String field, String sql,
                             Long userId, boolean optional) throws java.io.IOException {
         json.writeArrayFieldStart(field);
-        long count = 0;
-        for (int offset = 0; ; offset += 200) {
-            List<Map<String,Object>> rows;
-            try {
-                rows = jdbcTemplate.queryForList(sql + " LIMIT 200 OFFSET ?", userId, offset);
-            } catch (org.springframework.jdbc.BadSqlGrammarException ex) {
-                if (!optional || offset != 0) throw ex;
-                log.warn("导出时缺少可选字段或数据表 {}", field);
-                break;
-            }
-            for (var row : rows) {
-                json.writeObject(row);
-                Object passed = row.get("code_passed");
-                if (!field.equals("challengeRecords") || Boolean.TRUE.equals(passed)
-                        || passed instanceof Number n && n.intValue() == 1) count++;
-            }
-            json.flush();
-            if (rows.size() < 200) break;
+        long count;
+        try {
+            // MySQL Connector/J 前向流式读取，单次 SELECT 固定本表快照，不做深分页。
+            Long written = jdbcTemplate.query(connection -> {
+                var ps = connection.prepareStatement(sql, java.sql.ResultSet.TYPE_FORWARD_ONLY,
+                        java.sql.ResultSet.CONCUR_READ_ONLY);
+                ps.setFetchSize(Integer.MIN_VALUE);
+                ps.setLong(1, userId);
+                return ps;
+            }, (org.springframework.jdbc.core.ResultSetExtractor<Long>) rs -> {
+                var mapper = new org.springframework.jdbc.core.ColumnMapRowMapper();
+                long matched = 0;
+                int index = 0;
+                while (rs.next()) {
+                    var row = mapper.mapRow(rs, index++);
+                    try {
+                        json.writeObject(row);
+                        if (index % 200 == 0) json.flush();
+                    } catch (java.io.IOException disconnected) {
+                        throw new java.io.UncheckedIOException(disconnected);
+                    }
+                    Object passed = row.get("code_passed");
+                    if (!field.equals("challengeRecords") || Boolean.TRUE.equals(passed)
+                            || passed instanceof Number n && n.intValue() == 1) matched++;
+                }
+                return matched;
+            });
+            count = java.util.Objects.requireNonNull(written);
+        } catch (java.io.UncheckedIOException ex) {
+            throw ex.getCause();
+        } catch (org.springframework.jdbc.BadSqlGrammarException ex) {
+            if (!optional) throw ex;
+            log.warn("导出时缺少可选字段或数据表 {}", field);
+            count = 0;
         }
         json.writeEndArray();
         return count;

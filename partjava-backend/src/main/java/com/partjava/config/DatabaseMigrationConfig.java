@@ -64,6 +64,23 @@ public class DatabaseMigrationConfig {
                 log.warn("笔记字数索引初始化未完成，其他迁移继续", ex);
             }
 
+            for (String table : List.of("note_likes", "note_bookmarks")) {
+                try {
+                    Integer needed = jdbcTemplate.queryForObject("""
+                            SELECT COUNT(*) FROM information_schema.columns c
+                            WHERE table_schema=DATABASE() AND table_name=? AND column_name='note_id'
+                            AND NOT EXISTS (SELECT 1 FROM information_schema.statistics s
+                            WHERE s.table_schema=DATABASE() AND s.table_name=c.table_name
+                            AND s.column_name='note_id' AND s.seq_in_index=1 AND s.is_visible='YES')
+                            """, Integer.class, table);
+                    if (Integer.valueOf(1).equals(needed)) {
+                        jdbcTemplate.execute("ALTER TABLE " + table + " ADD INDEX idx_catalog_note(note_id), ALGORITHM=INPLACE, LOCK=NONE");
+                    }
+                } catch (org.springframework.dao.DataAccessException ex) {
+                    log.warn("笔记互动索引初始化未完成 {}", table, ex);
+                }
+            }
+
             // 1. 创建 challenge_quizzes 表
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS challenge_quizzes (\n" +
                     "  id INT AUTO_INCREMENT PRIMARY KEY,\n" +
@@ -252,6 +269,30 @@ public class DatabaseMigrationConfig {
             }
 
             // 12. 创建零代码自定义学科、课程及章节表（custom_course_categories / custom_courses / custom_course_chapters）
+            // 目录分页先取主键，避免为排序访问每行正文。旧库缺列时在下次启动再尝试。
+            for (String scope : List.of("author_id", "is_public")) {
+                try {
+                    Integer columns = jdbcTemplate.queryForObject("""
+                            SELECT COUNT(*) FROM information_schema.columns
+                            WHERE table_schema=DATABASE() AND table_name='notes'
+                            AND column_name IN (?, 'parent_id', 'is_pinned', 'updated_at')
+                            """, Integer.class, scope);
+                    if (!Integer.valueOf(4).equals(columns)) continue;
+                    var indexes = jdbcTemplate.queryForList("""
+                            SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics
+                            WHERE table_schema=DATABASE() AND table_name='notes' AND is_visible='YES'
+                            GROUP BY index_name
+                            """, String.class);
+                    String fields = scope + ",parent_id,is_pinned,updated_at";
+                    if (indexes.stream().noneMatch(cols -> cols != null && (cols.equals(fields) || cols.startsWith(fields + ",")))) {
+                        jdbcTemplate.execute("ALTER TABLE notes ADD INDEX idx_catalog_" + scope
+                                + "(" + fields + "), ALGORITHM=INPLACE, LOCK=NONE");
+                    }
+                } catch (org.springframework.dao.DataAccessException ex) {
+                    log.warn("笔记目录索引初始化未完成 {}", scope, ex);
+                }
+            }
+
             jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS custom_course_categories (\n" +
                     "  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n" +
                     "  name VARCHAR(64) NOT NULL UNIQUE,\n" +
@@ -298,6 +339,19 @@ public class DatabaseMigrationConfig {
                     "  UNIQUE KEY uk_course_chapter_slug (course_id, slug),\n" +
                     "  INDEX idx_course_chapter_order (course_id, sort_order)\n" +
                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            try {
+                if (Integer.valueOf(0).equals(jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+                        AND table_name='custom_course_chapters' AND column_name='request_id'
+                        """, Integer.class))) {
+                    jdbcTemplate.execute("""
+                            ALTER TABLE custom_course_chapters ADD COLUMN request_id VARCHAR(64) NULL,
+                            ADD UNIQUE KEY uk_chapter_request(course_id,request_id)
+                            """);
+                }
+            } catch (org.springframework.dao.DataAccessException ex) {
+                log.warn("课程章节请求标识初始化失败", ex);
+            }
             log.info("custom_courses / custom_course_chapters 表迁移成功");
 
             // 13. 创建知识图谱掌握度表（user_knowledge_mastery）

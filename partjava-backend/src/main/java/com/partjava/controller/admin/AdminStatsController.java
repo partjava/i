@@ -118,11 +118,13 @@ public class AdminStatsController {
         data.put("publicNotes", publicNoteCount);
 
         // 扩展多模块实时经营指标
-        data.put("vipTotal", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
-        data.put("vip1Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 1 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
-        data.put("vip2Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 2 AND (vip_expire_time IS NULL OR vip_expire_time > NOW())"));
-        data.put("vip3Count", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level = 3"));
-        data.put("vipExpiringSoon", safeLongQuery("SELECT COUNT(*) FROM users WHERE vip = 1 AND vip_level IN (1, 2) AND vip_expire_time > NOW() AND vip_expire_time <= DATE_ADD(NOW(), INTERVAL 7 DAY)"));
+        String activeVip = "SELECT COUNT(*) FROM users WHERE role <> 'OWNER' AND vip = 1 "
+                + "AND vip_level IN (1,2,3) AND (vip_expire_time IS NULL OR vip_expire_time > NOW())";
+        data.put("vipTotal", safeLongQuery(activeVip));
+        for (int level = 1; level <= 3; level++) {
+            data.put("vip" + level + "Count", safeLongQuery(activeVip + " AND vip_level = " + level));
+        }
+        data.put("vipExpiringSoon", safeLongQuery(activeVip + " AND vip_expire_time <= DATE_ADD(NOW(), INTERVAL 7 DAY)"));
         data.put("pdfBooks", safeLongQuery("SELECT COUNT(*) FROM pdf_books"));
         data.put("pdfUserBooks", safeLongQuery("SELECT COUNT(*) FROM pdf_books WHERE is_demo = 0"));
         data.put("pdfTotalBytes", safeLongQuery("SELECT COALESCE(SUM(file_size), 0) FROM pdf_books"));

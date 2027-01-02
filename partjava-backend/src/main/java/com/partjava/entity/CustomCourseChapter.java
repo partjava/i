@@ -20,6 +20,9 @@ public class CustomCourseChapter {
     private Long id;
 
     private Long courseId;
+    @com.baomidou.mybatisplus.annotation.TableField(select = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String requestId;
     private String slug;
     private String title;
     private String description;

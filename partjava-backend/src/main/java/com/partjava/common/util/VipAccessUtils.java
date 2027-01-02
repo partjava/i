@@ -33,6 +33,11 @@ public final class VipAccessUtils {
         if (isAdminOrOwner(user)) {
             return 99;
         }
+        return getPersonalVipLevel(user);
+    }
+
+    public static int getPersonalVipLevel(User user) {
+        if (user == null || "OWNER".equalsIgnoreCase(user.getRole())) return 0;
         boolean isVip = user.getVip() != null && user.getVip() == 1;
         if (!isVip) {
             return 0;

@@ -245,6 +245,8 @@ public class AdminUserController {
         }
 
         boolean updated = false;
+        var patch = new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                .eq(User::getId, user.getId());
         List<String> changeNotes = new ArrayList<>();
 
         if (req.getRole() != null && !req.getRole().trim().isEmpty()) {
@@ -259,6 +261,7 @@ public class AdminUserController {
             if ("USER".equals(role) || "ADMIN".equals(role)
                     || ("OWNER".equals(role) && "OWNER".equals(currentRole))) {
                 user.setRole(role);
+                patch.set(User::getRole, role);
                 updated = true;
                 changeNotes.add("角色->" + role);
             } else {
@@ -270,6 +273,7 @@ public class AdminUserController {
             String status = req.getStatus().trim().toUpperCase();
             if ("ACTIVE".equals(status) || "BANNED".equals(status)) {
                 user.setStatus(status);
+                patch.set(User::getStatus, status);
                 updated = true;
                 changeNotes.add("状态->" + status);
             } else {
@@ -344,8 +348,13 @@ public class AdminUserController {
         }
 
         if (updated) {
-            userMapper.updateById(user);
-            if (req.getVipLevel() != null && user.getVipExpireTime() == null) userMapper.saveMembership(user);
+            if (req.getVipLevel() != null || req.getExtendDays() != null) {
+                patch.set(User::getVip, user.getVip())
+                        .set(User::getVipLevel, user.getVipLevel())
+                        .set(User::getVipExpireTime, user.getVipExpireTime());
+            }
+            patch.set(User::getUpdatedAt, LocalDateTime.now());
+            userMapper.update(null, patch);
             String summary = "更新学员 @" + user.getUsername() + " (#" + userId + "): " + String.join(", ", changeNotes);
             log.info(summary);
             if (adminStatsController != null) {

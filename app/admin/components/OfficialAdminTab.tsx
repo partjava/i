@@ -260,7 +260,7 @@ export default function OfficialAdminTab({
                   <div className="font-semibold text-xs sm:text-sm text-content-primary">
                     {r.nickname || r.username}
                     <span className="ml-1.5 text-xs font-mono text-content-muted">@{r.username}</span>
-                    <Tag color="volcano" className="ml-2">VIP {r.vipLevel || 3}</Tag>
+                    <Tag color="volcano" className="ml-2">{r.vipLevel ? `VIP ${r.vipLevel}` : '普通用户'}</Tag>
                   </div>
                   <div className="text-xs text-content-muted">{r.email}</div>
                 </div>
@@ -465,7 +465,7 @@ export default function OfficialAdminTab({
         {reviewApp && (
           <div className="space-y-3 pt-2 text-xs sm:text-sm">
             <div className="p-3 rounded-xl bg-surface-muted/70 border border-line-subtle space-y-1">
-              <div>申请人：<strong>@{reviewApp.username}</strong>（VIP {reviewApp.vipLevel || 3}）</div>
+              <div>申请人：<strong>@{reviewApp.username}</strong>（{reviewApp.vipLevel ? `VIP ${reviewApp.vipLevel}` : '普通用户'}）</div>
               <div>申请理由：{reviewApp.reason}</div>
             </div>
             <div>

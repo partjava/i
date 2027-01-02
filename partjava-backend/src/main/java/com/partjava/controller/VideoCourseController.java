@@ -537,28 +537,57 @@ public class VideoCourseController {
     private void attachLessonSummaries(List<Map<String, Object>> courses, boolean includeAllLessons) {
         if (courses.isEmpty()) return;
         Map<Long, List<Map<String, Object>>> grouped = new HashMap<>();
-        // 保留封面、时长、前三节预览及管理端完整课时，限制单次 IN 参数量。
+        Map<Long, Integer> counts = new HashMap<>();
+        Map<Long, Long> durations = new HashMap<>();
+        // 排名窗口仅携带窄列，公开列表只对每门课程前三节回表。
         for (int offset = 0; offset < courses.size(); offset += 500) {
             Object[] ids = courses.subList(offset, Math.min(offset + 500, courses.size()))
                     .stream().map(c -> c.get("id")).toArray();
             String marks = String.join(",", Collections.nCopies(ids.length, "?"));
-            var rows = jdbcTemplate.queryForList("""
+            String preview = """
+                    WITH ranked AS (
+                        SELECT id AS lesson_id,
+                            ROW_NUMBER() OVER (PARTITION BY course_id ORDER BY lesson_order,id) AS position_no,
+                            COUNT(*) OVER (PARTITION BY course_id) AS lesson_count,
+                            SUM(CASE WHEN TRIM(duration_text) REGEXP '^[0-9]{1,3}:[0-9]{2}(:[0-9]{2})?$'
+                                THEN CAST(SUBSTRING_INDEX(TRIM(duration_text),':',1) AS UNSIGNED)
+                                    * IF(TRIM(duration_text) LIKE '%:%:%',3600,60)
+                                    + IF(TRIM(duration_text) LIKE '%:%:%',
+                                        CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(TRIM(duration_text),':',2),':',-1) AS UNSIGNED)*60,0)
+                                    + CAST(SUBSTRING_INDEX(TRIM(duration_text),':',-1) AS UNSIGNED)
+                                ELSE 0 END) OVER (PARTITION BY course_id) AS duration_seconds
+                        FROM video_lessons WHERE course_id IN (%s)
+                    )
+                    SELECT id, course_id AS courseId, lesson_order AS lessonOrder, title, raw_title AS rawTitle,
+                           source_type AS sourceType, bvid, page_num AS pageNum, source_url AS sourceUrl,
+                           cover_url AS coverUrl, duration_text AS durationText, linked_path AS linkedPath,
+                           summary, created_at AS createdAt, updated_at AS updatedAt, lesson_count, duration_seconds
+                    FROM ranked JOIN video_lessons ON id=lesson_id WHERE position_no<=3
+                    ORDER BY course_id, lesson_order, id
+                    """.replace("%s", marks);
+            var rows = jdbcTemplate.queryForList(includeAllLessons ? """
                     SELECT id, course_id AS courseId, lesson_order AS lessonOrder, title, raw_title AS rawTitle,
                            source_type AS sourceType, bvid, page_num AS pageNum, source_url AS sourceUrl,
                            cover_url AS coverUrl, duration_text AS durationText, linked_path AS linkedPath,
                            summary, created_at AS createdAt, updated_at AS updatedAt
                     FROM video_lessons WHERE course_id IN (
-                    """ + marks + ") ORDER BY course_id, lesson_order, id", ids);
+                    """ + marks + ") ORDER BY course_id, lesson_order, id" : preview, ids);
             for (var lesson : rows) {
                 long id = ((Number) lesson.get("courseId")).longValue();
+                if (!includeAllLessons) {
+                    counts.put(id, ((Number) lesson.remove("lesson_count")).intValue());
+                    durations.put(id, ((Number) lesson.remove("duration_seconds")).longValue());
+                }
                 grouped.computeIfAbsent(id, key -> new ArrayList<>()).add(lesson);
             }
         }
         for (Map<String, Object> course : courses) {
             long courseId = ((Number) course.get("id")).longValue();
             List<Map<String, Object>> lessons = grouped.getOrDefault(courseId, List.of());
-            course.put("lessonCount", lessons.size());
-            course.put("totalDurationText", formatTotalDuration(lessons));
+            course.put("lessonCount", counts.getOrDefault(courseId, lessons.size()));
+            long seconds = durations.getOrDefault(courseId, 0L);
+            course.put("totalDurationText", includeAllLessons ? formatTotalDuration(lessons)
+                    : seconds > 0 ? formatSecondsToMmSs(seconds) : "");
             if (trimToEmpty(course.get("coverUrl")).isEmpty() && !lessons.isEmpty()) {
                 course.put("coverUrl", trimToEmpty(lessons.get(0).get("coverUrl")));
             }
@@ -826,7 +855,7 @@ public class VideoCourseController {
     }
 
     private String formatTotalDuration(List<Map<String, Object>> lessons) {
-        int totalSeconds = 0;
+        long totalSeconds = 0;
         for (Map<String, Object> l : lessons) {
             String d = trimToEmpty(l.get("durationText"));
             Matcher m = DURATION_PATTERN.matcher(d);
@@ -845,10 +874,10 @@ public class VideoCourseController {
         return formatSecondsToMmSs(totalSeconds);
     }
 
-    private String formatSecondsToMmSs(int totalSeconds) {
-        int hrs = totalSeconds / 3600;
-        int mins = (totalSeconds % 3600) / 60;
-        int secs = totalSeconds % 60;
+    private String formatSecondsToMmSs(long totalSeconds) {
+        long hrs = totalSeconds / 3600;
+        long mins = (totalSeconds % 3600) / 60;
+        long secs = totalSeconds % 60;
         if (hrs > 0) {
             return String.format("%d:%02d:%02d", hrs, mins, secs);
         }

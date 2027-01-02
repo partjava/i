@@ -1,5 +1,7 @@
 package com.partjava.controller.admin;
 
+import com.partjava.common.util.VipAccessUtils;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.partjava.common.api.ApiResponse;
 import com.partjava.entity.User;
@@ -55,8 +57,7 @@ public class AdminOfficialController {
     }
 
     private Map<String, Object> toSafeOfficialView(User u) {
-        boolean hasPermanentVip = (u.getVip() != null && u.getVip() == 1)
-                && (u.getVipLevel() != null && u.getVipLevel() >= 3);
+        boolean hasPermanentVip = VipAccessUtils.getPersonalVipLevel(u) >= 3;
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", u.getId());
         item.put("username", u.getUsername());
@@ -64,7 +65,7 @@ public class AdminOfficialController {
         item.put("email", u.getEmail());
         item.put("role", u.getRole());
         item.put("status", u.getStatus());
-        item.put("underlyingVipLevel", u.getVipLevel() != null ? u.getVipLevel() : 0);
+        item.put("underlyingVipLevel", VipAccessUtils.getPersonalVipLevel(u));
         item.put("hasPermanentVip", hasPermanentVip);
         item.put("createdAt", u.getCreatedAt());
         item.put("updatedAt", u.getUpdatedAt());
@@ -141,7 +142,7 @@ public class AdminOfficialController {
             item.put("username", u.getUsername());
             item.put("nickname", u.getNickname());
             item.put("email", u.getEmail());
-            item.put("vipLevel", u.getVipLevel() != null ? u.getVipLevel() : 0);
+            item.put("vipLevel", VipAccessUtils.getPersonalVipLevel(u));
             item.put("createdAt", u.getCreatedAt());
             out.add(item);
         }
@@ -153,8 +154,9 @@ public class AdminOfficialController {
      */
     @PostMapping("/{userId}/appoint")
     @PreAuthorize("hasRole('OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> appointOfficialAdmin(@PathVariable Long userId) {
-        User target = userMapper.selectById(userId);
+        User target = userMapper.lockAccount(userId);
         if (target == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "对应的用户账号不存在");
         }
@@ -169,7 +171,7 @@ public class AdminOfficialController {
         }
 
         target.setRole("ADMIN");
-        userMapper.updateById(target);
+        saveRole(target);
 
         String summary = "CEO 任命 @" + target.getUsername() + " (" + target.getEmail() + ") 为官方管理员";
         log.info(summary);
@@ -184,8 +186,9 @@ public class AdminOfficialController {
      */
     @DeleteMapping("/{userId}")
     @PreAuthorize("hasRole('OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> revokeOfficialAdmin(@PathVariable Long userId) {
-        User target = userMapper.selectById(userId);
+        User target = userMapper.lockAccount(userId);
         if (target == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "对应的官方管理员账号不存在");
         }
@@ -196,10 +199,9 @@ public class AdminOfficialController {
             throw new IllegalArgumentException("该账号当前不是官方管理员");
         }
 
-        boolean hadPermanentVip = (target.getVip() != null && target.getVip() == 1)
-                && (target.getVipLevel() != null && target.getVipLevel() >= 3);
+        boolean hadPermanentVip = VipAccessUtils.getPersonalVipLevel(target) >= 3;
         target.setRole("USER");
-        userMapper.updateById(target);
+        saveRole(target);
 
         String summary = hadPermanentVip
                 ? "CEO 撤销 @" + target.getUsername() + " 的官方管理员职务（其原永久共创 VIP3 标志与权益保留不变）"
@@ -226,7 +228,7 @@ public class AdminOfficialController {
         List<Map<String, Object>> records = jdbcTemplate.queryForList(
                 "SELECT a.id, a.user_id AS userId, a.reason, a.contact, a.status, a.reviewer_id AS reviewerId, " +
                         "a.reviewer_name AS reviewerName, a.review_note AS reviewNote, a.reviewed_at AS reviewedAt, " +
-                        "a.created_at AS createdAt, u.username, u.name AS nickname, u.email, u.role AS userRole, u.vip_level AS vipLevel " +
+                        "a.created_at AS createdAt, u.username, u.name AS nickname, u.email, u.role AS userRole, CASE WHEN u.vip=1 AND u.role<>'OWNER' AND (u.vip_expire_time IS NULL OR u.vip_expire_time>NOW()) THEN u.vip_level ELSE 0 END AS vipLevel " +
                         "FROM admin_applications a LEFT JOIN users u ON a.user_id = u.id" + where +
                         " ORDER BY CASE a.status WHEN 'PENDING' THEN 0 ELSE 1 END ASC, a.created_at DESC, a.id DESC LIMIT 100",
                 params.toArray()
@@ -249,12 +251,13 @@ public class AdminOfficialController {
 
     @PostMapping("/applications/{id}/approve")
     @PreAuthorize("hasRole('OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> approveOfficialApplication(
             @PathVariable Long id,
             @RequestBody(required = false) ReviewAdminAppReq req) {
         User ceo = getCurrentCeoUser();
         List<Map<String, Object>> found = jdbcTemplate.queryForList(
-                "SELECT id, user_id AS userId, status FROM admin_applications WHERE id = ? LIMIT 1", id);
+                "SELECT id, user_id AS userId, status FROM admin_applications WHERE id = ? LIMIT 1 FOR UPDATE", id);
         if (found.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的管理员申请记录");
         }
@@ -264,7 +267,7 @@ public class AdminOfficialController {
         }
 
         Long targetUserId = ((Number) app.get("userId")).longValue();
-        User applicant = userMapper.selectById(targetUserId);
+        User applicant = userMapper.lockAccount(targetUserId);
         if (applicant == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "申请人账号不存在");
         }
@@ -272,17 +275,21 @@ public class AdminOfficialController {
             throw new IllegalArgumentException("不能对 CEO 账号执行此操作");
         }
 
+        if ("BANNED".equalsIgnoreCase(applicant.getStatus()) || "ADMIN".equalsIgnoreCase(applicant.getRole())) {
+            throw new IllegalArgumentException("申请人状态已变化，请刷新后处理");
+        }
         applicant.setRole("ADMIN");
-        userMapper.updateById(applicant);
+        saveRole(applicant);
 
         String reviewNote = (req != null && req.getReviewNote() != null && !req.getReviewNote().isBlank())
                 ? req.getReviewNote().trim()
                 : "CEO 已审核通过并任命为官方管理员";
 
-        jdbcTemplate.update(
-                "UPDATE admin_applications SET status = 'APPROVED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ?",
+        int changed = jdbcTemplate.update(
+                "UPDATE admin_applications SET status = 'APPROVED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ? AND status = 'PENDING'",
                 ceo.getId(), reviewNote, id
         );
+        if (changed != 1) throw new IllegalStateException("申请状态已变化");
 
         if (adminStatsController != null) {
             adminStatsController.recordAuditLog("SUCCESS", "CEO 审批通过顶级会员 @" + applicant.getUsername() + " 的官方管理员申请 (#" + id + ")");
@@ -292,12 +299,13 @@ public class AdminOfficialController {
 
     @PostMapping("/applications/{id}/reject")
     @PreAuthorize("hasRole('OWNER')")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> rejectOfficialApplication(
             @PathVariable Long id,
             @RequestBody(required = false) ReviewAdminAppReq req) {
         User ceo = getCurrentCeoUser();
         List<Map<String, Object>> found = jdbcTemplate.queryForList(
-                "SELECT id, user_id AS userId, status FROM admin_applications WHERE id = ? LIMIT 1", id);
+                "SELECT id, user_id AS userId, status FROM admin_applications WHERE id = ? LIMIT 1 FOR UPDATE", id);
         if (found.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的管理员申请记录");
         }
@@ -310,10 +318,11 @@ public class AdminOfficialController {
                 ? req.getReviewNote().trim()
                 : "暂未通过官方管理员申请";
 
-        jdbcTemplate.update(
-                "UPDATE admin_applications SET status = 'REJECTED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ?",
+        int changed = jdbcTemplate.update(
+                "UPDATE admin_applications SET status = 'REJECTED', reviewer_id = ?, reviewer_name = 'CEO', review_note = ?, reviewed_at = NOW() WHERE id = ? AND status = 'PENDING'",
                 ceo.getId(), reviewNote, id
         );
+        if (changed != 1) throw new IllegalStateException("申请状态已变化");
 
         if (adminStatsController != null) {
             adminStatsController.recordAuditLog("WARN", "CEO 驳回官方管理员申请 #" + id + "（理由：" + reviewNote + "）");
@@ -324,5 +333,13 @@ public class AdminOfficialController {
     @Data
     public static class ReviewAdminAppReq {
         private String reviewNote;
+    }
+
+    private void saveRole(User user) {
+        int changed = userMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<User>()
+                .eq(User::getId, user.getId()).ne(User::getRole, "OWNER")
+                .set(User::getRole, user.getRole())
+                .set(User::getUpdatedAt, java.time.LocalDateTime.now()));
+        if (changed != 1) throw new IllegalStateException("账号状态已变化");
     }
 }

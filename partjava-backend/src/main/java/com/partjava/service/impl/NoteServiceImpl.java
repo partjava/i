@@ -152,6 +152,7 @@ public class NoteServiceImpl implements NoteService {
         }
         long total = noteMapper.selectCount(query);
         String limitSql = " LIMIT " + limit + " OFFSET " + ((page - 1L) * limit);
+        boolean engagement = catalog && ("likes".equals(sort) || "bookmarks".equals(sort));
         boolean wordsReady = false;
         if (catalog) {
             if ("words".equals(sort)) {
@@ -161,8 +162,7 @@ public class NoteServiceImpl implements NoteService {
             query.select(Note.class, field -> !Set.of("content", "wordCount").contains(field.getProperty()));
             // 只拼接固定排序表达式，所有输入值经参数绑定。
             String order = switch (sort) {
-                case "likes" -> "(SELECT COUNT(*) FROM note_likes l WHERE l.note_id=notes.id) DESC, ";
-                case "bookmarks" -> "(SELECT COUNT(*) FROM note_bookmarks b WHERE b.note_id=notes.id) DESC, ";
+                case "likes", "bookmarks" -> "amount DESC, ";
                 case "title" -> "CONVERT(title USING utf8mb4) COLLATE utf8mb4_zh_0900_as_cs ASC, ";
                 case "words" -> wordsReady ? "word_count DESC, " : "";
                 default -> "";
@@ -172,7 +172,7 @@ public class NoteServiceImpl implements NoteService {
             query.orderByDesc(Note::getIsPinned).orderByAsc(Note::getSortOrder)
                     .orderByDesc(Note::getUpdatedAt).orderByDesc(Note::getId).last(limitSql);
         }
-        List<Note> rows = noteMapper.selectList(query);
+        List<Note> rows = engagement ? noteMapper.rankedCatalog(query, "likes".equals(sort)) : noteMapper.selectList(query);
         if (!filters.containsKey("parentTitle") || !catalog) enrichNotes(rows, userId);
         long pages = (total + limit - 1) / limit;
         Map<String,Object> result = new LinkedHashMap<>();

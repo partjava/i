@@ -1,4 +1,4 @@
-import { getAuthHeaders } from './auth-client';
+import { getAuthHeaders, getStoredUser } from './auth-client';
 import type { NavigationItems } from '../data/navigation';
 
 export interface CourseSpreadItem {
@@ -83,7 +83,7 @@ export function parseSpreadsJson(raw?: string | null): CourseSpreadItem[] {
     if (Array.isArray(parsed) && parsed.length > 0) {
       const cleaned = parsed
         .filter((item) => item && typeof item === 'object')
-        .map((item: any, idx: number) => ({
+        .map((item: Partial<CourseSpreadItem>, idx: number) => ({
           label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : `第 ${idx + 1} 节`,
           leftMarkdown: typeof item.leftMarkdown === 'string' ? item.leftMarkdown : '',
           rightMarkdown: typeof item.rightMarkdown === 'string' ? item.rightMarkdown : '',
@@ -173,7 +173,7 @@ export async function fetchCustomChapter(
   return parseApiJson<CustomCourseChapterPagePayload>(res);
 }
 
-export async function createCustomCourse(payload: Record<string, any>): Promise<CustomCourseSummary> {
+export async function createCustomCourse(payload: Record<string, unknown>): Promise<CustomCourseSummary> {
   const res = await fetch('/api/courses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -186,7 +186,7 @@ export async function createCustomCourse(payload: Record<string, any>): Promise<
 
 export async function updateCustomCourse(
   courseId: number,
-  payload: Record<string, any>
+  payload: Record<string, unknown>
 ): Promise<CustomCourseSummary> {
   const res = await fetch(`/api/courses/${courseId}`, {
     method: 'PUT',
@@ -207,10 +207,24 @@ export async function deleteCustomCourse(courseId: number): Promise<void> {
   notifyCustomCoursesUpdated();
 }
 
+const pendingChapters = new Map<string, Promise<CustomCourseChapterDetail>>();
+
 export async function createCourseChapter(
   courseId: number,
-  payload: Record<string, any>
+  payload: Record<string, unknown>
 ): Promise<CustomCourseChapterDetail> {
+  const key = JSON.stringify([getStoredUser()?.id, courseId, payload]);
+  const pending = pendingChapters.get(key);
+  if (pending) return pending;
+  const requestId = payload.requestId || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  const request = postChapter(courseId, { ...payload, requestId })
+    .finally(() => pendingChapters.delete(key));
+  pendingChapters.set(key, request);
+  return request;
+}
+
+async function postChapter(courseId: number, payload: Record<string, unknown>): Promise<CustomCourseChapterDetail> {
   const res = await fetch(`/api/courses/${courseId}/chapters`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -224,7 +238,7 @@ export async function createCourseChapter(
 export async function updateCourseChapter(
   courseId: number,
   chapterId: number,
-  payload: Record<string, any>
+  payload: Record<string, unknown>
 ): Promise<CustomCourseChapterDetail> {
   const res = await fetch(`/api/courses/${courseId}/chapters/${chapterId}`, {
     method: 'PUT',
